@@ -39,6 +39,12 @@ sudo install -d -m 700 /etc/mihomo
 sudo install -m 600 "$tmp" /etc/mihomo/config.yaml
 sudo systemctl restart mihomo
 
+# 首次启动要下载 GeoSite/MMDB，服务会有一小段 activating
+for _ in $(seq 1 30); do
+  systemctl is-active --quiet mihomo && break
+  sleep 1
+done
+
 if ! systemctl is-active --quiet mihomo; then
   echo "mihomo 启动失败，查看：sudo journalctl -u mihomo -n 50 --no-pager" >&2
   exit 1
