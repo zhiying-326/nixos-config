@@ -1,0 +1,30 @@
+{
+  "plugins": {
+    "base46": {
+      "rev": "b3beb806e1a5de9ea883b9968274dd908a50ce94",
+      "src": "https://github.com/duxlabs-dev/base46",
+      "version": "'v3.0'"
+    },
+    "fzf-lua": {
+      "rev": "d648fe1c6fb62a27fda0247313e94ae536843e9b",
+      "src": "https://github.com/ibhagwan/fzf-lua"
+    },
+    "lualine.nvim": {
+      "rev": "221ce6b2d999187044529f49da6554a92f740a96",
+      "src": "https://github.com/nvim-lualine/lualine.nvim"
+    },
+    "nvim-treesitter": {
+      "rev": "19bdfc04f40ed2ccb3340591d125f759b0406875",
+      "src": "https://github.com/nvim-treesitter/nvim-treesitter",
+      "version": "'main'"
+    },
+    "nvim-web-devicons": {
+      "rev": "0dc0cfb0c6858041174a53c7aa4adaf65e994b3c",
+      "src": "https://github.com/nvim-tree/nvim-web-devicons"
+    },
+    "which-key.nvim": {
+      "rev": "3aab2147e74890957785941f0c1ad87d0a44c15a",
+      "src": "https://github.com/folke/which-key.nvim"
+    }
+  }
+}

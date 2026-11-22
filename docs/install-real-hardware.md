@@ -1,0 +1,145 @@
+# 真机安装步骤
+
+> **警告**：以下操作会清空 `/dev/nvme0n1`（当前 Arch 所在磁盘）。
+> Windows 位于 `/dev/nvme1n1`，不要动它。执行前先备份 Arch 上的数据。
+
+## 0. 确认磁盘
+
+从 NixOS 安装 U 盘启动后：
+
+```bash
+lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE,PARTLABEL,MOUNTPOINTS
+```
+
+确认：
+
+- `nvme0n1`（1.9T）是原来的 Arch 盘 → 将被清空
+- `nvme1n1`（1T）是 Windows 盘 → 保留
+- 记录 Windows ESP 是 `/dev/nvme1n1p1`（配置里按这个路径写）
+
+## 1. 分区 nvme0n1
+
+```bash
+sgdisk --zap-all /dev/nvme0n1
+
+sgdisk \
+  --new=1:0:+1G   --typecode=1:EF00 --change-name=1:NIXOS-ESP \
+  --new=2:0:0     --typecode=2:8309 --change-name=2:NIXOS-LUKS \
+  /dev/nvme0n1
+```
+
+- p1：1 GiB EFI 系统分区
+- p2：剩余空间，LUKS 容器
+
+## 2. 创建 LUKS 与 btrfs 子卷
+
+```bash
+cryptsetup luksFormat --type luks2 --label cryptroot /dev/disk/by-partlabel/NIXOS-LUKS
+cryptsetup open /dev/disk/by-partlabel/NIXOS-LUKS cryptroot
+
+mkfs.fat -F 32 -n NIXOS-ESP /dev/disk/by-partlabel/NIXOS-ESP
+mkfs.btrfs -L nixos /dev/mapper/cryptroot
+
+# 先挂临时目录创建子卷
+mount /dev/mapper/cryptroot /mnt
+btrfs subvolume create /mnt/@root /mnt/@nix /mnt/@home /mnt/@log
+umount /mnt
+```
+
+## 3. 挂载目标系统
+
+```bash
+OPTS="compress=zstd:3,noatime"
+
+mount -o "subvol=@root,$OPTS" /dev/mapper/cryptroot /mnt
+mkdir -p /mnt/{nix,home,var/log,boot}
+
+mount -o "subvol=@nix,$OPTS"  /dev/mapper/cryptroot /mnt/nix
+mount -o "subvol=@home,$OPTS" /dev/mapper/cryptroot /mnt/home
+mount -o "subvol=@log,$OPTS"  /dev/mapper/cryptroot /mnt/var/log
+
+mount /dev/disk/by-partlabel/NIXOS-ESP /mnt/boot
+```
+
+确认挂载：
+
+```bash
+findmnt -R /mnt
+```
+
+## 4. 放置配置并安装
+
+把本仓库复制到安装环境（U 盘、scp、或临时 `git clone`），然后：
+
+```bash
+mkdir -p /mnt/etc/nixos
+cp -r /path/to/hello-claude/. /mnt/etc/nixos/
+
+nixos-install --flake /mnt/etc/nixos#wujie14
+```
+
+安装过程会询问 root 密码。完成后，用户 `wzy` 还没有密码：
+
+```bash
+nixos-enter --root /mnt -c 'passwd wzy'
+```
+
+## 5. 重启与首次启动
+
+```bash
+umount -R /mnt
+cryptsetup close cryptroot
+reboot
+```
+
+UEFI 启动顺序中应该出现 `NixOS`。Windows 位于另一块硬盘的独立 ESP 上，
+systemd-boot 不会自动探测，默认按 **F7** 使用固件启动菜单选择
+`Windows Boot Manager`。如果希望 systemd-boot 菜单直接显示 Windows，
+按 `hosts/wujie14/disk.nix` 里的注释启用 EDK2 UEFI Shell 并填入
+`efiDeviceHandle`。
+
+首次启动会要求：
+
+1. 输入 LUKS 密码
+2. 在 Dux Greeter（运行在 niri 中）登录：`wzy` + 刚才设置的密码
+
+进入 niri 后，把配置仓库放到用户目录，后续用：
+
+```bash
+git clone <仓库地址> ~/nixos-config
+cd ~/nixos-config
+sudo nixos-rebuild switch --flake .#wujie14
+```
+
+## 6.（可选）TPM2 自动解锁
+
+确认系统稳定后再做。先注册密钥：
+
+```bash
+sudo systemd-cryptenroll \
+  --tpm2-device=auto \
+  --tpm2-pcrs=0+7 \
+  /dev/disk/by-partlabel/NIXOS-LUKS
+```
+
+然后在 `hosts/wujie14/disk.nix` 的 LUKS 配置里加：
+
+```nix
+boot.initrd.luks.devices."cryptroot".crypttabExtraOpts = [ "tpm2-device=auto" ];
+```
+
+再 `sudo nixos-rebuild switch --flake .#wujie14`。
+
+> PCR 7 与 Secure Boot 状态绑定；以后开启/关闭 Secure Boot 会导致 TPM 解锁失效，
+> 仍可用密码解锁，然后重新 enroll。
+
+## 7.（可选）btrfs 快照
+
+当前 root 子卷已经独立（`@root`），但未配置自动快照。需要时可以加
+`snapper` 或 `btrbk`，并把快照放在 `/.snapshots` 或独立子卷。NixOS 自身的
+generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
+
+## 回滚到 Arch？
+
+本方案会清空 Arch。若想保留 Arch，需改成双系统方案（缩小 nvme0n1p2、
+新增分区、复用 ESP），配置中的 `disk.nix` 设备路径也要相应调整。

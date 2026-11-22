@@ -1,0 +1,16 @@
+{
+  "materialWallpapers": {
+    "": {
+      "shared": {
+        "preset": "dank",
+        "seed": "#fab0db"
+      }
+    }
+  },
+  "weatherLocation": "德兴市, 江西省",
+  "weatherCoordinates": "28.9482645,117.7569627",
+  "lastPlayerIdentity": "Chromium",
+  "lastAppliedIconTheme": "Papirus-Dark",
+  "configVersion": 7,
+  "terminalOverride": "kitty"
+}

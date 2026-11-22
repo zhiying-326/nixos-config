@@ -1,0 +1,63 @@
+{
+  "dmsWindowsFloatingSeeded": [
+    "niri"
+  ],
+  "configVersion": 42,
+  "blurWallpaperOnOverview": true,
+  "iconThemeDark": "Papirus-Dark",
+  "batteryChargeLimit": 80,
+  "batteryNotifyLow": true,
+  "batteryLowNotificationType": 0,
+  "batteryScaleToChargeLimit": false,
+  "batteryScaleAlertThresholds": false,
+  "batteryAutoPowerSaver": true,
+  "acProfileName": "2",
+  "batteryProfileName": "1",
+  "builtInPluginSettings": {
+    "dms_qr_generator": {
+      "trigger": "qrg"
+    },
+    "dms_power": {
+      "trigger": "pw"
+    },
+    "dms_clipboard_search": {
+      "trigger": "cb"
+    },
+    "dms_settings_search": {
+      "trigger": "?"
+    }
+  },
+  "matugenTemplateNeovim": true,
+  "currentThemeName": "dynamic",
+  "currentThemeCategory": "dynamic",
+  "terminalOpacity": 100,
+  "iconThemePerMode": true,
+  "iconThemeLight": "Papirus-Light",
+  "cursorSettings": {
+    "theme": "System Default",
+    "size": 24,
+    "niri": {
+      "hideWhenTyping": true,
+      "hideAfterInactiveMs": 5000
+    },
+    "hyprland": {
+      "hideOnKeyPress": false,
+      "hideOnTouch": false,
+      "inactiveTimeout": 0,
+      "warpOnMonitorChange": -1
+    },
+    "dwl": {
+      "cursorHideTimeout": 0
+    },
+    "mango": {
+      "cursorHideTimeout": 0
+    }
+  },
+  "osdAlwaysShowValue": true,
+  "notificationHistoryMaxCount": 100,
+  "notificationHistoryMaxAgeDays": 14,
+  "notificationShowTimeoutBar": true,
+  "lockBeforeSuspend": true,
+  "keyboardNumlock": true,
+  "systemTrayIconTintMode": "none"
+}
