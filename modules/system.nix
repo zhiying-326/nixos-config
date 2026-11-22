@@ -1,4 +1,4 @@
-{ config, lib, pkgs, inputs, ... }:
+{ lib, pkgs, ... }:
 {
   # ---------------------------------------------------------------------------
   # Nix
@@ -34,10 +34,6 @@
     # Dux Shell 检测该变量后会用 qtengine 应用动态主题
     QT_QPA_PLATFORMTHEME = "qtengine";
     QT_QPA_PLATFORMTHEME_QT6 = "qtengine";
-
-    FNM_NODE_DIST_MIRROR = "https://cdn.npmmirror.com/binaries/node";
-    RUSTUP_DIST_SERVER = "https://rsproxy.cn";
-    RUSTUP_UPDATE_ROOT = "https://rsproxy.cn/rustup";
 
     # Claude Code 的环境变量在 zsh 的 local.zsh 中（由 Nix 部署）；
     # ANTHROPIC_AUTH_TOKEN 仍只从 ~/.config/secrets/anthropic.key 读取。
