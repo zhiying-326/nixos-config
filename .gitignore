@@ -2,6 +2,5 @@ result
 result-*
 .direnv/
 *.hm-backup
-local.zsh
 *.key
 
