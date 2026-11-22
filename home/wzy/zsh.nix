@@ -3,20 +3,31 @@ let
   zshDir = "${config.xdg.configHome}/zsh";
 in
 {
-  # 原样迁移 Arch 的 ~/.config/zsh/.zshrc/.zshenv。
-  # 插件、starship.toml、fzf 脚本用 Nix store 里的文件做符号链接，
-  # 自定义配置本身仍由 builtins.readFile 部署，行为与 Arch 上一致。
   programs.zsh = {
     enable = true;
     dotDir = zshDir;
+    enableCompletion = true;
 
-    # 以下功能全部由原 .zshrc 自己处理，避免重复加载
-    enableCompletion = false;
-    autosuggestion.enable = false;
-    syntaxHighlighting.enable = false;
-    fastSyntaxHighlighting.enable = false;
+    autosuggestion = {
+      enable = true;
+      highlight = "fg=241";
+      strategy = [ "history" "completion" ];
+    };
 
-    # 与 .zshrc 里的历史设置保持一致；HM 仍会额外打开 HIST_FCNTL_LOCK
+    syntaxHighlighting = {
+      enable = true;
+      styles = {
+        comment = "fg=245";
+        command = "fg=78,bold";
+        alias = "fg=78";
+        builtin = "fg=78";
+        path = "fg=211";
+        "single-quoted-argument" = "fg=187";
+        "double-quoted-argument" = "fg=187";
+        "unknown-token" = "fg=203,bold";
+      };
+    };
+
     history = {
       size = 50000;
       save = 50000;
@@ -32,37 +43,69 @@ in
       expireDuplicatesFirst = false;
     };
 
-    initContent = builtins.readFile ./files/zsh/.zshrc;
+    setOptions = [
+      "AUTOCD"
+      "NO_BEEP"
+      "INTERACTIVE_COMMENTS"
+      "NO_FLOW_CONTROL"
+      "COMPLETE_IN_WORD"
+      "ALWAYS_TO_END"
+      "CORRECT"
+    ];
 
-    # .zshenv 对所有 zsh 生效；API key 仍只从私有文件读取
-    envExtra = ''
-      ${builtins.readFile ./files/zsh/.zshenv}
+    shellAliases = {
+      vim = "nvim";
+      vi = "nvim";
+      cat = "bat --paging=never";
+      ls = "eza --icons=auto";
+      ll = "eza -lh --icons=auto --git";
+      la = "eza -lah --icons=auto --git";
+      tree = "eza --tree --icons=auto";
+      df = "df -h";
+      "-" = "cd -";
+    };
 
-      if [[ -r "$HOME/.config/secrets/anthropic.key" ]]; then
-        export ANTHROPIC_AUTH_TOKEN="$(<"$HOME/.config/secrets/anthropic.key")"
+    initContent = ''
+      ${builtins.readFile ./files/zsh/.zshrc}
+
+      # fzf 的键位脚本需要真正的 tty；避免 `zsh -ic` 报 "can't change option: zle"
+      if [[ -o interactive && -t 1 ]]; then
+        source ${pkgs.fzf}/share/fzf/key-bindings.zsh
+        source ${pkgs.fzf}/share/fzf/completion.zsh
       fi
     '';
+    envExtra = builtins.readFile ./files/zsh/.zshenv;
   };
 
-  xdg.enable = true;
+  # local.zsh 由 Nix 管理，但 API key 仍从私有文件读取
+  xdg.configFile."zsh/local.zsh".source = ./files/zsh/local.zsh;
 
-  xdg.configFile = {
-    # .zshrc 里通过 $ZDOTDIR/starship.toml 引用
-    "zsh/starship.toml".source = ./files/starship.toml;
-
-    # 原 .zshrc 的 _zplugin 期望的插件目录。
-    # fast-syntax-highlighting 会 source 同目录的 fast-highlight 等文件，
-    # 所以必须链接整个目录，不能只链接 .plugin.zsh。
-    "zsh/plugins/zsh-autosuggestions".source =
-      "${pkgs.zsh-autosuggestions}/share/zsh-autosuggestions";
-
-    "zsh/plugins/fast-syntax-highlighting".source =
-      "${pkgs.zsh-fast-syntax-highlighting}/share/zsh/plugins/fast-syntax-highlighting";
+  programs.starship = {
+    enable = true;
+    enableZshIntegration = true;
+    settings = lib.importTOML ./files/starship.toml;
   };
 
-  # .zshrc 按 Arch 的路径查找 fzf 脚本
-  home.file = {
-    ".fzf/shell/key-bindings.zsh".source = "${pkgs.fzf}/share/fzf/key-bindings.zsh";
-    ".fzf/shell/completion.zsh".source = "${pkgs.fzf}/share/fzf/completion.zsh";
+  programs.fzf = {
+    enable = true;
+    # 由 .zshrc 在确认有 tty 后加载键位脚本
+    enableZshIntegration = false;
+    defaultCommand = "fd --type f --hidden --strip-cwd-prefix";
+    defaultOptions = [ "--height=60%" "--layout=reverse" "--border=rounded" ];
+  };
+
+  programs.zoxide = {
+    enable = true;
+    enableZshIntegration = true;
+  };
+
+  programs.bat.enable = true;
+
+  # 安装 eza；别名在 shellAliases 里显式定义，避免 HM 别名不带参数
+  programs.eza.enable = true;
+
+  programs.yazi = {
+    enable = true;
+    enableZshIntegration = true;
   };
 }

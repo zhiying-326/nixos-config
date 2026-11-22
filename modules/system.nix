@@ -39,15 +39,8 @@
     RUSTUP_DIST_SERVER = "https://rsproxy.cn";
     RUSTUP_UPDATE_ROOT = "https://rsproxy.cn/rustup";
 
-    # Claude Code 的非敏感配置；ANTHROPIC_AUTH_TOKEN 由 zsh 从本地密钥文件读取
-    ANTHROPIC_BASE_URL = "https://api.deepseek.com/anthropic";
-    ANTHROPIC_MODEL = "deepseek-flash[1m]";
-    ANTHROPIC_DEFAULT_OPUS_MODEL = "deepseek-flash[1m]";
-    ANTHROPIC_DEFAULT_SONNET_MODEL = "deepseek-flash[1m]";
-    ANTHROPIC_DEFAULT_HAIKU_MODEL = "deepseek-flash";
-    CLAUDE_CODE_SUBAGENT_MODEL = "deepseek-flash";
-    CLAUDE_CODE_EFFORT_LEVEL = "max";
-    CLAUDE_CODE_AUTO_COMPACT_WINDOW = "786432";
+    # Claude Code 的环境变量在 zsh 的 local.zsh 中（由 Nix 部署）；
+    # ANTHROPIC_AUTH_TOKEN 仍只从 ~/.config/secrets/anthropic.key 读取。
 
     # 让 gsettings 找到 gsettings-desktop-schemas（DMS 用它读写图标/GTK 设置）
     XDG_DATA_DIRS = [

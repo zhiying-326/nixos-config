@@ -49,11 +49,10 @@ hosts/wujie14/
 modules/
   system.nix                   # 本地化、网络、音频、用户、zram
   desktop.nix                  # Dux Shell / Dux Greeter / Dux 应用 / fcitx5
-  mihomo.nix                   # mihomo 服务（TUN + metacubexd；配置在 /etc/mihomo）
+  mihomo.nix                   # mihomo 服务（TUN + metacubexd）
+  mihomo-config.yaml           # mihomo 配置（含订阅 token，仓库必须 private）
   packages.nix                 # 系统排查/维护工具
   virtualisation.nix           # libvirt / virt-manager
-scripts/
-  fetch-mihomo-config.sh       # 从 GitHub 私有仓库拉取 mihomo 配置
 home/wzy/                      # home-manager 用户配置
   files/niri/config.kdl        # 基础 niri 配置（include DMS 运行时片段）
   files/niri/dms-binds.kdl     # DMS 按键种子（来自 Arch）
@@ -61,8 +60,8 @@ home/wzy/                      # home-manager 用户配置
   files/fcitx5/                # 字体、左 Shift 切换、输入法列表
   files/nvim/                  # 迁移的 Neovim 配置
   files/dms/                   # DMS settings/session 种子（来自 Arch）
-  files/starship.toml          # starship 配置（原样沿用）
-  files/zsh/                   # Arch 的 .zshrc/.zshenv（原样迁移）
+  files/starship.toml          # starship 配置
+  files/zsh/                   # 精简的 .zshrc/.zshenv + local.zsh
   dms.nix / nvim.nix / zsh.nix # 种子激活与用户配置
 docs/install-real-hardware.md  # 真机安装步骤（会清空 nvme0n1）
 ```
@@ -125,12 +124,12 @@ VM 登录信息（沿用你安装时的账户）：
 - 图标主题：DMS 显式 Papirus-Dark/Light，qtengine 配置同步 `iconTheme`，
   gsettings 能正常读取 `icon-theme`；Fcitx5 托盘使用 Papirus 的 `fcitx-rime`
   （Rime Ψ）图标
-- zsh 完整迁移：`~/.config/zsh/.zshrc` / `.zshenv`、fzf 键位、autosuggestions、
-  fast-syntax-highlighting、starship、zoxide、fnm、补全与历史均正常；
-  非交互 `zsh -c` 也能读取 `ANTHROPIC_AUTH_TOKEN`
+- zsh 已精简：fzf 键位、autosuggestions、zsh-syntax-highlighting、starship、
+  zoxide、fnm、补全与历史均正常；非交互 `zsh -c` 也能读取
+  `ANTHROPIC_AUTH_TOKEN`
 - mihomo 1.19.34 已启用 TUN + fake-ip DNS，订阅加载、TUN 直连与
-  `127.0.0.1:7890` 代理均验证通过；配置位于 `/etc/mihomo/config.yaml`
-  （600），不进入 Nix store
+  `127.0.0.1:7890` 代理均验证通过；配置由 Nix 从
+  `modules/mihomo-config.yaml` 部署
 
 如果 Rime 没有加载 rime-ice（旧 VM 已有旧的 `build/` 部署），执行：
 
@@ -236,12 +235,13 @@ DMS 2.1.2 不支持，因此没有写入。
 ## Claude Code
 
 - 安装 nixpkgs 的 `claude-code`（unfree，已通过 `allowUnfreePredicate` 放行）。
-- 非敏感配置在 `modules/system.nix`：`ANTHROPIC_BASE_URL` 和 DeepSeek 模型相关变量。
+- 非敏感配置在 `home/wzy/files/zsh/local.zsh`：`ANTHROPIC_BASE_URL`、DeepSeek
+  模型等变量，由 Nix 部署到 `~/.config/zsh/local.zsh`。
 - API key **不写进 Nix store 或仓库**：放在
-  `~/.config/secrets/anthropic.key`（目录 0700、文件 0600），zsh 启动时读取并导出
+  `~/.config/secrets/anthropic.key`（目录 0700、文件 0600），`local.zsh` 读取并导出
   `ANTHROPIC_AUTH_TOKEN`。
-- 新机器安装时需要手动创建该密钥文件（不要提交），例如从 Arch 的
-  `~/.config/zsh/local.zsh` 提取 token。
+- 新机器安装时需要手动创建该密钥文件（不要提交），例如从原 Arch
+  `local.zsh` 提取 token。
 - 验证：
 
   ```bash
@@ -254,60 +254,44 @@ DMS 2.1.2 不支持，因此没有写入。
 
 ## zsh
 
-- `.zshrc` / `.zshenv` 原样迁移到 `home/wzy/files/zsh/`，home-manager 使用
-  `programs.zsh.dotDir = ~/.config/zsh` 显式部署（不依赖 stateVersion 的默认值）。
-- 插件通过 Nix store 符号链接提供，版本随 nixpkgs 更新：
-  - `~/.config/zsh/plugins/zsh-autosuggestions` → `pkgs.zsh-autosuggestions`
-  - `~/.config/zsh/plugins/fast-syntax-highlighting` →
-    `pkgs.zsh-fast-syntax-highlighting`（整个目录，插件会 source 同目录的
-    `fast-highlight` 等文件）
-  - `~/.fzf/shell/{key-bindings,completion}.zsh` → `pkgs.fzf`
-  - `~/.config/zsh/starship.toml` → `files/starship.toml`
-- 原配置的 `zplugin-status` / `zplugin-update` 只处理带 `.git` 的目录，
-  对 Nix 管理的符号链接会直接跳过；更新插件请用 `nix flake update` 后重新
-  `nixos-rebuild switch`。
-- 历史文件为 `~/.local/state/zsh/history`；HISTSIZE/SAVEHIST 与 `.zshrc`
-  一致（50000）。
-- `.zshrc` 最后会 source `$ZDOTDIR/local.zsh`（存在时）；该文件不纳入 Nix，
-  可用于本机临时覆盖，不要把密钥放进去。
-- `.zshenv` 对所有 zsh（含非交互脚本）生效，API key 仍从
+- `programs.zsh.dotDir = ~/.config/zsh`；`.zshrc` / `.zshenv` 已精简，只保留
+  键位、补全样式、fnm、PATH/镜像/manpager。
+- 插件和工具全部由 home-manager 管理，随 nixpkgs 更新，不需要手动升级：
+  - `programs.zsh.autosuggestion` → zsh-autosuggestions
+  - `programs.zsh.syntaxHighlighting` → zsh-syntax-highlighting
+  - `programs.fzf` → fzf 键位与补全
+  - `programs.zoxide`、`programs.yazi`（原生 `y` 函数）
+  - `programs.starship`、`programs.bat`、`programs.eza`
+- 原来的 `zplugin` 加载器、`zplugin-status` / `zplugin-update` 已删除；
+  更新依赖统一用 `nix flake update` 后重新 `nixos-rebuild switch`。
+- 历史文件为 `~/.local/state/zsh/history`，HISTSIZE/SAVEHIST = 50000。
+- `local.zsh` 由 Nix 部署，包含 Claude/DeepSeek 非敏感变量；`.zshenv`
+  会对所有 zsh source 它，API key 仍只从
   `~/.config/secrets/anthropic.key` 读取。
-- 原配置只定义了 `vim='nvim'`；因为 NixOS 不安装 vim/vi，额外补了
-  `vi='nvim'`。
+- `vim` / `vi` 都指向 `nvim`；`cat` 用 bat，`ls`/`ll`/`la`/`tree` 用 eza。
 - 已验证：fzf 的 Ctrl+R / Ctrl+T / Alt+C、autosuggestions、
-  fast-syntax-highlighting 自定义配色、starship、zoxide、fnm、补全、
+  zsh-syntax-highlighting、starship、zoxide、fnm、yazi、补全、
   `zsh -c` 非交互 token 读取均正常。
 
 ## mihomo
 
 - `services.mihomo` 已启用：TUN 模式，Web UI 使用 nixpkgs 的
   `pkgs.metacubexd`。
-- 配置含订阅 token，**不进入 Nix store，也不提交到本仓库**。使用
-  `scripts/fetch-mihomo-config.sh` 从 GitHub 私有仓库
-  `zhiying-326/mihomo-config` 拉取，安装到 `/etc/mihomo/config.yaml`
-  （目录 `0700`、文件 `0600`），然后重启服务。
-- 首次使用或更新配置：
-
-  ```bash
-  gh auth login
-  ./scripts/fetch-mihomo-config.sh
-  ```
-
-  可用 `MIHOMO_CONFIG_REPO` / `MIHOMO_CONFIG_REF` / `MIHOMO_CONFIG_PATH`
-  覆盖来源。
+- 配置在 `modules/mihomo-config.yaml`，由 Nix 直接部署；没有拉取脚本。
+  修改配置后只需重新 `nixos-rebuild switch`。
+- **配置含订阅 token**：本仓库必须保持 private。Nix store 中的文件是
+  全局可读的（本机其他用户/进程可读）；如果你以后把仓库转 public，务必先
+  轮换订阅。介意 store 可读性的话，可改用 sops-nix / agenix。
+- 已去掉 Arch 专用的 `external-ui` / `external-ui-url`；UI 由
+  `-ext-ui pkgs.metacubexd` 提供。
 - 服务以 `DynamicUser` 运行，状态目录是 `/var/lib/private/mihomo`；
-  配置里的 `./providers/...` 相对于该目录。脚本会去掉 Arch 专用的
-  `external-ui` / `external-ui-url`，Web UI 由 `-ext-ui pkgs.metacubexd`
-  提供。
+  配置里的 `./providers/...` 相对于该目录。
 - TUN 需要 `CAP_NET_ADMIN`；`auto-detect-interface` 绑定物理网卡还需要
   `CAP_NET_RAW`。防火墙把 `mihomo` 接口设为 `trustedInterfaces`，并把
   `checkReversePath` 设为 `loose`，否则 TUN 回包会被丢弃。
 - 代理端口 `127.0.0.1:7890`，控制器 `127.0.0.1:9090`。
 - 已验证：TUN 直连 `baidu.com` / `google.com`、HTTP 代理 204、
   fake-ip DNS 均正常。
-- 首次安装时配置不存在，服务会被 `ConditionPathExists` 跳过，不会让
-  `nixos-rebuild` 失败；运行拉取脚本后会自动 `restart` 启动。不要提交
-  `/etc/mihomo/config.yaml`。
 
 ## 与 Arch 环境的差异
 
@@ -325,8 +309,9 @@ DMS 2.1.2 不支持，因此没有写入。
   `~/.config/qtengine/config.json`。
 - **rime 词库**：`fcitx5-rime` 已合并 rime-ice（雾凇拼音），并通过
   `~/.local/share/fcitx5/rime/default.custom.yaml` 启用；首次登录后由 Rime 部署。
-- **密钥**：`local.zsh` 里的 API token 没有复制进来。Nix store 全局可读，
-  不要把密钥写进本仓库；需要时用 sops-nix / agenix。
+- **密钥**：`local.zsh` 只包含非敏感变量；API token 没有复制进来，仍从
+  `~/.config/secrets/anthropic.key` 读取。Nix store 全局可读，不要把密钥写进
+  本仓库；需要时用 sops-nix / agenix。
 
 ## 后续可做
 

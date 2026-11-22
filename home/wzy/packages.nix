@@ -7,14 +7,8 @@
     git
     gh
     jq
-    bat
-    eza
     fd
     ripgrep
-    fzf
-    zoxide
-    yazi
-    starship
     btop
     cava
     fastfetch
