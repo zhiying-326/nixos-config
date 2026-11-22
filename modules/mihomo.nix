@@ -21,6 +21,13 @@
     "d /etc/mihomo 0700 root root -"
   ];
 
+  # NixOS 的 tunMode 只给 CAP_NET_ADMIN；auto-detect-interface 绑定物理网卡
+  #（SO_BINDTODEVICE）还需要 CAP_NET_RAW，否则所有出站连接都会失败。
+  systemd.services.mihomo.serviceConfig = {
+    AmbientCapabilities = [ "CAP_NET_RAW" ];
+    CapabilityBoundingSet = [ "CAP_NET_RAW" ];
+  };
+
   # TUN + policy routing 需要放宽反向路径过滤，否则部分流量会被 nftables 丢弃
   networking.firewall.checkReversePath = "loose";
 }
