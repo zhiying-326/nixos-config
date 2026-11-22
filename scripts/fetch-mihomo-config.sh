@@ -29,9 +29,20 @@ if [[ ! -s "$tmp" ]]; then
   exit 1
 fi
 
+# NixOS 服务把 mihomo 的状态目录放在 /var/lib/private/mihomo，并通过
+# `-ext-ui` 使用 nixpkgs 的 metacubexd。Arch 配置里的
+# /var/lib/mihomo/ui 会被 mihomo 校验拒绝（path is not subpath of home
+# directory），因此去掉这两个 Arch 专用字段。
+sed -i '/^external-ui:/d; /^external-ui-url:/d' "$tmp"
+
 sudo install -d -m 700 /etc/mihomo
 sudo install -m 600 "$tmp" /etc/mihomo/config.yaml
 sudo systemctl restart mihomo
+
+if ! systemctl is-active --quiet mihomo; then
+  echo "mihomo 启动失败，查看：sudo journalctl -u mihomo -n 50 --no-pager" >&2
+  exit 1
+fi
 
 echo "已更新 mihomo 配置：$repo@$ref:$path"
 echo "查看状态：systemctl status mihomo --no-pager"

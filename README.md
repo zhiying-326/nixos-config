@@ -128,6 +128,9 @@ VM 登录信息（沿用你安装时的账户）：
 - zsh 完整迁移：`~/.config/zsh/.zshrc` / `.zshenv`、fzf 键位、autosuggestions、
   fast-syntax-highlighting、starship、zoxide、fnm、补全与历史均正常；
   非交互 `zsh -c` 也能读取 `ANTHROPIC_AUTH_TOKEN`
+- mihomo 1.19.34 已启用 TUN + fake-ip DNS，订阅加载、TUN 直连与
+  `127.0.0.1:7890` 代理均验证通过；配置位于 `/etc/mihomo/config.yaml`
+  （600），不进入 Nix store
 
 如果 Rime 没有加载 rime-ice（旧 VM 已有旧的 `build/` 部署），执行：
 
@@ -293,10 +296,17 @@ DMS 2.1.2 不支持，因此没有写入。
   可用 `MIHOMO_CONFIG_REPO` / `MIHOMO_CONFIG_REF` / `MIHOMO_CONFIG_PATH`
   覆盖来源。
 - 服务以 `DynamicUser` 运行，状态目录是 `/var/lib/private/mihomo`；
-  配置里的 `./providers/...` 相对于该目录。TUN 需要 `CAP_NET_ADMIN`，
-  防火墙反向路径检查已设为 `loose`。
+  配置里的 `./providers/...` 相对于该目录。脚本会去掉 Arch 专用的
+  `external-ui` / `external-ui-url`，Web UI 由 `-ext-ui pkgs.metacubexd`
+  提供。
+- TUN 需要 `CAP_NET_ADMIN`；`auto-detect-interface` 绑定物理网卡还需要
+  `CAP_NET_RAW`。防火墙把 `mihomo` 接口设为 `trustedInterfaces`，并把
+  `checkReversePath` 设为 `loose`，否则 TUN 回包会被丢弃。
 - 代理端口 `127.0.0.1:7890`，控制器 `127.0.0.1:9090`。
-- 配置不存在时服务会启动失败；先运行拉取脚本即可。不要提交
+- 已验证：TUN 直连 `baidu.com` / `google.com`、HTTP 代理 204、
+  fake-ip DNS 均正常。
+- 首次安装时配置不存在，服务会被 `ConditionPathExists` 跳过，不会让
+  `nixos-rebuild` 失败；运行拉取脚本后会自动 `restart` 启动。不要提交
   `/etc/mihomo/config.yaml`。
 
 ## 与 Arch 环境的差异

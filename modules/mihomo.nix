@@ -28,6 +28,10 @@
     CapabilityBoundingSet = [ "CAP_NET_RAW" ];
   };
 
+  # 首次安装时配置还没拉取，跳过服务而不是让 nixos-rebuild 整体失败；
+  # 运行 scripts/fetch-mihomo-config.sh 后会 restart 启动。
+  systemd.services.mihomo.unitConfig.ConditionPathExists = "/etc/mihomo/config.yaml";
+
   # TUN + policy routing 需要放宽反向路径过滤，否则部分流量会被 nftables 丢弃
   networking.firewall.checkReversePath = "loose";
 
