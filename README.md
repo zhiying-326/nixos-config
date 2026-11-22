@@ -49,8 +49,11 @@ hosts/wujie14/
 modules/
   system.nix                   # 本地化、网络、音频、用户、zram
   desktop.nix                  # Dux Shell / Dux Greeter / Dux 应用 / fcitx5
+  mihomo.nix                   # mihomo 服务（TUN + metacubexd；配置在 /etc/mihomo）
   packages.nix                 # 系统排查/维护工具
   virtualisation.nix           # libvirt / virt-manager
+scripts/
+  fetch-mihomo-config.sh       # 从 GitHub 私有仓库拉取 mihomo 配置
 home/wzy/                      # home-manager 用户配置
   files/niri/config.kdl        # 基础 niri 配置（include DMS 运行时片段）
   files/niri/dms-binds.kdl     # DMS 按键种子（来自 Arch）
@@ -271,6 +274,30 @@ DMS 2.1.2 不支持，因此没有写入。
 - 已验证：fzf 的 Ctrl+R / Ctrl+T / Alt+C、autosuggestions、
   fast-syntax-highlighting 自定义配色、starship、zoxide、fnm、补全、
   `zsh -c` 非交互 token 读取均正常。
+
+## mihomo
+
+- `services.mihomo` 已启用：TUN 模式，Web UI 使用 nixpkgs 的
+  `pkgs.metacubexd`。
+- 配置含订阅 token，**不进入 Nix store，也不提交到本仓库**。使用
+  `scripts/fetch-mihomo-config.sh` 从 GitHub 私有仓库
+  `zhiying-326/mihomo-config` 拉取，安装到 `/etc/mihomo/config.yaml`
+  （目录 `0700`、文件 `0600`），然后重启服务。
+- 首次使用或更新配置：
+
+  ```bash
+  gh auth login
+  ./scripts/fetch-mihomo-config.sh
+  ```
+
+  可用 `MIHOMO_CONFIG_REPO` / `MIHOMO_CONFIG_REF` / `MIHOMO_CONFIG_PATH`
+  覆盖来源。
+- 服务以 `DynamicUser` 运行，状态目录是 `/var/lib/private/mihomo`；
+  配置里的 `./providers/...` 相对于该目录。TUN 需要 `CAP_NET_ADMIN`，
+  防火墙反向路径检查已设为 `loose`。
+- 代理端口 `127.0.0.1:7890`，控制器 `127.0.0.1:9090`。
+- 配置不存在时服务会启动失败；先运行拉取脚本即可。不要提交
+  `/etc/mihomo/config.yaml`。
 
 ## 与 Arch 环境的差异
 

@@ -3,6 +3,7 @@
   imports = [
     ../../modules/system.nix
     ../../modules/desktop.nix
+    ../../modules/mihomo.nix
     ../../modules/packages.nix
     ../../modules/virtualisation.nix
   ];

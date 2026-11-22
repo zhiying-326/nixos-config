@@ -1,0 +1,26 @@
+{ pkgs, ... }:
+{
+  services.mihomo = {
+    enable = true;
+
+    # 配置含订阅 token，不能放进 Nix store。
+    # 由 scripts/fetch-mihomo-config.sh 从 GitHub 私有仓库拉取后安装到这里。
+    configFile = "/etc/mihomo/config.yaml";
+
+    # 配置里 tun.enable: true；该选项给服务 CAP_NET_ADMIN 等必需能力
+    tunMode = true;
+
+    # 使用 nixpkgs 的 metacubexd，避免运行时往 /var/lib/mihomo/ui 下载
+    webui = pkgs.metacubexd;
+  };
+
+  environment.systemPackages = [ pkgs.mihomo ];
+
+  # 配置目录固定为 root 0700；config.yaml 由拉取脚本以 0600 安装
+  systemd.tmpfiles.rules = [
+    "d /etc/mihomo 0700 root root -"
+  ];
+
+  # TUN + policy routing 需要放宽反向路径过滤，否则部分流量会被 nftables 丢弃
+  networking.firewall.checkReversePath = "loose";
+}

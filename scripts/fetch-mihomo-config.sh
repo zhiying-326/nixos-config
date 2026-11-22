@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# 从 GitHub 私有仓库拉取 mihomo config.yaml，安装到 /etc/mihomo/config.yaml。
+# 配置里有订阅 token，所以不经过 Nix store，也不提交到本仓库。
+set -euo pipefail
+
+repo="${MIHOMO_CONFIG_REPO:-zhiying-326/mihomo-config}"
+ref="${MIHOMO_CONFIG_REF:-main}"
+path="${MIHOMO_CONFIG_PATH:-config.yaml}"
+
+if ! command -v gh >/dev/null 2>&1; then
+  echo "需要 gh（GitHub CLI）：nix shell nixpkgs#gh -c $0" >&2
+  exit 1
+fi
+
+if ! gh auth status >/dev/null 2>&1; then
+  echo "gh 尚未登录，请先执行：gh auth login" >&2
+  exit 1
+fi
+
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+
+gh api \
+  -H 'Accept: application/vnd.github.raw' \
+  "repos/$repo/contents/$path?ref=$ref" >"$tmp"
+
+if [[ ! -s "$tmp" ]]; then
+  echo "拉取到的配置为空：$repo/$path@$ref" >&2
+  exit 1
+fi
+
+sudo install -d -m 700 /etc/mihomo
+sudo install -m 600 "$tmp" /etc/mihomo/config.yaml
+sudo systemctl restart mihomo
+
+echo "已更新 mihomo 配置：$repo@$ref:$path"
+echo "查看状态：systemctl status mihomo --no-pager"
