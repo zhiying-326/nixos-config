@@ -92,6 +92,19 @@ in
     enableZshIntegration = false;
     defaultCommand = "fd --type f --hidden --strip-cwd-prefix";
     defaultOptions = [ "--height=60%" "--layout=reverse" "--border=rounded" ];
+
+    # Ctrl+T：右侧预览文件内容
+    fileWidget.options = [
+      "--preview 'bat --color=always --style=numbers --line-range=:200 {}'"
+      "--preview-window=right:60%"
+    ];
+
+    # Alt+C：右侧预览目录树
+    changeDirWidget.command = "fd --type d --hidden --strip-cwd-prefix";
+    changeDirWidget.options = [
+      "--preview 'eza --tree --level=2 --icons=auto {}'"
+      "--preview-window=right:50%"
+    ];
   };
 
   programs.zoxide = {

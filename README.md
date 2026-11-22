@@ -259,7 +259,7 @@ DMS 2.1.2 不支持，因此没有写入。
 - 插件和工具全部由 home-manager 管理，随 nixpkgs 更新，不需要手动升级：
   - `programs.zsh.autosuggestion` → zsh-autosuggestions
   - `programs.zsh.syntaxHighlighting` → zsh-syntax-highlighting
-  - `programs.fzf` → fzf 键位与补全
+  - `programs.fzf` → fzf 键位、补全，以及 Ctrl+T 文件预览 / Alt+C 目录预览
   - `programs.zoxide`、`programs.yazi`（原生 `y` 函数）
   - `programs.starship`、`programs.bat`、`programs.eza`
 - 原来的 `zplugin` 加载器、`zplugin-status` / `zplugin-update` 已删除；
