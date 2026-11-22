@@ -1,4 +1,4 @@
-{ config, pkgs, lib, ... }:
+{ config, lib, ... }:
 let
   zshDir = "${config.xdg.configHome}/zsh";
 in
@@ -70,8 +70,8 @@ in
 
       # fzf 的键位脚本需要真正的 tty；避免 `zsh -ic` 报 "can't change option: zle"
       if [[ -o interactive && -t 1 ]]; then
-        source ${pkgs.fzf}/share/fzf/key-bindings.zsh
-        source ${pkgs.fzf}/share/fzf/completion.zsh
+        source ${config.programs.fzf.package}/share/fzf/key-bindings.zsh
+        source ${config.programs.fzf.package}/share/fzf/completion.zsh
       fi
     '';
     envExtra = builtins.readFile ./files/zsh/.zshenv;

@@ -3,18 +3,13 @@
   home.packages = with pkgs; [
     # 终端与 CLI
     kitty
-    neovim
-    git
     gh
-    jq
     fd
     ripgrep
-    btop
     cava
     fastfetch
     imagemagick
     resvg
-    p7zip
 
     # 浏览器 / 媒体 / 文件
     chromium
