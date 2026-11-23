@@ -5,6 +5,7 @@
     ./kitty.nix
     ./niri.nix
     ./nvim.nix
+    ./git.nix
     ./dms.nix
     ./fcitx5.nix
     ./zsh.nix
