@@ -124,6 +124,18 @@ VM 登录信息（沿用你安装时的账户）：
 - 密码：安装时设置的密码
 - SSH 公钥已写入 `hosts/vm/default.nix`（含当前 Arch 宿主机的 key）
 
+### 当前 VM 验证结果（BIOS + GRUB，26.11 / nixpkgs 2026-11-21）
+
+- 通用化重构后 `.#vm` 在全新安装的 BIOS + GRUB VM 上构建、切换、重启均正常
+- GRUB 菜单保留旧 generation 可回滚；hostname `nixos-vm`，zsh 为默认 shell
+- Dux Greeter → niri → DMS 正常，`dms` / `dfiles` / `dcal` / `dsearch` 均 active
+- fcitx5 + rime-ice 部署成功；zram 1.9G 生效；无 failed 单元
+- 二进制镜像（USTC 主 + 南大备 + 官方兜底）已写入 `modules/system.nix`，下载显著提速
+- mihomo TUN 正常：直连 200，代理节点延迟 179–580ms；注意自动选择可能
+  挑中能过探测但掉真实 TLS 流量的劣质节点，在 metacubexd 里手动指定即可
+  （选择会持久化）；宿主机同开 mihomo TUN 不会干扰 VM（NAT 转发不走宿主 TUN）
+- Arch 宿主机 SSH 公钥已授权，免密登录验证通过
+
 ### 历史验证结果（旧 UEFI VM，NixOS 26.11 / nixpkgs 2026-11-21）
 
 > 当前 VM 是重新安装的 BIOS + GRUB 系统，以下结论来自旧 UEFI VM，
