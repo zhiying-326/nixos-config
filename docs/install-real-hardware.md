@@ -73,7 +73,7 @@ findmnt -R /mnt
 
 ```bash
 mkdir -p /mnt/etc/nixos
-cp -r /path/to/hello-claude/. /mnt/etc/nixos/
+cp -r /path/to/nixos-config/. /mnt/etc/nixos/
 
 nixos-install --flake /mnt/etc/nixos#wujie14
 ```
