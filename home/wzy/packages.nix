@@ -14,7 +14,7 @@
     # 浏览器 / 媒体 / 文件
     chromium
     mpv
-    imv
+    loupe
     nautilus
     ffmpegthumbnailer # nautilus 视频缩略图
     localsend
@@ -27,6 +27,8 @@
     uv
     python3
     claude-code
+    pi-coding-agent
+    herdr
     gcc # nvim-treesitter 编译 parser 需要
     tree-sitter
   ];
