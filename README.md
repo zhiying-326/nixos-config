@@ -1,9 +1,15 @@
-# NixOS 配置：MECHREVO wujie14
+# NixOS 配置（通用）
 
-按当前 Arch 环境整理的 NixOS 配置，先在 QEMU/KVM 虚拟机中验证，再安装到真机。
+对齐当前 Arch 环境的通用 NixOS 配置：共享系统模块（`modules/`）+ home-manager
+用户层（`home/wzy/`），机器专属的硬件/磁盘/引导放在 `hosts/<name>/` 薄层。
+先在 QEMU/KVM 虚拟机中验证，再安装到真机。
 桌面使用 nixpkgs 原生集成的 Dux Shell（DMS）与 Dux Greeter，不需要额外的 flake 输入。
 
-## 硬件
+当前主机：`wujie14`（MECHREVO 无界14 真机）、`vm`（测试 VM）。
+加新机器：`nixos-generate-config` 生成 `hosts/<name>/hardware.nix`，写一个
+`default.nix`（stateVersion + 少量覆盖），再在 flake 里加一个 `mkHost` 条目。
+
+## 硬件（wujie14 真机）
 
 | 部件 | 型号 | NixOS 支持 |
 |---|---|---|
@@ -38,14 +44,16 @@ niri 的基础配置在 `home/wzy/files/niri/config.kdl`；DMS 生成的
 ## 结构
 
 ```
-flake.nix                      # nixos-unstable + home-manager
+flake.nix                      # mkHost 通用构造器 + nixos-unstable + home-manager
 flake.lock                     # 已锁定的 nixpkgs / home-manager 版本
-hosts/wujie14/
-  default.nix                  # 真机与 VM 共用的主机配置
-  hardware.nix                 # 内核、固件、显卡
-  disk.nix                     # 真机 btrfs 子卷 + LUKS + systemd-boot
-  vm.nix                       # VM 专用覆盖（SSH、密码、qemu guest）
-  vm-hardware.nix              # 现有 VM 的 ext4/UUID/引导配置
+hosts/                         # 机器专属薄层：硬件、磁盘、引导
+  wujie14/                     # 真机：MECHREVO 无界14
+    default.nix                # imports hardware/disk + stateVersion
+    hardware.nix               # 内核、固件、显卡（AMD）
+    disk.nix                   # btrfs 子卷 + LUKS + systemd-boot
+  vm/                          # 测试 VM（BIOS + GRUB，ext4）
+    default.nix                # SSH、密码、qemu guest + stateVersion
+    hardware.nix               # 当前 VM 的 UUID/GRUB（generate-config 提取）
 modules/
   system.nix                   # 本地化、网络、音频、用户、zram
   desktop.nix                  # Dux Shell / Dux Greeter / Dux 应用 / fcitx5
@@ -68,24 +76,35 @@ docs/install-real-hardware.md  # 真机安装步骤（会清空 nvme0n1）
 
 ## 一、在现有 NixOS VM 中验证（当前路线）
 
-`wujie14-vm` 使用 VM 现有的 ext4 根分区 UUID、ESP UUID 和 systemd-boot 配置
-（见 `hosts/wujie14/vm-hardware.nix`），不会改动磁盘布局。这些 UUID 绑定当前
-这台 VM；如果重新创建 VM，需要从新 VM 的 `/etc/nixos/hardware-configuration.nix`
-重新生成该文件。
+`vm` 主机使用当前 VM 的 ext4 根分区 UUID 和 BIOS + GRUB 引导
+（见 `hosts/vm/hardware.nix`），不会改动磁盘布局。UUID 和引导方式绑定当前
+这台 VM；如果重新创建 VM，需要在新 VM 里跑
+`nixos-generate-config --show-hardware-config` 重新生成该文件，并按实际
+引导方式（UEFI/BIOS）调整 bootloader 配置。
 
 1. 在 VM 里准备好 SSH（当前 VM 已开启），把仓库复制进去：
 
    ```bash
-   tar -C ~/Documents/claude-session/hello-claude -czf - . \
-     | ssh wzy@192.168.122.110 'rm -rf ~/nixos-config && mkdir -p ~/nixos-config && tar -xzf - -C ~/nixos-config'
+   tar -C ~/Documents/pi-session/nixos -czf - . \
+     | ssh wzy@192.168.122.26 'rm -rf ~/nixos-config && mkdir -p ~/nixos-config && tar -xzf - -C ~/nixos-config'
    ```
 
 2. 在 VM 中切换配置：
 
    ```bash
-   ssh wzy@192.168.122.110
+   ssh wzy@192.168.122.26
    cd ~/nixos-config
-   sudo nixos-rebuild switch --flake .#wujie14-vm
+   sudo nixos-rebuild switch --flake .#vm
+   ```
+
+   首次切换时系统还没启用 flakes，用环境变量临时开启：
+
+   ```bash
+   sudo NIX_CONFIG='experimental-features = nix-command flakes' \
+     nixos-rebuild switch --flake .#vm
+   ```
+
+   切换后 flakes 由 `modules/system.nix` 永久启用。
    ```
 
 3. 重启 VM：
@@ -103,9 +122,12 @@ VM 登录信息（沿用你安装时的账户）：
 
 - 用户：`wzy`
 - 密码：安装时设置的密码
-- SSH 公钥已写入 `hosts/wujie14/vm.nix`
+- SSH 公钥已写入 `hosts/vm/default.nix`（含当前 Arch 宿主机的 key）
 
-### 当前验证结果（NixOS 26.11 / nixpkgs 2026-11-21）
+### 历史验证结果（旧 UEFI VM，NixOS 26.11 / nixpkgs 2026-11-21）
+
+> 当前 VM 是重新安装的 BIOS + GRUB 系统，以下结论来自旧 UEFI VM，
+> 桌面/服务层模块未变，预期仍然成立；引导层需在新 VM 上重新验证。
 
 - UEFI + systemd-boot 冷启动正常
 - Dux Greeter → niri → Dux Shell 正常
@@ -151,9 +173,9 @@ sudo usermod -aG nix-users "$USER"
 重新登录后用 `sg nix-users` 或新终端执行：
 
 ```bash
-cd ~/Documents/claude-session/hello-claude
+cd ~/Documents/pi-session/nixos
 nix build .#vm -L
-./result/bin/run-wujie14-vm
+./result/bin/run-nixos-vm
 ```
 
 生成的一次性 VM 为 8 GiB 内存 / 4 vCPU / 40 GiB 磁盘，登录用户 `wzy`、
@@ -327,4 +349,5 @@ DMS 2.1.2 不支持，因此没有写入。
 
 - 真机安装会清空 `nvme0n1`（当前 Arch），Windows 在 `nvme1n1`，安装前务必确认盘符。
 - 首次安装后用户 `wzy` 没有密码，需要在安装环境里执行 `passwd wzy`（见安装文档）。
-- `vm-hardware.nix` 的 UUID 绑定当前这台 VM；重建 VM 后需重新生成。
+- `hosts/vm/hardware.nix` 的 UUID 和引导方式（BIOS + GRUB）绑定当前这台 VM；
+  重建 VM 后需重新生成。

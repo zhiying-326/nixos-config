@@ -1,12 +1,11 @@
-{ lib, pkgs, ... }:
+{ lib, ... }:
 {
   imports = [
-    ./vm-hardware.nix
+    ./hardware.nix
   ];
 
-  # ===========================================================================
-  # VM 测试配置：与真机共享除 real hardware/disk 以外的全部模块。
-  # ===========================================================================
+  # 首次安装时使用的 NixOS 版本，升级后不要改。
+  system.stateVersion = "26.05";
 
   # 仅影响 `nix build .#vm` 生成的一次性 VM 脚本；在现有 VM 内 rebuild 时无副作用。
   virtualisation.vmVariant.virtualisation = {
@@ -30,7 +29,10 @@
   users.users.wzy = {
     initialPassword = "nixos";
     openssh.authorizedKeys.keys = [
+      # 旧验证机
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII7MvxyGPlJj1GY/ozOjbgwktQPfVIFlTVbqSbII/Yeu zhiying326@outlook.com"
+      # 当前 Arch 宿主机
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMIiqLkPtt2OtFUwN61/VzHiB36Pk+olIhaE67kyLYga zhiying326@outlook.com"
     ];
   };
   users.users.root.initialPassword = "nixos";
