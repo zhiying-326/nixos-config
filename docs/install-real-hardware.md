@@ -1,7 +1,9 @@
 # 真机安装步骤
 
-> **警告**：以下操作会清空 `/dev/nvme0n1`（当前 Arch 所在磁盘）。
-> Windows 位于 `/dev/nvme1n1`，不要动它。执行前先备份 Arch 上的数据。
+> **警告**：以下操作会清空 NixOS 目标盘（本机为 2.05T Topmore Aquarius，当前 Arch）。
+> Windows 在 1T YMTC PC300。设备编号在不同启动环境会互换（本次 live 中
+> Topmore 是 `nvme0n1`，安装后重启变成 `nvme1n1`），**不要按 `nvme0n1`/`nvme1n1`
+> 写死**。执行前先备份 Arch 上的数据。
 
 ## 0. 确认磁盘
 
@@ -9,23 +11,35 @@
 
 ```bash
 lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE,PARTLABEL,MOUNTPOINTS
+ls -l /dev/disk/by-id | grep -iE 'topmore|ymtc'
 ```
 
 确认：
 
-- `nvme0n1`（1.9T）是原来的 Arch 盘 → 将被清空
-- `nvme1n1`（1T）是 Windows 盘 → 保留
-- 记录 Windows ESP 是 `/dev/nvme1n1p1`（配置里按这个路径写）
+- 2.05T Topmore Aquarius（SERIAL `DTMCJLGW10AN1227`）是原来的 Arch 盘 → 将被清空
+- 1T YMTC PC300-1TB-B（SERIAL `YMA21T0KA234420789`）是 Windows 盘 → 保留
+- Windows ESP 在 1T YMTC 上（200 MiB vfat）；本次不同启动环境里可能是
+  `nvme0n1p1` 或 `nvme1n1p1`，配置不使用它，不要写死
 
-## 1. 分区 nvme0n1
+设置稳定的目标盘路径（by-id，live/安装后都不会变）：
 
 ```bash
-sgdisk --zap-all /dev/nvme0n1
+DISK=/dev/disk/by-id/nvme-Topmore_Aquarius_DTMCJLGW10AN1227
+readlink -f "$DISK"
+lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE,PARTLABEL "$(readlink -f "$DISK")"
+```
+
+## 1. 分区目标盘
+
+```bash
+DISK=/dev/disk/by-id/nvme-Topmore_Aquarius_DTMCJLGW10AN1227
+# 确认 readlink -f "$DISK" 指向 2.05T Topmore 后再执行
+sgdisk --zap-all "$DISK"
 
 sgdisk \
   --new=1:0:+1G   --typecode=1:EF00 --change-name=1:NIXOS-ESP \
   --new=2:0:0     --typecode=2:8309 --change-name=2:NIXOS-LUKS \
-  /dev/nvme0n1
+  "$DISK"
 ```
 
 - p1：1 GiB EFI 系统分区
@@ -75,14 +89,15 @@ findmnt -R /mnt
 mkdir -p /mnt/etc/nixos
 cp -r /path/to/nixos-config/. /mnt/etc/nixos/
 
-nixos-install --flake /mnt/etc/nixos#wujie14
+# nixos-install 会在目标盘的 /mnt/nix/store 中构建；国内网络建议带镜像参数。
+# 配置里已经有 wzy/root 的哈希密码，--no-root-passwd 避免安装器再交互设置。
+nixos-install --flake /mnt/etc/nixos#wujie14 --no-root-passwd \
+  --option substituters "https://mirrors.ustc.edu.cn/nix-channels/store https://mirrors.nju.edu.cn/nix-channels/store https://cache.nixos.org"
 ```
 
-安装过程会询问 root 密码。完成后，用户 `wzy` 还没有密码：
-
-```bash
-nixos-enter --root /mnt -c 'passwd wzy'
-```
+安装完成后，`wzy` 和 root 的初始密码由配置中的哈希设置；LUKS 密码是安装时
+指定的。SSH 默认已启用：`wzy` 可密码/密钥登录，root 仅允许密钥登录。
+建议首次登录后修改这些弱密码。
 
 ## 5. 重启与首次启动
 
@@ -141,5 +156,6 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
 
 ## 回滚到 Arch？
 
-本方案会清空 Arch。若想保留 Arch，需改成双系统方案（缩小 nvme0n1p2、
-新增分区、复用 ESP），配置中的 `disk.nix` 设备路径也要相应调整。
+本方案会清空 Arch。若想保留 Arch，需改成双系统方案（缩小原 Arch 分区—
+本次为 2.05T Topmore 的 p2，设备名可能变化、新增分区、复用 ESP），配置中的
+`disk.nix` 设备路径也要相应调整。
