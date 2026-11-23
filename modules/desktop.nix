@@ -41,6 +41,30 @@
 
   programs.dux-search.enable = true;
 
+  # Dux Files 的 systemd 用户服务默认 PATH 只含自身依赖，导致双击文件时
+  # 找不到 nvim/kitty/code/loupe 等会话应用；补上用户和系统 PATH。
+  systemd.user.services.dfiles.environment.PATH = lib.mkForce (
+    lib.concatStringsSep ":" [
+      "/home/wzy/.local/bin"
+      "/run/wrappers/bin"
+      "/home/wzy/.nix-profile/bin"
+      "/nix/profile/bin"
+      "/home/wzy/.local/state/nix/profile/bin"
+      "/etc/profiles/per-user/wzy/bin"
+      "/nix/var/nix/profiles/default/bin"
+      "/run/current-system/sw/bin"
+      "${pkgs.quickshell}/bin"
+      "${pkgs.bubblewrap}/bin"
+      "${pkgs.ffmpegthumbnailer}/bin"
+      "${pkgs.poppler-utils}/bin"
+      "${pkgs.coreutils}/bin"
+      "${pkgs.findutils}/bin"
+      "${pkgs.gnugrep}/bin"
+      "${pkgs.gnused}/bin"
+      "${pkgs.systemd}/bin"
+    ]
+  );
+
   # ---------------------------------------------------------------------------
   # XDG portal
   # ---------------------------------------------------------------------------
@@ -112,6 +136,10 @@
     playerctl
     libnotify
     xdg-utils
+
+    # GIO/Nautilus 通过 org.gnome.desktop.default-applications.terminal
+    # 调用 xdg-terminal-exec 来启动 Terminal=true 应用；提供这个二进制。
+    xdg-terminal-exec
 
     # GTK 主题 / 图标
     adw-gtk3
