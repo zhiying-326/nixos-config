@@ -8,6 +8,14 @@
       experimental-features = [ "nix-command" "flakes" ];
       auto-optimise-store = true;
       trusted-users = [ "root" "wzy" ];
+
+      # 国内二进制缓存镜像（与 Arch 的 pacman 镜像一致，USTC 优先）。
+      # 镜像同步 cache.nixos.org，签名公钥相同；官方源保留作兜底。
+      substituters = lib.mkForce [
+        "https://mirrors.ustc.edu.cn/nix-channels/store"
+        "https://mirror.nju.edu.cn/nix-channels/store"
+        "https://cache.nixos.org"
+      ];
     };
 
     gc = {
