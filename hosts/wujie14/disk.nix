@@ -18,18 +18,11 @@
       enable = true;
       configurationLimit = 15;
 
-      # Windows 在独立的 ESP（nvme1n1p1）上，systemd-boot 不会自动探测。
-      # 默认按 F7 使用固件启动菜单选择 Windows。若希望 systemd-boot 菜单里
-      # 直接出现 Windows，需要先启用 EDK2 UEFI Shell 并查出设备句柄：
-      #
+      # Windows 在独立 ESP（nvme1n1p1），不会被自动探测；默认按 F7 用固件菜单选择。
+      # 要加进启动菜单：启用 edk2-uefi-shell，在 shell 里用 `map -c` 找到含
+      # Microsoft 目录的句柄（如 HD0c1），然后设置：
       #   boot.loader.systemd-boot.edk2-uefi-shell.enable = true;
-      #   boot.loader.systemd-boot.windows."Windows" = {
-      #     title = "Windows 11";
-      #     efiDeviceHandle = "HD0c1";  # 以 EDK2 Shell 中 `map -c` 的结果为准
-      #   };
-      #
-      # 安装后进 EDK2 Shell，依次尝试 `ls HD0c1:\EFI`，含 Microsoft 目录的
-      # 句柄就是正确的，再用 `HD0c1:\EFI\Microsoft\Boot\Bootmgfw.efi` 验证。
+      #   boot.loader.systemd-boot.windows."Windows 11".efiDeviceHandle = "HD0c1";
     };
   };
 

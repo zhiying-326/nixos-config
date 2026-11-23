@@ -286,6 +286,12 @@ DMS 2.1.2 不支持，因此没有写入。
 > 这个 key 已经在本会话输出中出现过，建议在方便时轮换，并更新
 > `~/.config/secrets/anthropic.key`。
 
+## 用户级工具（安装器自管理，不进 Nix）
+
+- **pi**：`curl -fsSL https://pi.dev/install.sh | sh`（自带 Node，依赖已启用的 nix-ld）
+- **herdr**：静态二进制，直接放 `~/.local/bin/`（zsh 已加 PATH）
+- **mmx-cli**：`fnm install 26 && fnm default 26 && npm i -g mmx-cli`（Node 走 npmmirror）
+
 ## zsh
 
 - `programs.zsh.dotDir = ~/.config/zsh`；`.zshrc` / `.zshenv` 已精简，只保留

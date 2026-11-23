@@ -16,7 +16,10 @@
     mpv
     imv
     nautilus
+    ffmpegthumbnailer # nautilus 视频缩略图
     localsend
+    obsidian
+    vscode
 
     # 开发工具链
     rustup
@@ -24,5 +27,7 @@
     uv
     python3
     claude-code
+    gcc # nvim-treesitter 编译 parser 需要
+    tree-sitter
   ];
 }

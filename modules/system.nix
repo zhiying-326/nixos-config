@@ -27,9 +27,9 @@
     optimise.automatic = true;
   };
 
-  # Claude Code 是 unfree 包，只放行它
+  # 只放行必需的 unfree 包
   nixpkgs.config.allowUnfreePredicate = pkg:
-    builtins.elem (lib.getName pkg) [ "claude-code" "claude-code-bin" ];
+    builtins.elem (lib.getName pkg) [ "claude-code" "claude-code-bin" "obsidian" "vscode" ];
 
   # 国内下载 Node / Rust 工具链使用的镜像（与 Arch 上保持一致）
   environment.sessionVariables = {
@@ -43,8 +43,7 @@
     QT_QPA_PLATFORMTHEME = "qtengine";
     QT_QPA_PLATFORMTHEME_QT6 = "qtengine";
 
-    # Claude Code 的环境变量在 zsh 的 local.zsh 中（由 Nix 部署）；
-    # ANTHROPIC_AUTH_TOKEN 仍只从 ~/.config/secrets/anthropic.key 读取。
+    # Claude Code 的 API key 只从 ~/.config/secrets/anthropic.key 读取（见 zsh local.zsh）
 
     # 让 gsettings 找到 gsettings-desktop-schemas（DMS 用它读写图标/GTK 设置）
     XDG_DATA_DIRS = [
