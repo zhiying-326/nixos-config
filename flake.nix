@@ -14,11 +14,9 @@
     let
       system = "x86_64-linux";
 
-      # 通用主机构造器：共享系统模块 + home-manager 用户层。
-      # 机器专属的硬件 / 磁盘 / 引导放在 hosts/<name>/，加新机器只需：
-      #   1. nixos-generate-config 生成 hosts/<name>/hardware.nix
-      #   2. hosts/<name>/default.nix 写 stateVersion 和少量覆盖
-      #   3. 在下面加一个 mkHost 条目
+      # 通用主机构造器：共享模块 + home-manager。
+      # 加新机器：nixos-generate-config 生成 hosts/<name>/hardware.nix，
+      # default.nix 写 stateVersion，再在下面加一个 mkHost 条目。
       mkHost = { hostname, extraModules ? [ ] }:
         nixpkgs.lib.nixosSystem {
           inherit system;
