@@ -1,4 +1,4 @@
-{ config, lib, pkgs, modulesPath, ... }:
+{ lib, pkgs, modulesPath, ... }:
 {
   imports = [
     (modulesPath + "/installer/scan/not-detected.nix")
@@ -45,6 +45,7 @@
   # ---------------------------------------------------------------------------
   # 存储控制器（根分区文件系统在 disk.nix 中声明）
   # ---------------------------------------------------------------------------
-  # nvme0n1: NixOS；nvme1n1: Windows
+  # Topmore Aquarius 2.05T: NixOS；YMTC PC300 1T: Windows。
+  # 设备编号可能随启动环境互换，配置使用 PARTLABEL/by-id，不要写死 nvmeXnY。
   # 有线网卡 Motorcomm YT6801 使用主线的 dwmac-motorcomm，无需额外模块。
 }

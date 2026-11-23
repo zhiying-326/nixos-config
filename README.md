@@ -16,11 +16,23 @@
 | 机型 | MECHREVO 无界14 GX4HRXL | 通用 x86_64 |
 | CPU | AMD Ryzen 7 8845HS | `amd-ucode` + `linuxPackages_latest`（7.3.5） |
 | GPU | Radeon 780M（HawkPoint） | `amdgpu` + Mesa |
-| 内存 | 16 GiB | zram 50% |
-| 存储 | nvme0n1 1.9T（NixOS）、nvme1n1 1T（Windows） | btrfs + LUKS |
+| 内存 | 16 GiB | zram 8 GiB（zstd，无 zswap/磁盘 swap） |
+| 存储 | Topmore Aquarius 2.05T（NixOS）、YMTC PC300 1T（Windows） | btrfs + LUKS；设备名可能变化，配置用 PARTLABEL |
 | 有线网卡 | Motorcomm YT6801 | 7.3.5 内核 `CONFIG_DWMAC_MOTORCOMM=m` |
 | 无线/蓝牙 | Intel AX200 | `iwlwifi` + 固件 |
 | 声卡 | AMD ACP / HD Audio | SOF 固件 + PipeWire |
+
+## zram / swap
+
+- `modules/system.nix` 启用 zram（zstd，priority 100），并显式关闭 zswap：
+  `boot.zswap.enable = false` + 内核参数 `zswap.enabled=0`。
+- `hosts/wujie14/default.nix` 把真机 zram 上限设为 8 GiB
+  （`memoryMax = 8 * 1024 * 1024 * 1024`；`memoryPercent = 100` 是为了避免
+  共享模块里的 50% 上限把它压到约 7 GiB）。测试 VM 继续用 50%。
+- `swapDevices = [ ]`，没有磁盘 swap 分区或 swapfile；swap 只来自 zram。
+  因此不支持休眠（hibernation），睡眠使用 s2idle。
+- `vm.swappiness = 100`，优先使用压缩后的 zram。
+- zram 的 8 GiB 是上限，不是开机就占用 8 GiB；按实际换出量动态使用。
 
 ## 桌面方案
 
@@ -48,7 +60,7 @@ flake.nix                      # mkHost 通用构造器 + nixos-unstable + home-
 flake.lock                     # 已锁定的 nixpkgs / home-manager 版本
 hosts/                         # 机器专属薄层：硬件、磁盘、引导
   wujie14/                     # 真机：MECHREVO 无界14
-    default.nix                # imports hardware/disk + stateVersion
+    default.nix                # imports hardware/disk + SSH/初始密码 + stateVersion
     hardware.nix               # 内核、固件、显卡（AMD）
     disk.nix                   # btrfs 子卷 + LUKS + systemd-boot
   vm/                          # 测试 VM（BIOS + GRUB，ext4）
@@ -71,7 +83,7 @@ home/wzy/                      # home-manager 用户配置
   files/starship.toml          # starship 配置
   files/zsh/                   # 精简的 .zshrc/.zshenv + local.zsh
   dms.nix / nvim.nix / zsh.nix # 种子激活与用户配置
-docs/install-real-hardware.md  # 真机安装步骤（会清空 nvme0n1）
+docs/install-real-hardware.md  # 真机安装步骤（会清空 2.05T Topmore）
 ```
 
 ## 一、在现有 NixOS VM 中验证（当前路线）
@@ -82,10 +94,10 @@ docs/install-real-hardware.md  # 真机安装步骤（会清空 nvme0n1）
 `nixos-generate-config --show-hardware-config` 重新生成该文件，并按实际
 引导方式（UEFI/BIOS）调整 bootloader 配置。
 
-1. 在 VM 里准备好 SSH（当前 VM 已开启），把仓库复制进去：
+1. 在 VM 里准备好 SSH（当前 VM 已开启），在仓库根目录执行，把仓库复制进去：
 
    ```bash
-   tar -C ~/Documents/pi-session/nixos -czf - . \
+   tar -C . -czf - . \
      | ssh wzy@192.168.122.26 'rm -rf ~/nixos-config && mkdir -p ~/nixos-config && tar -xzf - -C ~/nixos-config'
    ```
 
@@ -136,6 +148,49 @@ VM 登录信息（沿用你安装时的账户）：
   （选择会持久化）；宿主机同开 mihomo TUN 不会干扰 VM（NAT 转发不走宿主 TUN）
 - Arch 宿主机 SSH 公钥已授权，免密登录验证通过
 
+### 真机 live 环境验证结果（2026-11-23，NixOS 26.05 minimal ISO，内核 6.18.64）
+
+在不安装、不写磁盘的前提下，用 live 环境对 `wujie14` 做了硬件与构建核对：
+
+- DMI：MECHREVO wujie14 Series GX4HRXL / GX4HRXL，BIOS N.1.14MRO19（2025-01-17）
+- Wi-Fi AX200 正常（`iwlwifi` + `iwlwifi-cc-a0-77.ucode`），蓝牙 `hci0` 固件加载
+- Radeon 780M（`amdgpu`）正常，eDP 2880x1800，背光 `amdgpu_bl1` 可调
+- 音频为 Conexant SN6140（`snd_hda_intel` + `snd_hda_codec_conexant`），
+  扬声器/耳机/内置麦克风齐全；`speaker-test` 播放 1 秒测试音无报错
+- 触摸板、键盘、摄像头、电池、k10temp/amdgpu 温度传感器均正常
+- NVMe SMART：Topmore 0% 磨损 / 0 media errors；YMTC 3% 磨损 / 0 media errors
+  （live 时 Topmore 是 nvme0n1，安装后重启变成 nvme1n1）
+- UEFI 64-bit，Secure Boot 关闭；Windows Boot Manager 在 YMTC 的 ESP，
+  当前 Linux Boot Manager 指向 Topmore 的 ESP/systemd-boot；TPM 2.0 可用
+- live 6.18.64 内核不含 YT6801 驱动，但目标内核 7.3.5 已确认
+  `CONFIG_DWMAC_MOTORCOMM=m`，且 `dwmac-motorcomm.ko` 带有
+  `pci:v00001F0Ad00006801...` 别名（YT6801）
+- 目标内核 7.3.5 已核对：`DRM_AMDGPU`、`IWLWIFI`/`IWLMVM`、HDA Conexant/Realtek、
+  AMD ACP/SOF、NVMe、`DM_CRYPT`、btrfs、ext4、vfat、`KVM_AMD` 均为 `=m`/`=y`
+- linux-firmware 20261019 / sof-firmware 2025.12.2 / alsa-firmware 1.2.4
+  包含 AX200、Intel 蓝牙、AMD GPU（yellow_carp）、AMD CPU ucode（fam19h）等文件
+- 整机 `system.build.toplevel` 求值通过（`nixos-system-wujie14-26.11.20261121`）。
+  dry-run 显示完整闭包约 3.8 GiB 下载 / 10.4 GiB 解包；live 的 7.5 GiB
+  内存盘不适合直接全量构建。`nixos-install` 会把 Nix 复制到目标系统并在
+  `/mnt/nix/store` 中构建，安装不受这个内存盘限制；全量构建结果仍以 VM
+  验证为准
+- 本机 EC 未暴露 `charge_control_end_threshold`，DMS 的电池充电上限在
+  wujie14 上不会生效
+
+### 真机安装结果（2026-11-23，NixOS 26.11 / 内核 7.3.5）
+
+- 已安装到 Topmore Aquarius 2.05T：LUKS2 + btrfs 子卷；YMTC PC300 1T 的 Windows 保留
+- systemd-boot 已安装，BootOrder 优先 NixOS；Windows 可用固件菜单选择
+- root 仅密钥 SSH；`wzy` 密码/密钥 SSH；两者初始密码在安装时设置（哈希）
+- YT6801 由 `dwmac-motorcomm` 驱动，`enp2s0` 正常；AX200 Wi-Fi 正常
+- zram 8 GiB（zstd）、zswap 关闭、无磁盘 swap，`vm.swappiness=100`
+- DMS/niri/dfiles/dcal/dsearch、PipeWire、摄像头正常；无 failed user units
+- **设备名会互换**：安装后 Topmore/NixOS 是 `nvme1n1`，YMTC/Windows 是 `nvme0n1`；
+  配置使用 `PARTLABEL`/`by-id`，不要按 `nvme0n1` 写死
+- mihomo 首次启动因 GitHub 不可达无法下载 geodata；已把
+  `geosite.dat`、`geoip.dat`、`geoip.metadb`、`Country.mmdb` 放到
+  `/var/lib/private/mihomo/` 后正常。重装时需重复此步骤（或从可访问网络下载）
+
 ### 历史验证结果（旧 UEFI VM，NixOS 26.11 / nixpkgs 2026-11-21）
 
 > 当前 VM 是重新安装的 BIOS + GRUB 系统，以下结论来自旧 UEFI VM，
@@ -185,7 +240,7 @@ sudo usermod -aG nix-users "$USER"
 重新登录后用 `sg nix-users` 或新终端执行：
 
 ```bash
-cd ~/Documents/pi-session/nixos
+cd ~/nixos-config
 nix build .#vm -L
 ./result/bin/run-nixos-vm
 ```
@@ -236,7 +291,8 @@ nix build .#nixosConfigurations.wujie14.config.system.build.toplevel -L
   `files/dms/settings.json` 的内容。
 
 种子中的 DMS 设置来自 Arch 当前配置，包含：Neovim 模板已开启、Papirus 图标、
-电池充电上限 80%、天气位置和粉色动态主题种子。另外固化了以下偏好的初始值：
+电池充电上限 80%（注意：本机 EC 未暴露 `charge_control_end_threshold`，该项在
+wujie14 上不会生效）、天气位置和粉色动态主题种子。另外固化了以下偏好的初始值：
 
 - 光标：输入时隐藏，空闲 5000ms 后隐藏
 - OSD：音量/亮度总是显示百分比
@@ -333,6 +389,9 @@ DMS 2.1.2 不支持，因此没有写入。
 - 代理端口 `127.0.0.1:7890`，控制器 `127.0.0.1:9090`。
 - 已验证：TUN 直连 `baidu.com` / `google.com`、HTTP 代理 204、
   fake-ip DNS 均正常。
+- 首次启动时 GitHub 不可达会导致 mihomo 下载 geodata 失败（鸡生蛋）；
+  可预先从可访问网络下载 `geosite.dat`、`geoip.dat`、`geoip.metadb`、
+  `Country.mmdb` 放到 `/var/lib/private/mihomo/`，再重启服务。
 
 ## 与 Arch 环境的差异
 
@@ -364,9 +423,20 @@ DMS 2.1.2 不支持，因此没有写入。
 - 迁移 Rime 用户词典/配置：Arch 的 `~/.local/share/fcitx5/rime` 中的
   `*.userdb`、`sync/` 等可以复制到新系统同一路径。
 
+## SSH 与账户
+
+- `wujie14` 启用 OpenSSH（防火墙放行 22），`wzy` 可用密码或密钥登录，
+  root 仅允许密钥登录。
+- `wzy` 和 root 的初始密码在安装时设置（配置里保存的是 SHA-512 哈希）；
+  建议首次登录后尽快修改，尤其是这台机器会暴露在局域网时。
+- 当前允许的 Mac 公钥已写入 `hosts/wujie14/default.nix` 的
+  `openssh.authorizedKeys`；换机器时替换该公钥即可。
+
 ## 注意
 
-- 真机安装会清空 `nvme0n1`（当前 Arch），Windows 在 `nvme1n1`，安装前务必确认盘符。
-- 首次安装后用户 `wzy` 没有密码，需要在安装环境里执行 `passwd wzy`（见安装文档）。
+- 真机安装会清空 NixOS 目标盘（本机为 2.05T Topmore，原 Arch），Windows 在
+  1T YMTC；设备名在 live 和安装后可能互换，不要按 `nvme0n1`/`nvme1n1` 写死，
+  先用 `lsblk` 按型号/容量确认。
+- 安装时设置的 wzy/root/LUKS 密码均为弱密码，确认系统可用后建议尽快更换。
 - `hosts/vm/hardware.nix` 的 UUID 和引导方式（BIOS + GRUB）绑定当前这台 VM；
   重建 VM 后需重新生成。

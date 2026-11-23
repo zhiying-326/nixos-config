@@ -7,16 +7,19 @@
     sess="$HOME/.local/state/dms/session.json"
     ${pkgs.coreutils}/bin/mkdir -p "$HOME/.config/dms" "$HOME/.local/state/dms"
 
-    if [ ! -s "$cfg" ]; then
+    if [ -L "$cfg" ] || [ ! -s "$cfg" ]; then
+      ${pkgs.coreutils}/bin/rm -f "$cfg"
       ${pkgs.coreutils}/bin/install -m644 ${./files/dms/settings.json} "$cfg"
     fi
 
-    if [ ! -s "$sess" ]; then
+    if [ -L "$sess" ] || [ ! -s "$sess" ]; then
+      ${pkgs.coreutils}/bin/rm -f "$sess"
       ${pkgs.coreutils}/bin/install -m644 ${./files/dms/session.json} "$sess"
     fi
 
     cl="$HOME/.config/dms/clsettings.json"
-    if [ ! -s "$cl" ]; then
+    if [ -L "$cl" ] || [ ! -s "$cl" ]; then
+      ${pkgs.coreutils}/bin/rm -f "$cl"
       ${pkgs.coreutils}/bin/install -m644 ${./files/dms/clsettings.json} "$cl"
     fi
   '';

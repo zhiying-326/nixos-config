@@ -29,11 +29,16 @@ end
 --   base46-rosepine   base46-gruvbox       base46-nord
 
 -- ── ③ lualine：状态栏 ───────────────────────────────────
+-- lualine 主题名跟随实际加载成功的配色：dms 需要动态主题文件；
+-- base46 的内置主题都有同名 lualine 主题，直接复用 colors_name 即可。
+local lualine_theme = (has_dms_lualine and vim.g.colors_name == 'dms') and 'dms'
+  or (vim.g.colors_name ~= 'dms' and vim.g.colors_name)
+  or 'base46-catppuccin'
+
 require('lualine').setup({
   options = {
     -- base46 为每个内置主题都配了同名 lualine 主题（已确认 base46-catppuccin 存在）
-    -- 以实际加载成功的配色为准（dms 失败回退时这里也能跟着退）
-    theme = (vim.g.colors_name == 'dms' and has_dms_lualine) and 'dms' or 'base46-catppuccin',
+    theme = lualine_theme,
     globalstatus = true,     -- 全局单条状态栏（依赖 options.lua 的 laststatus=3）
     section_separators = '', -- 去掉箭头式分隔符，扁平风格更耐看
     component_separators = '|',

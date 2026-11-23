@@ -23,8 +23,6 @@
       dates = "weekly";
       options = "--delete-older-than 14d";
     };
-
-    optimise.automatic = true;
   };
 
   # 只放行必需的 unfree 包
@@ -69,9 +67,15 @@
   # ---------------------------------------------------------------------------
   # 内存 / 磁盘维护
   # ---------------------------------------------------------------------------
+  # 仅使用 zram 作为 swap：不配置磁盘 swap/swapfile，也显式关闭 zswap。
+  # VM 默认 50%；真机在 hosts/wujie14/default.nix 覆盖为 8 GiB 上限。
+  boot.zswap.enable = false;
+  boot.kernelParams = [ "zswap.enabled=0" ];
+
   zramSwap = {
     enable = true;
-    memoryPercent = 50;
+    memoryPercent = lib.mkDefault 50;
+    algorithm = "zstd";
     priority = 100;
   };
 
