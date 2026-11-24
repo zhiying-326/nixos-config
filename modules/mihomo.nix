@@ -22,9 +22,7 @@
     CapabilityBoundingSet = [ "CAP_NET_RAW" ];
   };
 
-  # TUN + policy routing 需要放宽反向路径过滤，否则部分流量会被 nftables 丢弃
-  networking.firewall.checkReversePath = "loose";
-
   # TUN 的回包从 mihomo 接口注入内核，必须放行；否则 curl 会一直停在 SYN-SENT
+  # （checkReversePath=loose 已移至 modules/system.nix，easytier 也依赖）
   networking.firewall.trustedInterfaces = [ "mihomo" ];
 }

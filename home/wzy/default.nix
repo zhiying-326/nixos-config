@@ -39,11 +39,6 @@
     '';
   };
 
-  # 私有杂项密钥目录（AI key 已迁 gnome-keyring，见 claude.nix）。
-  home.activation.createSecretsDir = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    ${pkgs.coreutils}/bin/install -d -m 700 "$HOME/.config/secrets"
-  '';
-
   gtk = {
     enable = true;
     theme = {

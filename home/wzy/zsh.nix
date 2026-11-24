@@ -3,6 +3,9 @@ let
   zshDir = "${config.xdg.configHome}/zsh";
 in
 {
+  # 历史文件父目录兜底（新机器首次登录时 zsh 不会自建）
+  home.file.".local/state/zsh/.keep".text = "";
+
   programs.zsh = {
     enable = true;
     dotDir = zshDir;

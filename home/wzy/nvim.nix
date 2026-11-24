@@ -16,6 +16,7 @@
   home.activation.seedNvimPackLock = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     lock="$HOME/.config/nvim/nvim-pack-lock.json"
     if [ -L "$lock" ] || [ ! -s "$lock" ]; then
+      ${pkgs.coreutils}/bin/mkdir -p "$HOME/.config/nvim"
       ${pkgs.coreutils}/bin/rm -f "$lock"
       ${pkgs.coreutils}/bin/install -m644 ${./files/nvim/nvim-pack-lock.json} "$lock"
     fi

@@ -9,7 +9,13 @@ tcp-concurrent: true
 find-process-mode: off
 etag-support: true
 geodata-mode: false
-geo-auto-update: false
+# 首次启动自动从国内可达镜像拉 geodata，免去手动拷 dat；每 24h 自更新
+geo-auto-update: true
+geo-update-interval: 24
+geox-url:
+  geoip: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat"
+  geosite: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat"
+  mmdb: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/country.mmdb"
 # TCP keepalive：隧道假死时能更快发现，避免页面卡住几十秒
 keep-alive-idle: 300
 keep-alive-interval: 30
