@@ -32,6 +32,8 @@
     herdr
     gcc # nvim-treesitter 编译 parser 需要
     pkg-config # rustup 工具链编译 *-sys crate 时查找系统库
+    nixd # Nix LSP（VS Code nix-ide 插件用，选项补全/诊断）
+    nixfmt-rfc-style # Nix 格式化（二进制名 nixfmt，与 flake formatter 一致）
     tree-sitter
   ];
 }
