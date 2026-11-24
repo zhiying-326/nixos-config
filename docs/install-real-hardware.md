@@ -154,6 +154,33 @@ boot.initrd.luks.devices."cryptroot".crypttabExtraOpts = [ "tpm2-device=auto" ];
 `snapper` 或 `btrbk`，并把快照放在 `/.snapshots` 或独立子卷。NixOS 自身的
 generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
 
+## 8. 安装后必做的手工步骤
+
+以下运行时状态不进 Nix store，新机器需一次性完成：
+
+1. **EasyTier 入网密钥**（缺失时 easytier-main 会安静跳过）：
+
+   ```bash
+   sudo install -d -m 700 /var/lib/easytier
+   sudo install -m 600 /dev/null /var/lib/easytier/network.env
+   sudoedit /var/lib/easytier/network.env
+   # ET_NETWORK_NAME=wzy-mesh
+   # ET_NETWORK_SECRET=<与其他节点相同；已入网机器可查：
+   #   secret-tool lookup provider easytier>
+   ```
+
+2. **AI 密钥录入 keyring**（桌面终端，交互式输入）：
+
+   ```bash
+   secret-tool store --label='DeepSeek' provider deepseek
+   secret-tool store --label='MiniMax'  provider minimax
+   secret-tool store --label='Qwen'     provider qwen
+   secret-tool store --label='MiMo'     provider mimo
+   ```
+
+3. mihomo geodata 现已配置为首次启动自动从国内镜像拉取（`geox-url`），
+   无需手动拷 dat；镜像不可达时仍可手动放 dat 到 `/var/lib/private/mihomo/`。
+
 ## 回滚到 Arch？
 
 本方案会清空 Arch。若想保留 Arch，需改成双系统方案（缩小原 Arch 分区—
