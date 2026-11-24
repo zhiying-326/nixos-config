@@ -22,8 +22,10 @@ keep-alive-interval: 30
 inbound-tfo: true
 
 external-controller: 127.0.0.1:9090
-# UI 不需要下载：mihomo.nix 的 webui = pkgs.metacubexd 经 -ext-ui 参数
-# 直接从 Nix store 提供面板，随 flake update 更新，GitHub 不可达也不影响。
+# 面板运行时下载 + 面板内手动更新：ghfast 加速 GitHub，不受 nixpkgs 滞后限制。
+# ui 目录为空/不存在时启动自动下载；面板“更新”按钮重拉 latest。
+external-ui: /var/lib/private/mihomo/ui
+external-ui-url: "https://ghfast.top/https://github.com/MetaCubeX/metacubexd/releases/latest/download/compressed-dist.tgz"
 
 profile:
   store-selected: true
@@ -178,6 +180,7 @@ rules:
   - DOMAIN-SUFFIX,easytier.cn,DIRECT # mesh 组网中继/打洞必须直连，走代理会断 handshake
   - DOMAIN-SUFFIX,weiai.org.cn,DIRECT # easytier 社区共享节点
   - DOMAIN-SUFFIX,fpfast.top,DIRECT # easytier 社区共享节点
+  - DOMAIN-SUFFIX,ghfast.top,DIRECT # GitHub 加速站（mihomo 面板下载）
   - DOMAIN-SUFFIX,aliyun.com,DIRECT
   - DOMAIN-SUFFIX,alicdn.com,DIRECT
   - DOMAIN-SUFFIX,gtimg.com,DIRECT
