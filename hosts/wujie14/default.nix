@@ -36,6 +36,8 @@
     hashedPassword = "$6$r0tuxE33Ypz/jvVk$u/hmgTSJ6BTBjQzuvMrzzSQov.hWPlXjUu3BY4T4DYWyTQkle/yM.I9U3ClrjgXCKnPcf1ZeqKtdolZkFf4j71";
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHKTtMjve0/rTAZDdbWiwkU14oxZoShcp0K0WOK70O0 wzy-mac"
+      # Arch 宿主机（EasyTier mesh 运维入口）
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMIiqLkPtt2OtFUwN61/VzHiB36Pk+olIhaE67kyLYga zhiying326@outlook.com"
     ];
   };
 

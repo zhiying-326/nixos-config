@@ -169,6 +169,8 @@ rules:
   # 国内服务里最影响体感的几个（geosite:cn 覆盖面之外再兜一层）
   - DOMAIN-SUFFIX,deepseek.com,DIRECT
   - DOMAIN-SUFFIX,easytier.cn,DIRECT # mesh 组网中继/打洞必须直连，走代理会断 handshake
+  - DOMAIN-SUFFIX,weiai.org.cn,DIRECT # easytier 社区共享节点
+  - DOMAIN-SUFFIX,fpfast.top,DIRECT # easytier 社区共享节点
   - DOMAIN-SUFFIX,aliyun.com,DIRECT
   - DOMAIN-SUFFIX,alicdn.com,DIRECT
   - DOMAIN-SUFFIX,gtimg.com,DIRECT

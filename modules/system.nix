@@ -89,7 +89,12 @@
 
   # 只有 zram swap：内存压力打满后由 oomd 按 PSI 及时杀掉失控进程，
   # 避免整机长时间卡死（编译 + 浏览器 + VM 并发的场景）。
-  systemd.oomd.enable = true;
+  # 必须显式接管 slice，否则 oomd 只监控不动手；用户 slice 超压时
+  # 会整组杀掉（含桌面会话），比整机冻死强，留意 journalctl -u systemd-oomd。
+  systemd.oomd = {
+    enable = true;
+    enableUserSlices = true;
+  };
 
   services.fstrim.enable = true;
 

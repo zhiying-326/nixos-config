@@ -1,9 +1,10 @@
-{ pkgs, lib, ... }:
+{ pkgs, lib, config, ... }:
 let
   # pi 原生支持 auth.json 的 key 写 "!command"：首次需要时执行取输出，
   # 明文不落盘。统一从 gnome-keyring 取（录入见 claude.nix 注释）。
-  # 用 store 路径，不依赖会话 PATH。
-  keyFrom = name: "!${pkgs.libsecret}/bin/secret-tool lookup provider ${name}";
+  # 用 profile 稳定路径而非 store 路径：种子文件不会随升级重写，
+  # store 路径在旧 generation 被 GC 后会失效。
+  keyFrom = name: "!${config.home.profileDirectory}/bin/secret-tool lookup provider ${name}";
 
   authJson = pkgs.writeText "pi-auth.json" (builtins.toJSON {
     deepseek = { type = "api_key"; key = keyFrom "deepseek"; };
