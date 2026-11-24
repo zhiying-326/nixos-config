@@ -10,6 +10,7 @@
     ./claude.nix
     ./pi.nix
     ./herdr.nix
+    ./easytier-gui.nix
     ./dms.nix
     ./fcitx5.nix
     ./zsh.nix
