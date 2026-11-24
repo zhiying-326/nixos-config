@@ -27,6 +27,10 @@
         ];
       };
       extraSettings.flags.dev_name = "easytier0";
+      # GUI（2.6.4）默认找 11011；core 2.7.0 默认 15888，不改的话
+      # GUI 找不到实例会试图 pkexec 自拉 core 然后静默退出。
+      # 配置文件里的 rpc_portal 实测不生效，用命令行参数强制。
+      extraArgs = [ "--rpc-portal" "127.0.0.1:11011" ];
     };
   };
 

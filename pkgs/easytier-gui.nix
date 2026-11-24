@@ -13,6 +13,7 @@
   openssl,
   libayatana-appindicator,
   xdotool,
+  bubblewrap,
 }:
 
 # EasyTier 官方 GUI（Tauri），nixpkgs 未收录，从官方 deb 打包。
@@ -56,6 +57,12 @@ stdenv.mkDerivation rec {
       cp -r usr/share/icons "$out/share/"
     fi
     runHook postInstall
+  '';
+
+  # WebKit 沙箱需要 exec bwrap，不在 PATH 里会静默退出（子进程 127）。
+  postInstall = ''
+    wrapProgram "$out/bin/easytier-gui" \
+      --prefix PATH : ${lib.makeBinPath [ bubblewrap ]}
   '';
 
   desktopItems = [

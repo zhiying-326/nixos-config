@@ -136,6 +136,10 @@
   programs.nix-ld.enable = true;
   programs.dconf.enable = true;
 
+  # 新版 nixpkgs 默认不再生成 setuid pkexec（上游弃用），
+  # 但 easytier-gui 等应用仍依赖它提权，显式启用。
+  security.polkit.enablePkexecWrapper = true;
+
   users.users.wzy = {
     isNormalUser = true;
     description = "wzy";
