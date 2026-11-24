@@ -4,6 +4,7 @@
     # 终端与 CLI
     kitty
     gh
+    libsecret # secret-tool：gnome-keyring 统一密钥存取
     fd
     ripgrep
     cava
