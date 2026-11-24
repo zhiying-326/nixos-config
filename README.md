@@ -117,7 +117,6 @@ docs/install-real-hardware.md  # 真机安装步骤（会清空 2.05T Topmore）
    ```
 
    切换后 flakes 由 `modules/system.nix` 永久启用。
-   ```
 
 3. 重启 VM：
 
@@ -325,22 +324,27 @@ DMS 2.1.2 不支持，因此没有写入。
 ## Claude Code
 
 - 安装 nixpkgs 的 `claude-code`（unfree，已通过 `allowUnfreePredicate` 放行）。
-- 非敏感配置在 `home/wzy/files/zsh/local.zsh`：`ANTHROPIC_BASE_URL`、DeepSeek
-  模型等变量，由 Nix 部署到 `~/.config/zsh/local.zsh`。
-- API key **不写进 Nix store 或仓库**：放在
-  `~/.config/secrets/anthropic.key`（目录 0700、文件 0600），`local.zsh` 读取并导出
-  `ANTHROPIC_AUTH_TOKEN`。
-- 新机器安装时需要手动创建该密钥文件（不要提交），例如从原 Arch
-  `local.zsh` 提取 token。
+- 非敏感配置在 `~/.claude/settings.json` 的 `env` 块（`home/wzy/claude.nix`
+  种子式部署）：`ANTHROPIC_BASE_URL`、DeepSeek 模型等，只注入 Claude Code
+  自己的会话，不进 shell 环境。
+- API key 统一存 **gnome-keyring**，启动时经 `apiKeyHelper` 动态读取
+  （`secret-tool lookup provider deepseek`）；不进 Nix store、仓库、shell 环境。
+- 新机器录入（桌面终端，交互式输入，不留 shell 历史）：
+
+  ```bash
+  secret-tool store --label='DeepSeek' provider deepseek
+  ```
+
 - 验证：
 
   ```bash
   claude --version
-  zsh -ic '[[ -n $ANTHROPIC_AUTH_TOKEN ]] && echo TOKEN_SET'
+  secret-tool lookup provider deepseek >/dev/null && echo KEY-OK
   ```
 
-> 这个 key 已经在本会话输出中出现过，建议在方便时轮换，并更新
-> `~/.config/secrets/anthropic.key`。
+> keyring 只在图形登录（dms-greeter PAM）时自动解锁；重启后纯 SSH 场景
+> 需先 `printf <登录密码> | gnome-keyring-daemon --unlock`。
+> 在 home 目录启动 claude 时信任只持续当前会话（设计如此），请在项目目录启动。
 
 ## 用户级工具
 
@@ -362,9 +366,8 @@ DMS 2.1.2 不支持，因此没有写入。
 - 原来的 `zplugin` 加载器、`zplugin-status` / `zplugin-update` 已删除；
   更新依赖统一用 `nix flake update` 后重新 `nixos-rebuild switch`。
 - 历史文件为 `~/.local/state/zsh/history`，HISTSIZE/SAVEHIST = 50000。
-- `local.zsh` 由 Nix 部署，包含 Claude/DeepSeek 非敏感变量；`.zshenv`
-  会对所有 zsh source 它，API key 仍只从
-  `~/.config/secrets/anthropic.key` 读取。
+- `local.zsh` 由 Nix 部署，现仅作本地覆盖占位；Claude/DeepSeek 配置已迁
+  `~/.claude/settings.json`，密钥迁 gnome-keyring（见 Claude Code 一节）。
 - `vim` / `vi` 都指向 `nvim`；`cat` 用 bat，`ls`/`ll`/`la`/`tree` 用 eza。
 - 已验证：fzf 的 Ctrl+R / Ctrl+T / Alt+C、autosuggestions、
   zsh-syntax-highlighting、starship、zoxide、fnm、yazi、补全、
@@ -409,9 +412,9 @@ DMS 2.1.2 不支持，因此没有写入。
   `~/.config/qtengine/config.json`。
 - **rime 词库**：`fcitx5-rime` 已合并 rime-ice（雾凇拼音），并通过
   `~/.local/share/fcitx5/rime/default.custom.yaml` 启用；首次登录后由 Rime 部署。
-- **密钥**：`local.zsh` 只包含非敏感变量；API token 没有复制进来，仍从
-  `~/.config/secrets/anthropic.key` 读取。Nix store 全局可读，不要把密钥写进
-  本仓库；需要时用 sops-nix / agenix。
+- **密钥**：AI key 统一存 gnome-keyring（`seahorse` 图形管理），各工具按需取
+  （Claude apiKeyHelper / pi auth.json 的 `!command`）。Nix store 全局可读，
+  不要把密钥写进本仓库；系统服务级密钥（mihomo 订阅）已评估并接受风险。
 
 ## 后续可做
 
