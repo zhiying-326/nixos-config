@@ -16,6 +16,7 @@
     chromium
     mpv
     loupe
+    seahorse # gnome-keyring 图形管理（密码和密钥）
     nautilus
     ffmpegthumbnailer # nautilus 视频缩略图
     obsidian
