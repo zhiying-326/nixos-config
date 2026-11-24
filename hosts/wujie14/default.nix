@@ -8,6 +8,9 @@
   # 首次安装时使用的 NixOS 版本，升级后不要改。
   system.stateVersion = "26.05";
 
+  # 每月校验 btrfs 数据完整性（仅真机是 btrfs；VM 为 ext4 不受影响）。
+  services.btrfs.autoScrub.enable = true;
+
   # 真机使用 8 GiB zram；memoryMax 单位是字节，memoryPercent=100
   # 是为了避免共享模块里的 50% 上限把容量压到约 7 GiB。
   zramSwap = {
