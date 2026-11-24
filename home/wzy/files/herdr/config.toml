@@ -1,0 +1,34 @@
+# herdr 配置文件（中文注释版）
+# 改完后运行: herdr server reload-config 即可生效，无需重启 pane
+
+onboarding = false  # 跳过首次启动的英文引导界面
+
+# ===== 通知（你要的"阻塞提醒"核心设置）=====
+[ui.toast]
+# off      = 关闭弹窗
+# herdr    = 只在 herdr 界面内弹 toast
+# terminal = 让外层终端发桌面通知（SSH 远程时也能用）
+# system   = 直接调用系统通知服务（本机桌面推荐，niri 下已验证可用）
+delivery = "system"
+delay_seconds = 1  # agent 停下超过 1 秒才提醒，避免一闪而过的误报
+
+# ===== 声音提醒 =====
+[ui.sound]
+enabled = true  # 完成/需要输入时播放提示音（默认开启）
+# 想换自定义提示音可放 mp3 到 ~/.config/herdr/sounds/ 再指定路径：
+# path = "sounds/notification.mp3"
+
+# ===== 会话持久化 =====
+[session]
+resume_agents_on_restore = true  # 服务器/机器重启后自动恢复 agent 会话（默认开启）
+startup_per_agent_delay_ms = 100
+
+# ===== 其他常用设置（按需取消注释）=====
+# [theme]
+# name = "catppuccin"  # 内置主题，可选 tokyo-night / gruvbox 等；"terminal" 跟随终端配色
+
+# [keys]
+# prefix = "ctrl+b"  # 前缀键，和 tmux 冲突时可改成 "ctrl+a" 或 "ctrl+space"
+
+# [terminal]
+# default_shell = "fish"  # 新 pane 用的 shell，默认跟随 $SHELL

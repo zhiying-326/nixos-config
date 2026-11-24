@@ -9,6 +9,7 @@
     ./direnv.nix
     ./claude.nix
     ./pi.nix
+    ./herdr.nix
     ./dms.nix
     ./fcitx5.nix
     ./zsh.nix
