@@ -54,7 +54,24 @@ require('lualine').setup({
   },
 })
 
--- ── ④ treesitter：按文件类型开启高亮 ────────────────────
+-- ── ④ treesitter：首次启动自动装常用 parser，按文件类型开高亮 ──
+-- parser 由插件自己管理（编译安装到 ~/.local/share/nvim/site/parser，
+-- 需要 gcc，已在 Nix 配置里）。升级用 :TSUpdate，不走 Nix。
+local ts = require('nvim-treesitter')
+local ts_want = {
+  'bash', 'c', 'css', 'html', 'javascript', 'json', 'lua',
+  'markdown', 'markdown_inline', 'nix', 'python', 'rust',
+  'toml', 'tsx', 'typescript', 'yaml',
+}
+local ts_installed = ts.get_installed()
+local ts_missing = vim.tbl_filter(function(lang)
+  return not vim.list_contains(ts_installed, lang)
+end, ts_want)
+if #ts_missing > 0 then
+  -- 异步编译安装，不阻塞启动；装完前对应文件类型暂无高亮
+  ts.install(ts_missing)
+end
+
 vim.api.nvim_create_autocmd('FileType', {
   group = vim.api.nvim_create_augroup('ts_start', { clear = true }),
   callback = function(ev)
