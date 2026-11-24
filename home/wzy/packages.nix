@@ -18,7 +18,6 @@
     loupe
     nautilus
     ffmpegthumbnailer # nautilus 视频缩略图
-    localsend
     obsidian
     vscode
 

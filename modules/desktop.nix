@@ -41,6 +41,9 @@
 
   programs.dux-search.enable = true;
 
+  # LocalSend：模块自动装包并放行防火墙 53317 TCP/UDP（接收文件必需）。
+  programs.localsend.enable = true;
+
   # Dux Files 的 systemd 用户服务默认 PATH 只含自身依赖，导致双击文件时
   # 找不到 nvim/kitty/code/loupe 等会话应用；补上用户和系统 PATH。
   systemd.user.services.dfiles.environment.PATH = lib.mkForce (
