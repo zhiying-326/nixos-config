@@ -16,7 +16,10 @@
     cores = 4;
     diskSize = 40 * 1024;
     graphics = true;
-    resolution = { x = 1920; y = 1080; };
+    resolution = {
+      x = 1920;
+      y = 1080;
+    };
   };
 
   services.qemuGuest.enable = true;

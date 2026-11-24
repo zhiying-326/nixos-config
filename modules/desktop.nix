@@ -1,4 +1,9 @@
-{ pkgs, lib, config, ... }:
+{
+  pkgs,
+  lib,
+  config,
+  ...
+}:
 let
   u = config.users.users.wzy;
 in
@@ -98,7 +103,10 @@ in
       waylandFrontend = true;
       addons = with pkgs; [
         (fcitx5-rime.override {
-          rimeDataPkgs = [ rime-data rime-ice ];
+          rimeDataPkgs = [
+            rime-data
+            rime-ice
+          ];
         })
         fcitx5-gtk
         qt6Packages.fcitx5-configtool
@@ -119,9 +127,18 @@ in
   ];
 
   fonts.fontconfig.defaultFonts = {
-    monospace = [ "Maple Mono NF CN" "Noto Sans Mono CJK SC" ];
-    sansSerif = [ "Noto Sans" "Noto Sans CJK SC" ];
-    serif = [ "Noto Serif" "Noto Serif CJK SC" ];
+    monospace = [
+      "Maple Mono NF CN"
+      "Noto Sans Mono CJK SC"
+    ];
+    sansSerif = [
+      "Noto Sans"
+      "Noto Sans CJK SC"
+    ];
+    serif = [
+      "Noto Serif"
+      "Noto Serif CJK SC"
+    ];
   };
 
   # ---------------------------------------------------------------------------

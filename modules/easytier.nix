@@ -31,8 +31,7 @@
   };
 
   # 未配密钥的机器（新装/一次性 VM）安静跳过，不报 failed。
-  systemd.services.easytier-main.unitConfig.ConditionPathExists =
-    "/var/lib/easytier/network.env";
+  systemd.services.easytier-main.unitConfig.ConditionPathExists = "/var/lib/easytier/network.env";
 
   # 放行 P2P 监听端口；信任隧道接口（回包从 easytier0 注入）。
   # checkReversePath=loose 已由 mihomo 模块全局设置。

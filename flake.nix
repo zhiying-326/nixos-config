@@ -10,14 +10,24 @@
     };
   };
 
-  outputs = { self, nixpkgs, home-manager, ... }:
+  outputs =
+    {
+      self,
+      nixpkgs,
+      home-manager,
+      ...
+    }:
     let
       system = "x86_64-linux";
 
       # 通用主机构造器：共享模块 + home-manager。
       # 加新机器：nixos-generate-config 生成 hosts/<name>/hardware.nix，
       # default.nix 写 stateVersion，再在下面加一个 mkHost 条目。
-      mkHost = { hostname, extraModules ? [ ] }:
+      mkHost =
+        {
+          hostname,
+          extraModules ? [ ],
+        }:
         nixpkgs.lib.nixosSystem {
           inherit system;
           modules = [
@@ -40,7 +50,8 @@
             ./modules/easytier.nix
             ./modules/packages.nix
             ./modules/virtualisation.nix
-          ] ++ extraModules;
+          ]
+          ++ extraModules;
         };
     in
     {

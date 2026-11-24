@@ -5,9 +5,15 @@
   # ---------------------------------------------------------------------------
   nix = {
     settings = {
-      experimental-features = [ "nix-command" "flakes" ];
+      experimental-features = [
+        "nix-command"
+        "flakes"
+      ];
       auto-optimise-store = true;
-      trusted-users = [ "root" "wzy" ];
+      trusted-users = [
+        "root"
+        "wzy"
+      ];
 
       # /nix 剩余空间低于 min-free 时，构建前自动 GC 到 max-free，
       # 避免构建中途磁盘写满失败（weekly gc 之外的兜底）。
@@ -36,8 +42,14 @@
   };
 
   # 只放行必需的 unfree 包
-  nixpkgs.config.allowUnfreePredicate = pkg:
-    builtins.elem (lib.getName pkg) [ "claude-code" "claude-code-bin" "obsidian" "vscode" ];
+  nixpkgs.config.allowUnfreePredicate =
+    pkg:
+    builtins.elem (lib.getName pkg) [
+      "claude-code"
+      "claude-code-bin"
+      "obsidian"
+      "vscode"
+    ];
 
   # 国内下载 Node / Rust 工具链使用的镜像（与 Arch 上保持一致）
   environment.sessionVariables = {

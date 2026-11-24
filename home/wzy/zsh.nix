@@ -14,7 +14,10 @@ in
     autosuggestion = {
       enable = true;
       highlight = "fg=241";
-      strategy = [ "history" "completion" ];
+      strategy = [
+        "history"
+        "completion"
+      ];
     };
 
     syntaxHighlighting = {
@@ -94,7 +97,11 @@ in
     # 由 .zshrc 在确认有 tty 后加载键位脚本
     enableZshIntegration = false;
     defaultCommand = "fd --type f --hidden --strip-cwd-prefix";
-    defaultOptions = [ "--height=60%" "--layout=reverse" "--border=rounded" ];
+    defaultOptions = [
+      "--height=60%"
+      "--layout=reverse"
+      "--border=rounded"
+    ];
 
     # Ctrl+T：右侧预览文件内容
     fileWidget.options = [

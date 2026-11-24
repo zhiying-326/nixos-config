@@ -1,4 +1,9 @@
-{ pkgs, lib, config, ... }:
+{
+  pkgs,
+  lib,
+  config,
+  ...
+}:
 let
   # pi 原生支持 auth.json 的 key 写 "!command"：首次需要时执行取输出，
   # 明文不落盘。统一从 gnome-keyring 取（录入见 claude.nix 注释）。
@@ -6,12 +11,26 @@ let
   # store 路径在旧 generation 被 GC 后会失效。
   keyFrom = name: "!${config.home.profileDirectory}/bin/secret-tool lookup provider ${name}";
 
-  authJson = pkgs.writeText "pi-auth.json" (builtins.toJSON {
-    deepseek = { type = "api_key"; key = keyFrom "deepseek"; };
-    minimax-cn = { type = "api_key"; key = keyFrom "minimax"; };
-    qwen-token-plan-cn = { type = "api_key"; key = keyFrom "qwen"; };
-    xiaomi-token-plan-cn = { type = "api_key"; key = keyFrom "mimo"; };
-  });
+  authJson = pkgs.writeText "pi-auth.json" (
+    builtins.toJSON {
+      deepseek = {
+        type = "api_key";
+        key = keyFrom "deepseek";
+      };
+      minimax-cn = {
+        type = "api_key";
+        key = keyFrom "minimax";
+      };
+      qwen-token-plan-cn = {
+        type = "api_key";
+        key = keyFrom "qwen";
+      };
+      xiaomi-token-plan-cn = {
+        type = "api_key";
+        key = keyFrom "mimo";
+      };
+    }
+  );
 in
 {
   # 不能用只读 store 链接：pi 的凭据锁加在符号链接解析后的真实路径上

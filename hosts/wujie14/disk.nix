@@ -40,31 +40,50 @@
     "/" = {
       device = "/dev/mapper/cryptroot";
       fsType = "btrfs";
-      options = [ "subvol=@root" "compress=zstd:3" "noatime" ];
+      options = [
+        "subvol=@root"
+        "compress=zstd:3"
+        "noatime"
+      ];
     };
 
     "/nix" = {
       device = "/dev/mapper/cryptroot";
       fsType = "btrfs";
-      options = [ "subvol=@nix" "compress=zstd:3" "noatime" ];
+      options = [
+        "subvol=@nix"
+        "compress=zstd:3"
+        "noatime"
+      ];
     };
 
     "/home" = {
       device = "/dev/mapper/cryptroot";
       fsType = "btrfs";
-      options = [ "subvol=@home" "compress=zstd:3" "noatime" ];
+      options = [
+        "subvol=@home"
+        "compress=zstd:3"
+        "noatime"
+      ];
     };
 
     "/var/log" = {
       device = "/dev/mapper/cryptroot";
       fsType = "btrfs";
-      options = [ "subvol=@log" "compress=zstd:3" "noatime" ];
+      options = [
+        "subvol=@log"
+        "compress=zstd:3"
+        "noatime"
+      ];
     };
 
     "/boot" = {
       device = "/dev/disk/by-partlabel/NIXOS-ESP";
       fsType = "vfat";
-      options = [ "fmask=0077" "dmask=0077" ];
+      options = [
+        "fmask=0077"
+        "dmask=0077"
+      ];
     };
   };
 
