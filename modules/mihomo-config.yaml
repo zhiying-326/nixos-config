@@ -22,7 +22,8 @@ keep-alive-interval: 30
 inbound-tfo: true
 
 external-controller: 127.0.0.1:9090
-# UI 目录为空/不存在时才会下载；必须给 zip 直链（jsDelivr 只服务单文件，不提供 zip）
+# UI 不需要下载：mihomo.nix 的 webui = pkgs.metacubexd 经 -ext-ui 参数
+# 直接从 Nix store 提供面板，随 flake update 更新，GitHub 不可达也不影响。
 
 profile:
   store-selected: true
