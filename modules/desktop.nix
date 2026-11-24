@@ -1,4 +1,7 @@
-{ pkgs, lib, ... }:
+{ pkgs, lib, config, ... }:
+let
+  u = config.users.users.wzy;
+in
 {
   # ---------------------------------------------------------------------------
   # Niri（系统级会话注册）
@@ -48,12 +51,12 @@
   # 找不到 nvim/kitty/code/loupe 等会话应用；补上用户和系统 PATH。
   systemd.user.services.dfiles.environment.PATH = lib.mkForce (
     lib.concatStringsSep ":" [
-      "/home/wzy/.local/bin"
+      "${u.home}/.local/bin"
       "/run/wrappers/bin"
-      "/home/wzy/.nix-profile/bin"
+      "${u.home}/.nix-profile/bin"
       "/nix/profile/bin"
-      "/home/wzy/.local/state/nix/profile/bin"
-      "/etc/profiles/per-user/wzy/bin"
+      "${u.home}/.local/state/nix/profile/bin"
+      "/etc/profiles/per-user/${u.name}/bin"
       "/nix/var/nix/profiles/default/bin"
       "/run/current-system/sw/bin"
       "${pkgs.quickshell}/bin"

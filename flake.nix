@@ -62,5 +62,11 @@
       packages.${system}.vm = self.nixosConfigurations.vm.config.system.build.vm;
 
       formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt-rfc-style;
+
+      # nix flake check --no-build 覆盖两台机器的完整 eval
+      checks.${system} = {
+        wujie14 = self.nixosConfigurations.wujie14.config.system.build.toplevel;
+        vm = self.nixosConfigurations.vm.config.system.build.toplevel;
+      };
     };
 }

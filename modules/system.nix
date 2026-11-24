@@ -14,6 +14,11 @@
       min-free = 5 * 1024 * 1024 * 1024;
       max-free = 10 * 1024 * 1024 * 1024;
 
+      # 镜像挂掉时快速 fallback 到 cache.nixos.org，不死等
+      connect-timeout = 5;
+      stalled-download-timeout = 30;
+      download-attempts = 3;
+
       # 国内二进制缓存镜像（与 Arch 的 pacman 镜像一致，USTC 优先）。
       # 镜像同步 cache.nixos.org，签名公钥相同；官方源保留作兜底。
       substituters = lib.mkForce [
@@ -103,6 +108,9 @@
   # ---------------------------------------------------------------------------
   networking.networkmanager.enable = true;
   networking.firewall.enable = true;
+  # TUN/mesh 类服务（mihomo、easytier）的回包从虚拟接口注入，
+  # 需放宽反向路径过滤，否则部分流量被 nftables 丢弃。
+  networking.firewall.checkReversePath = "loose";
 
   hardware.bluetooth = {
     enable = true;
