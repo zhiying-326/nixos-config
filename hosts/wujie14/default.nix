@@ -21,19 +21,19 @@
     memoryMax = 8 * 1024 * 1024 * 1024;
   };
 
-  # 远程运维：wzy 可以用密码或密钥登录；root 只允许密钥登录。
+  # 远程运维：仅密钥登录（密码已改强，不再经 SSH 传输）；root 同样只允许密钥。
   services.openssh = {
     enable = true;
     openFirewall = true;
     settings = {
-      PasswordAuthentication = true;
+      PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
       PermitRootLogin = "prohibit-password";
     };
   };
 
-  # 初始弱密码（SHA-512 crypt 哈希，不是明文；密码见安装记录，建议尽快修改）。
+  # 密码已在真机本地修改，不再由 Nix 管理（避免哈希进仓库）。
   users.users.wzy = {
-    hashedPassword = "$6$r0tuxE33Ypz/jvVk$u/hmgTSJ6BTBjQzuvMrzzSQov.hWPlXjUu3BY4T4DYWyTQkle/yM.I9U3ClrjgXCKnPcf1ZeqKtdolZkFf4j71";
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHKTtMjve0/rTAZDdbWiwkU14oxZoShcp0K0WOK70O0 wzy-mac"
       # Arch 宿主机（EasyTier mesh 运维入口）
@@ -42,7 +42,6 @@
   };
 
   users.users.root = {
-    hashedPassword = "$6$r0tuxE33Ypz/jvVk$u/hmgTSJ6BTBjQzuvMrzzSQov.hWPlXjUu3BY4T4DYWyTQkle/yM.I9U3ClrjgXCKnPcf1ZeqKtdolZkFf4j71";
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHKTtMjve0/rTAZDdbWiwkU14oxZoShcp0K0WOK70O0 wzy-mac"
     ];
