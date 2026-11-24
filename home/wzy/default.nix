@@ -1,4 +1,4 @@
-{ pkgs, lib, ... }:
+{ pkgs, ... }:
 {
   imports = [
     ./packages.nix
@@ -62,7 +62,10 @@
     exec = "nvim %F";
     terminal = true;
     icon = "nvim";
-    categories = [ "Utility" "TextEditor" ];
+    categories = [
+      "Utility"
+      "TextEditor"
+    ];
     mimeType = [
       "text/plain"
       "text/markdown"
