@@ -9,6 +9,11 @@
       auto-optimise-store = true;
       trusted-users = [ "root" "wzy" ];
 
+      # /nix 剩余空间低于 min-free 时，构建前自动 GC 到 max-free，
+      # 避免构建中途磁盘写满失败（weekly gc 之外的兜底）。
+      min-free = 5 * 1024 * 1024 * 1024;
+      max-free = 10 * 1024 * 1024 * 1024;
+
       # 国内二进制缓存镜像（与 Arch 的 pacman 镜像一致，USTC 优先）。
       # 镜像同步 cache.nixos.org，签名公钥相同；官方源保留作兜底。
       substituters = lib.mkForce [
@@ -81,6 +86,10 @@
 
   # zram 需要更积极的换出策略
   boot.kernel.sysctl."vm.swappiness" = 100;
+
+  # 只有 zram swap：内存压力打满后由 oomd 按 PSI 及时杀掉失控进程，
+  # 避免整机长时间卡死（编译 + 浏览器 + VM 并发的场景）。
+  systemd.oomd.enable = true;
 
   services.fstrim.enable = true;
 
