@@ -8,6 +8,7 @@
     ./git.nix
     ./direnv.nix
     ./claude.nix
+    ./pi.nix
     ./dms.nix
     ./fcitx5.nix
     ./zsh.nix
