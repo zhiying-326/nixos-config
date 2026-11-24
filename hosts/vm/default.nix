@@ -7,6 +7,9 @@
   # 首次安装时使用的 NixOS 版本，升级后不要改。
   system.stateVersion = "26.05";
 
+  # EasyTier 虚拟网静态 IP（约定：wujie14=.1，vm=.2，Arch=.3）
+  services.easytier.instances.main.settings.ipv4 = "10.126.126.2/24";
+
   # 仅影响 `nix build .#vm` 生成的一次性 VM 脚本；在现有 VM 内 rebuild 时无副作用。
   virtualisation.vmVariant.virtualisation = {
     memorySize = 8192;
