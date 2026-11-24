@@ -9,8 +9,8 @@
     # 配置里 tun.enable: true；该选项给服务 CAP_NET_ADMIN 等必需能力
     tunMode = true;
 
-    # 使用 nixpkgs 的 metacubexd，避免运行时往 /var/lib/mihomo/ui 下载
-    webui = pkgs.metacubexd;
+    # 面板改回运行时下载（yaml 里 external-ui-url 走 ghfast 加速），
+    # 面板内置“更新”按钮可手动拉最新版，不再受 nixpkgs 打包滞后限制。
   };
 
   environment.systemPackages = [ pkgs.mihomo ];
