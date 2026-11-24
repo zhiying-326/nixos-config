@@ -30,6 +30,7 @@
     pi-coding-agent
     herdr
     gcc # nvim-treesitter 编译 parser 需要
+    pkg-config # rustup 工具链编译 *-sys crate 时查找系统库
     tree-sitter
   ];
 }

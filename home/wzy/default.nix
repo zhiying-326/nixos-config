@@ -6,6 +6,7 @@
     ./niri.nix
     ./nvim.nix
     ./git.nix
+    ./direnv.nix
     ./dms.nix
     ./fcitx5.nix
     ./zsh.nix
