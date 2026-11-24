@@ -46,7 +46,7 @@
     QT_QPA_PLATFORMTHEME = "qtengine";
     QT_QPA_PLATFORMTHEME_QT6 = "qtengine";
 
-    # Claude Code 的 API key 只从 ~/.config/secrets/anthropic.key 读取（见 zsh local.zsh）
+    # Claude Code 的密钥存 gnome-keyring，经 apiKeyHelper 动态读取（见 home/wzy/claude.nix）
 
     # 让 gsettings 找到 gsettings-desktop-schemas（DMS 用它读写图标/GTK 设置）
     XDG_DATA_DIRS = [

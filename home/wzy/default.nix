@@ -7,6 +7,7 @@
     ./nvim.nix
     ./git.nix
     ./direnv.nix
+    ./claude.nix
     ./dms.nix
     ./fcitx5.nix
     ./zsh.nix
@@ -36,7 +37,7 @@
     '';
   };
 
-  # Claude Code 的 API key 不放进 Nix store；只保证目录存在且私有。
+  # 私有杂项密钥目录（AI key 已迁 gnome-keyring，见 claude.nix）。
   home.activation.createSecretsDir = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     ${pkgs.coreutils}/bin/install -d -m 700 "$HOME/.config/secrets"
   '';
