@@ -202,13 +202,13 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    手动放的文件需要 `chmod 666`：服务以 DynamicUser 运行，root 属主的只读文件
    会让 `geo-auto-update` 报 `permission denied`。
 
-4. **DMS 插件**（需要 DMS 已启动）：从仓库锁定版本恢复：
+4. **DMS 插件**（可选，需要 DMS 已启动）：手动安装所需插件，例如：
 
    ```bash
-   dms plugins restore ~/nixos-config/home/wzy/files/dms/plugins.lock.json
+   dms plugins install dankNotepadModule
    ```
 
-   当前锁定 `dankNotepadModule`（Notepad 的 chroma 语法高亮）；恢复后按需
+   当前使用 `dankNotepadModule`（Notepad 的 chroma 语法高亮）；安装后按需
    在 DMS 的 Notepad/插件设置里启用。
 
 ## 回滚到 Arch？
