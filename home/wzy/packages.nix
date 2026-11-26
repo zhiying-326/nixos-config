@@ -34,6 +34,9 @@
     pkg-config # rustup 工具链编译 *-sys crate 时查找系统库
     nixd # Nix LSP（VS Code nix-ide 插件用，选项补全/诊断）
     nixfmt # Nix 格式化（与 flake formatter 一致）
+    nh # nixos-rebuild 替代：generation diff / 清理
+    nix-output-monitor # nom build 进度
+    age # age/age-keygen；agenix CLI 在 devShell 里
     tree-sitter
   ];
 }

@@ -8,6 +8,11 @@
       url = "github:nix-community/home-manager/master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    agenix = {
+      url = "github:ryantm/agenix/0.18.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -15,6 +20,7 @@
       self,
       nixpkgs,
       home-manager,
+      agenix,
       ...
     }:
     let
@@ -32,6 +38,7 @@
           inherit system;
           modules = [
             home-manager.nixosModules.home-manager
+            agenix.nixosModules.default
             {
               networking.hostName = hostname;
 
@@ -45,9 +52,7 @@
               home-manager.users.wzy = import ./home/wzy;
             }
             ./modules/system.nix
-            ./modules/desktop.nix
-            ./modules/mihomo.nix
-            ./modules/easytier.nix
+            ./modules/secrets.nix
             ./modules/packages.nix
             ./modules/virtualisation.nix
           ]
@@ -73,6 +78,22 @@
       packages.${system}.vm = self.nixosConfigurations.vm.config.system.build.vm;
 
       formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt;
+
+      # 仓库自带的编辑环境：nix develop 或 direnv 进目录自动加载
+      devShells.${system}.default = nixpkgs.legacyPackages.${system}.mkShell {
+        packages =
+          with nixpkgs.legacyPackages.${system};
+          [
+            nixd
+            nixfmt
+            statix
+            deadnix
+            nh
+            nix-output-monitor
+            age
+          ]
+          ++ [ agenix.packages.${system}.default ];
+      };
 
       # nix flake check --no-build 覆盖两台机器的完整 eval
       checks.${system} = {

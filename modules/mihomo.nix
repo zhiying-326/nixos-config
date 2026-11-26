@@ -1,10 +1,11 @@
-{ pkgs, ... }:
+{ pkgs, config, ... }:
 {
   services.mihomo = {
     enable = true;
 
-    # 含订阅 token，仓库必须保持 private；Nix store 内为全局可读。
-    configFile = ./mihomo-config.yaml;
+    # 含订阅 token，由 agenix 解密到 /run/agenix/mihomo-config；
+    # systemd 以 root 身份通过 LoadCredential 读给服务，明文不进 Nix store。
+    configFile = config.age.secrets.mihomo-config.path;
 
     # 配置里 tun.enable: true；该选项给服务 CAP_NET_ADMIN 等必需能力
     tunMode = true;
@@ -17,9 +18,13 @@
 
   # NixOS 的 tunMode 只给 CAP_NET_ADMIN；auto-detect-interface 绑定物理网卡
   #（SO_BINDTODEVICE）还需要 CAP_NET_RAW，否则所有出站连接都会失败。
-  systemd.services.mihomo.serviceConfig = {
-    AmbientCapabilities = [ "CAP_NET_RAW" ];
-    CapabilityBoundingSet = [ "CAP_NET_RAW" ];
+  systemd.services.mihomo = {
+    serviceConfig = {
+      AmbientCapabilities = [ "CAP_NET_RAW" ];
+      CapabilityBoundingSet = [ "CAP_NET_RAW" ];
+    };
+    # 重新加密 secrets/mihomo-config.yaml.age 后自动重启
+    restartTriggers = [ config.age.secrets.mihomo-config.file ];
   };
 
   # TUN 的回包从 mihomo 接口注入内核，必须放行；否则 curl 会一直停在 SYN-SENT

@@ -56,23 +56,30 @@ niri 的基础配置在 `home/wzy/files/niri/config.kdl`；DMS 生成的
 ## 结构
 
 ```
-flake.nix                      # mkHost 通用构造器 + nixos-unstable + home-manager
-flake.lock                     # 已锁定的 nixpkgs / home-manager 版本
+flake.nix                      # mkHost 通用构造器 + nixos-unstable + home-manager + agenix
+flake.lock                     # 已锁定输入
+profiles/                      # 可选能力，由 host 显式 import
+  desktop.nix                  # niri / Dux Shell / 输入法 / 字体
+  mesh.nix                     # mihomo + EasyTier
 hosts/                         # 机器专属薄层：硬件、磁盘、引导
   wujie14/                     # 真机：MECHREVO 无界14
-    default.nix                # imports hardware/disk + SSH 公钥 + stateVersion
+    default.nix                # imports hardware/disk + profiles + SSH 公钥
     hardware.nix               # 内核、固件、显卡（AMD）
     disk.nix                   # btrfs 子卷 + LUKS + systemd-boot
   vm/                          # 测试 VM（BIOS + GRUB，ext4）
-    default.nix                # SSH、密码、qemu guest + stateVersion
+    default.nix                # SSH、密码、qemu guest + profiles
     hardware.nix               # 当前 VM 的 UUID/GRUB（generate-config 提取）
 modules/
   system.nix                   # 本地化、网络、音频、用户、zram
-  desktop.nix                  # Dux Shell / Dux Greeter / Dux 应用 / fcitx5
-  mihomo.nix                   # mihomo 服务（TUN + 运行时下载面板）
-  mihomo-config.yaml           # mihomo 配置（含订阅 token，仓库必须 private）
+  secrets.nix                  # age 身份路径 + agenix secret 声明
   packages.nix                 # 系统排查/维护工具
   virtualisation.nix           # libvirt / virt-manager
+  desktop.nix                  # 桌面实现（由 profiles/desktop.nix 导入）
+  mihomo.nix                   # mihomo 服务（TUN + 运行时下载面板）
+  easytier.nix                 # EasyTier mesh
+secrets/
+  agenix-rules.nix             # agenix CLI 的接收者公钥（可提交）
+  mihomo-config.yaml.age       # 加密后的 mihomo 配置（可提交）
 home/wzy/                      # home-manager 用户配置
   files/niri/config.kdl        # 基础 niri 配置（include DMS 运行时片段）
   files/niri/dms-binds.kdl     # DMS 按键种子（来自 Arch）
@@ -85,6 +92,15 @@ home/wzy/                      # home-manager 用户配置
   dms.nix / nvim.nix / zsh.nix # 种子激活与用户配置
 docs/install-real-hardware.md  # 真机安装步骤（会清空 2.05T Topmore）
 ```
+
+## 日常维护
+
+- 首次进入仓库执行 `direnv allow`，之后自动加载 devShell：`nixd`、`nixfmt`、
+  `statix`、`deadnix`、`nh`、`nix-output-monitor`、`agenix`。
+- 切换：`nh os switch`，或 `sudo nixos-rebuild switch --flake .#wujie14`。
+- 检查：`nix flake check --no-build`；格式化：`nixfmt $(git ls-files '*.nix')`。
+- 系统密钥用 agenix：`cd secrets && agenix -e mihomo-config.yaml.age -i ~/.config/age/keys.txt`。
+  age 私钥 `~/.config/age/keys.txt` 务必备份；新机器/VM 必须恢复它。
 
 ## 一、在现有 NixOS VM 中验证（当前路线）
 
@@ -217,8 +233,8 @@ VM 登录信息（沿用你安装时的账户）：
   zoxide、fnm、补全与历史均正常；非交互 `zsh -c` 正常；AI 配置由
   `~/.claude/settings.json` 注入，不再依赖 shell 环境变量
 - mihomo 1.19.34 已启用 TUN + fake-ip DNS，订阅加载、TUN 直连与
-  `127.0.0.1:7890` 代理均验证通过；配置由 Nix 从
-  `modules/mihomo-config.yaml` 部署
+  `127.0.0.1:7890` 代理均验证通过；配置由 agenix 解密后交给服务
+  （`secrets/mihomo-config.yaml.age`）
 
 如果 Rime 没有加载 rime-ice（旧 VM 已有旧的 `build/` 部署），执行：
 
@@ -378,26 +394,32 @@ DMS 2.1.2 不支持，因此没有写入。
 
 ## mihomo
 
-- `services.mihomo` 已启用：TUN 模式，Web UI 使用 nixpkgs 的
-  `pkgs.metacubexd`。
-- 配置在 `modules/mihomo-config.yaml`，由 Nix 直接部署；没有拉取脚本。
-  修改配置后只需重新 `nixos-rebuild switch`。
-- **配置含订阅 token**：本仓库必须保持 private。Nix store 中的文件是
-  全局可读的（本机其他用户/进程可读）；如果你以后把仓库转 public，务必先
-  轮换订阅。介意 store 可读性的话，可改用 sops-nix / agenix。
-- 已去掉 Arch 专用的 `external-ui` / `external-ui-url`；UI 由
-  `-ext-ui pkgs.metacubexd` 提供。
+- `services.mihomo` 已启用：TUN 模式；面板运行时从 ghfast 下载到
+  `/var/lib/private/mihomo/ui`，可在面板里手动更新。
+- **配置加密在 `secrets/mihomo-config.yaml.age`**（agenix）。activation
+  解密到 `/run/agenix/mihomo-config`，systemd 通过 `LoadCredential` 读给
+  mihomo；明文不进 Nix store。
+- age 私钥在 `~/.config/age/keys.txt`（0600），**务必离线备份**；新机器
+  或 VM 必须先恢复该文件，否则 mihomo 配置无法解密。
+- 修改配置：
+
+  ```bash
+  cd secrets
+  nix develop -c agenix -e mihomo-config.yaml.age -i ~/.config/age/keys.txt
+  ```
+
+  保存后重新 `nixos-rebuild switch`，secret 变化会触发 mihomo 重启。
 - 服务以 `DynamicUser` 运行，状态目录是 `/var/lib/private/mihomo`；
   配置里的 `./providers/...` 相对于该目录。
 - TUN 需要 `CAP_NET_ADMIN`；`auto-detect-interface` 绑定物理网卡还需要
   `CAP_NET_RAW`。防火墙把 `mihomo` 接口设为 `trustedInterfaces`，并把
   `checkReversePath` 设为 `loose`，否则 TUN 回包会被丢弃。
 - 代理端口 `127.0.0.1:7890`，控制器 `127.0.0.1:9090`。
-- 已验证：TUN 直连 `baidu.com` / `google.com`、HTTP 代理 204、
-  fake-ip DNS 均正常。
-- 首次启动时 GitHub 不可达会导致 mihomo 下载 geodata 失败（鸡生蛋）；
-  可预先从可访问网络下载 `geosite.dat`、`geoip.dat`、`geoip.metadb`、
-  `Country.mmdb` 放到 `/var/lib/private/mihomo/`，再重启服务。
+- geodata 首次启动自动从 jsDelivr 下载并每 24h 更新；不可达时手动放
+  dat 到 `/var/lib/private/mihomo/`，并 `chmod 666`（DynamicUser 无法覆盖
+  root 只读文件）。
+- **历史提醒**：明文 token 曾进入过 git 历史；仓库保持 private。若以后
+  转 public，请先轮换订阅 token。
 
 ## 与 Arch 环境的差异
 
