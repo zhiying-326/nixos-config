@@ -111,12 +111,15 @@ LUKS 密码是安装时单独指定的。
 首次启动前恢复 age 私钥，否则 activation 无法解密 `/run/agenix/*`：
 
 ```bash
-install -d -m 700 /mnt/home/wzy/.config/age
-install -m 600 /path/to/age-keys.txt /mnt/home/wzy/.config/age/keys.txt
+install -d -m 700 -o root -g root /mnt/var/lib/age
+install -m 600 -o root -g root /path/to/age-keys.txt /mnt/var/lib/age/keys.txt
 ```
 
+`/var/lib/age` 在根子卷上，initrd 阶段 activation 可以直接读取，不需要把
+`/home` 设为 `neededForBoot`。
+
 这个私钥请离线备份；丢失后需要重新生成并重新加密 secrets/ 下的文件。
-VM 同样需要把该文件复制到 `/home/wzy/.config/age/keys.txt`。
+VM 同样需要把该文件复制到 `/var/lib/age/keys.txt`。
 
 ## 5. 重启与首次启动
 
@@ -184,7 +187,7 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
 
    ```bash
    cd secrets
-   nix develop -c agenix -e easytier-network.env.age -i ~/.config/age/keys.txt
+   sudo "$(command -v agenix)" -e easytier-network.env.age -i /var/lib/age/keys.txt
    ```
 
 2. **AI 密钥录入 keyring**（桌面终端，交互式输入；keyring 只在图形登录时
