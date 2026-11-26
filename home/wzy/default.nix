@@ -5,6 +5,7 @@
     ./kitty.nix
     ./niri.nix
     ./nvim.nix
+    ./mpv.nix
     ./git.nix
     ./direnv.nix
     ./claude.nix

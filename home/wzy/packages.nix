@@ -14,7 +14,6 @@
 
     # 浏览器 / 媒体 / 文件
     chromium
-    mpv
     showtime # GNOME 的新视频播放器（GTK4/libadwaita）
     amberol # GNOME Circle 音乐播放器
     yt-dlp # B站 / YouTube 等视频下载（合并音视频用系统 ffmpeg）
