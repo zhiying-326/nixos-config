@@ -122,6 +122,16 @@
       "video/quicktime" = "org.gnome.Showtime.desktop";
       "video/mpeg" = "org.gnome.Showtime.desktop";
       "video/x-msvideo" = "org.gnome.Showtime.desktop";
+      "audio/mpeg" = "io.bassi.Amberol.desktop";
+      "audio/wav" = "io.bassi.Amberol.desktop";
+      "audio/x-wav" = "io.bassi.Amberol.desktop";
+      "audio/x-flac" = "io.bassi.Amberol.desktop";
+      "audio/x-m4a" = "io.bassi.Amberol.desktop";
+      "audio/ogg" = "io.bassi.Amberol.desktop";
+      "audio/x-vorbis+ogg" = "io.bassi.Amberol.desktop";
+      "audio/x-opus+ogg" = "io.bassi.Amberol.desktop";
+      "audio/x-wavpack" = "io.bassi.Amberol.desktop";
+      "audio/x-aac" = "io.bassi.Amberol.desktop";
       # .nix 用 Neovim；其余文本沿用 DMS 的 notepad 默认。
       "text/x-nix" = "nvim.desktop";
       "text/plain" = "dev.duxlabs.shell.notepad.desktop";
