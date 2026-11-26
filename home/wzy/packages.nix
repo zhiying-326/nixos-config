@@ -15,6 +15,7 @@
     # 浏览器 / 媒体 / 文件
     chromium
     mpv
+    showtime # GNOME 的新视频播放器（GTK4/libadwaita）
     loupe
     seahorse # gnome-keyring 图形管理（密码和密钥）
     nautilus

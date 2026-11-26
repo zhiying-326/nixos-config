@@ -388,6 +388,10 @@ DMS 2.1.2 不支持，因此没有写入。
 
 ## 用户级工具
 
+- **DMS 插件**：用 `dms plugins install <id>` 安装，然后
+  `dms plugins lock -o home/wzy/files/dms/plugins.lock.json` 固定 git revision；
+  重装后运行 `dms plugins restore ~/nixos-config/home/wzy/files/dms/plugins.lock.json`。
+  当前锁定 `dankNotepadModule`（Notepad 的 chroma 语法高亮/预览）。
 - **pi / herdr**：nixpkgs 的 `pi-coding-agent` / `herdr`，随 `nix flake update` 更新
   （Nix 版不支持 `pi update` 自更新）
 - **mmx-cli**：`fnm install 26 && fnm default 26 && npm i -g mmx-cli`（Node 走 npmmirror）
