@@ -12,7 +12,7 @@
       auto-optimise-store = true;
       trusted-users = [
         "root"
-        "wzy"
+        "@wheel"
       ];
 
       # /nix 剩余空间低于 min-free 时，构建前自动 GC 到 max-free，
@@ -42,14 +42,12 @@
   };
 
   # 只放行必需的 unfree 包
-  nixpkgs.config.allowUnfreePredicate =
-    pkg:
-    builtins.elem (lib.getName pkg) [
-      "claude-code"
-      "claude-code-bin"
-      "obsidian"
-      "vscode"
-    ];
+  nixpkgs.config.allowUnfreePackages = [
+    "claude-code"
+    "claude-code-bin"
+    "obsidian"
+    "vscode"
+  ];
 
   # 国内下载 Node / Rust 工具链使用的镜像（与 Arch 上保持一致）
   environment.sessionVariables = {

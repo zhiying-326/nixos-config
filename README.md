@@ -80,6 +80,7 @@ modules/
 secrets/
   agenix-rules.nix             # agenix CLI 的接收者公钥（可提交）
   mihomo-config.yaml.age       # 加密后的 mihomo 配置（可提交）
+  easytier-network.env.age     # 加密后的 EasyTier 网络名/密码（可提交）
 home/wzy/                      # home-manager 用户配置
   files/niri/config.kdl        # 基础 niri 配置（include DMS 运行时片段）
   files/niri/dms-binds.kdl     # DMS 按键种子（来自 Arch）

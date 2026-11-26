@@ -31,6 +31,8 @@ let
       };
     }
   );
+
+  seed = import ./lib/seed.nix { inherit pkgs; };
 in
 {
   # 不能用只读 store 链接：pi 的凭据锁加在符号链接解析后的真实路径上
@@ -40,12 +42,9 @@ in
   # !command 引用）和 /logout（连引用一起删）；换 key 用 secret-tool store，
   # 增删 provider 改本文件后删掉本地 auth.json 重新播种。
   # /login 只用于 OAuth 类登录（token 需 pi 自行刷新写盘）。
-  home.activation.seedPiAuth = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    auth="$HOME/.pi/agent/auth.json"
-    if [ -L "$auth" ] || [ ! -s "$auth" ]; then
-      ${pkgs.coreutils}/bin/mkdir -p "$HOME/.pi/agent"
-      ${pkgs.coreutils}/bin/rm -f "$auth"
-      ${pkgs.coreutils}/bin/install -m600 ${authJson} "$auth"
-    fi
-  '';
+  home.activation.seedPiAuth = lib.hm.dag.entryAfter [ "writeBoundary" ] (seed {
+    source = authJson;
+    target = ".pi/agent/auth.json";
+    mode = "600";
+  });
 }

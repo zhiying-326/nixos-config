@@ -30,7 +30,7 @@ in
     enable = true;
     compositor.name = "niri";
     # 复用用户的 DMS 主题/壁纸设置（首次登录前不存在时会自动跳过）
-    configHome = "/home/wzy";
+    configHome = u.home;
   };
 
   # ---------------------------------------------------------------------------
@@ -58,21 +58,22 @@ in
     lib.concatStringsSep ":" [
       "${u.home}/.local/bin"
       "/run/wrappers/bin"
-      "${u.home}/.nix-profile/bin"
-      "/nix/profile/bin"
-      "${u.home}/.local/state/nix/profile/bin"
       "/etc/profiles/per-user/${u.name}/bin"
-      "/nix/var/nix/profiles/default/bin"
       "/run/current-system/sw/bin"
-      "${pkgs.quickshell}/bin"
-      "${pkgs.bubblewrap}/bin"
-      "${pkgs.ffmpegthumbnailer}/bin"
-      "${pkgs.poppler-utils}/bin"
-      "${pkgs.coreutils}/bin"
-      "${pkgs.findutils}/bin"
-      "${pkgs.gnugrep}/bin"
-      "${pkgs.gnused}/bin"
-      "${pkgs.systemd}/bin"
+      (lib.makeBinPath (
+        with pkgs;
+        [
+          quickshell
+          bubblewrap
+          ffmpegthumbnailer
+          poppler-utils
+          coreutils
+          findutils
+          gnugrep
+          gnused
+          systemd
+        ]
+      ))
     ]
   );
 

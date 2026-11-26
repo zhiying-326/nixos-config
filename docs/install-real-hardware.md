@@ -107,8 +107,8 @@ SSH 默认只允许密钥登录（`wzy` 和 root 的 `authorizedKeys` 在
 `hosts/wujie14/default.nix`）；密码只用于本地图形登录、sudo 和 keyring 解锁。
 LUKS 密码是安装时单独指定的。
 
-系统密钥（mihomo 配置）由 agenix 加密，新机器必须在首次启动前恢复 age
-私钥，否则 activation 无法解密 `/run/agenix/mihomo-config`：
+系统密钥（mihomo 配置、EasyTier 网络密钥）由 agenix 加密，新机器必须在
+首次启动前恢复 age 私钥，否则 activation 无法解密 `/run/agenix/*`：
 
 ```bash
 install -d -m 700 /mnt/home/wzy/.config/age
@@ -177,28 +177,14 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
 
 以下运行时状态不进 Nix store，新机器需一次性完成：
 
-1. **EasyTier 入网密钥**（缺失时 easytier-main 会安静跳过）：
+1. **EasyTier 入网密钥**：已由 agenix 管理
+   （`secrets/easytier-network.env.age`）。恢复 age key（见第 4 节）后随
+   activation 自动解密，无需手工创建 `/var/lib/easytier/network.env`。
+   需要修改网络名/密码时：
 
    ```bash
-   sudo install -d -m 700 /var/lib/easytier
-   sudo install -m 600 /dev/null /var/lib/easytier/network.env
-   sudoedit /var/lib/easytier/network.env
-   # ET_NETWORK_NAME=wzy-mesh
-   # ET_NETWORK_SECRET=<与其他节点相同；在已入网机器上：
-   #   sudo cat /var/lib/easytier/network.env>
-   ```
-
-   需要的话把 secret 也存进 keyring（之后 `secret-tool lookup provider
-   easytier` 可查）：
-
-   ```bash
-   secret-tool store --label='EasyTier' provider easytier
-   ```
-
-   创建后启动服务（`ConditionPathExists` 不会在文件新出现时自动拉起）：
-
-   ```bash
-   sudo systemctl start easytier-main
+   cd secrets
+   nix develop -c agenix -e easytier-network.env.age -i ~/.config/age/keys.txt
    ```
 
 2. **AI 密钥录入 keyring**（桌面终端，交互式输入；keyring 只在图形登录时
