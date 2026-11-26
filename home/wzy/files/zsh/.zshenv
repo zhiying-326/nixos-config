@@ -13,5 +13,5 @@ if command -v bat >/dev/null 2>&1 && command -v col >/dev/null 2>&1; then
   export MANPAGER="sh -c 'col -bx | bat -l man -p'"
 fi
 
-# Claude/DeepSeek 环境变量；token 由 local.zsh 从私有文件读取
+# 本机临时覆盖（当前仅占位）；Claude/DeepSeek 配置见 ~/.claude/settings.json
 source "${ZDOTDIR:-$HOME/.config/zsh}/local.zsh"

@@ -83,7 +83,7 @@ in
     envExtra = builtins.readFile ./files/zsh/.zshenv;
   };
 
-  # local.zsh 由 Nix 管理，但 API key 仍从私有文件读取
+  # local.zsh 由 Nix 管理，现仅作本机临时覆盖占位（AI 配置见 claude.nix）
   xdg.configFile."zsh/local.zsh".source = ./files/zsh/local.zsh;
 
   programs.starship = {
