@@ -104,8 +104,8 @@ docs/install-real-hardware.md  # 真机安装步骤（会清空 2.05T Topmore）
   `statix`、`deadnix`、`nh`、`nix-output-monitor`、`agenix`。
 - 切换：`nh os switch`，或 `sudo nixos-rebuild switch --flake .#wujie14`。
 - 检查：`nix flake check --no-build`；格式化：`nixfmt $(git ls-files '*.nix')`。
-- 系统密钥用 agenix：`cd secrets && agenix -e mihomo-config.yaml.age -i ~/.config/age/keys.txt`。
-  age 私钥 `~/.config/age/keys.txt` 务必备份；新机器/VM 必须恢复它。
+- 系统密钥用 agenix：`cd secrets && sudo "$(command -v agenix)" -e mihomo-config.yaml.age -i /var/lib/age/keys.txt`。
+  age 私钥 `/var/lib/age/keys.txt`（0600，root）务必备份；新机器/VM 必须恢复它。
 
 ## libvirt 实验机（nixos-lab）
 
@@ -426,13 +426,14 @@ DMS 2.1.2 不支持，因此没有写入。
 - **配置加密在 `secrets/mihomo-config.yaml.age`**（agenix）。activation
   解密到 `/run/agenix/mihomo-config`，systemd 通过 `LoadCredential` 读给
   mihomo；明文不进 Nix store。
-- age 私钥在 `~/.config/age/keys.txt`（0600），**务必离线备份**；新机器
-  或 VM 必须先恢复该文件，否则 mihomo 配置无法解密。
+- age 私钥在 `/var/lib/age/keys.txt`（0600，root），**务必离线备份**；新机器
+  或 VM 必须先恢复该文件，否则 mihomo 配置无法解密。该路径在根子卷上，
+  initrd 阶段 activation 可以直接读取，不依赖 `/home` 挂载。
 - 修改配置：
 
   ```bash
   cd secrets
-  nix develop -c agenix -e mihomo-config.yaml.age -i ~/.config/age/keys.txt
+  sudo "$(command -v agenix)" -e mihomo-config.yaml.age -i /var/lib/age/keys.txt
   ```
 
   保存后重新 `nixos-rebuild switch`，secret 变化会触发 mihomo 重启。
