@@ -107,6 +107,17 @@ SSH 默认只允许密钥登录（`wzy` 和 root 的 `authorizedKeys` 在
 `hosts/wujie14/default.nix`）；密码只用于本地图形登录、sudo 和 keyring 解锁。
 LUKS 密码是安装时单独指定的。
 
+系统密钥（mihomo 配置）由 agenix 加密，新机器必须在首次启动前恢复 age
+私钥，否则 activation 无法解密 `/run/agenix/mihomo-config`：
+
+```bash
+install -d -m 700 /mnt/home/wzy/.config/age
+install -m 600 /path/to/age-keys.txt /mnt/home/wzy/.config/age/keys.txt
+```
+
+这个私钥请离线备份；丢失后需要重新生成并重新加密 secrets/ 下的文件。
+VM 同样需要把该文件复制到 `/home/wzy/.config/age/keys.txt`。
+
 ## 5. 重启与首次启动
 
 ```bash

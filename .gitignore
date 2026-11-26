@@ -4,3 +4,9 @@ result-*
 *.hm-backup
 *.key
 
+
+# plaintext secrets must never be committed; only *.age and agenix-rules.nix
+secrets/*.env
+secrets/*.yaml
+secrets/*.json
+secrets/*.txt
