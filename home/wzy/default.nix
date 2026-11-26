@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, config, ... }:
 {
   imports = [
     ./packages.nix
@@ -89,6 +89,22 @@
   # 避免激活时因旧的 mimeapps.list.hm-backup 冲突而失败。
   xdg.configFile."mimeapps.list".force = true;
 
+  # 标准 XDG 用户目录；首次激活时自动创建，并导出 XDG_*_DIR 变量。
+  xdg.userDirs = {
+    enable = true;
+    createDirectories = true;
+    setSessionVariables = true;
+    desktop = "${config.home.homeDirectory}/Desktop";
+    documents = "${config.home.homeDirectory}/Documents";
+    download = "${config.home.homeDirectory}/Downloads";
+    music = "${config.home.homeDirectory}/Music";
+    pictures = "${config.home.homeDirectory}/Pictures";
+    projects = "${config.home.homeDirectory}/Projects";
+    publicShare = "${config.home.homeDirectory}/Public";
+    templates = "${config.home.homeDirectory}/Templates";
+    videos = "${config.home.homeDirectory}/Videos";
+  };
+
   xdg.mimeApps = {
     enable = true;
     defaultApplications = {
@@ -99,8 +115,13 @@
       "image/png" = "org.gnome.Loupe.desktop";
       "image/jpeg" = "org.gnome.Loupe.desktop";
       "image/webp" = "org.gnome.Loupe.desktop";
-      "video/mp4" = "mpv.desktop";
-      "video/x-matroska" = "mpv.desktop";
+      "video/mp4" = "org.gnome.Showtime.desktop";
+      "video/x-matroska" = "org.gnome.Showtime.desktop";
+      "video/webm" = "org.gnome.Showtime.desktop";
+      "video/ogg" = "org.gnome.Showtime.desktop";
+      "video/quicktime" = "org.gnome.Showtime.desktop";
+      "video/mpeg" = "org.gnome.Showtime.desktop";
+      "video/x-msvideo" = "org.gnome.Showtime.desktop";
       # .nix 用 Neovim；其余文本沿用 DMS 的 notepad 默认。
       "text/x-nix" = "nvim.desktop";
       "text/plain" = "dev.duxlabs.shell.notepad.desktop";
