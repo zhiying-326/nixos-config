@@ -20,6 +20,7 @@
     nvme-cli
 
     cups-pk-helper # DMS 系统检查：打印机管理（可选功能）
+    qt6.qtbase # qmake6/qtpaths6：供 dms doctor 核实 qtengine (Qt6) 平台插件
 
     btrfs-progs
     cryptsetup
