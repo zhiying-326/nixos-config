@@ -26,17 +26,15 @@ let
       apiKeyHelper = "${config.home.profileDirectory}/bin/secret-tool lookup provider deepseek";
     }
   );
+
+  seed = import ./lib/seed.nix { inherit pkgs; };
 in
 {
   # 种子模式而非只读链接：/plugin、/config 等运行时会写 settings.json，
   # 只读 store 链接会撞 EROFS（pi auth.json 同款问题）。
   # 改默认配置后想重新播种，先删本地 ~/.claude/settings.json 再激活。
-  home.activation.seedClaudeSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    cfg="$HOME/.claude/settings.json"
-    if [ -L "$cfg" ] || [ ! -s "$cfg" ]; then
-      ${pkgs.coreutils}/bin/mkdir -p "$HOME/.claude"
-      ${pkgs.coreutils}/bin/rm -f "$cfg"
-      ${pkgs.coreutils}/bin/install -m644 ${settingsJson} "$cfg"
-    fi
-  '';
+  home.activation.seedClaudeSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] (seed {
+    source = settingsJson;
+    target = ".claude/settings.json";
+  });
 }

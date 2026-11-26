@@ -1,4 +1,7 @@
 { pkgs, lib, ... }:
+let
+  seed = import ./lib/seed.nix { inherit pkgs; };
+in
 {
   # fcitx5 的稳定偏好作为种子：
   # - Maple Mono NF CN 11 字体
@@ -8,14 +11,20 @@
   #
   # 种子模式而非只读链接：fcitx5-configtool GUI 会回写 profile/config/classicui，
   # 只读链接下 GUI 改动会丢失。改默认后想重新播种，先删对应本地文件。
-  home.activation.seedFcitx5 = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    d="$HOME/.config/fcitx5"
-    ${pkgs.coreutils}/bin/mkdir -p "$d/conf"
-    for f in config profile conf/classicui.conf; do
-      if [ -L "$d/$f" ] || [ ! -s "$d/$f" ]; then
-        ${pkgs.coreutils}/bin/rm -f "$d/$f"
-        ${pkgs.coreutils}/bin/install -m644 "${./files/fcitx5}/$f" "$d/$f"
-      fi
-    done
-  '';
+  home.activation.seedFcitx5 = lib.hm.dag.entryAfter [ "writeBoundary" ] (
+    lib.concatStringsSep "\n" [
+      (seed {
+        source = ./files/fcitx5/config;
+        target = ".config/fcitx5/config";
+      })
+      (seed {
+        source = ./files/fcitx5/profile;
+        target = ".config/fcitx5/profile";
+      })
+      (seed {
+        source = ./files/fcitx5/conf/classicui.conf;
+        target = ".config/fcitx5/conf/classicui.conf";
+      })
+    ]
+  );
 }

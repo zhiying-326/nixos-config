@@ -10,4 +10,10 @@
     file = ../secrets/mihomo-config.yaml.age;
     mode = "0400";
   };
+
+  # EasyTier 网络名/密码；systemd 以 root 读取 EnvironmentFile。
+  age.secrets.easytier-network = {
+    file = ../secrets/easytier-network.env.age;
+    mode = "0400";
+  };
 }

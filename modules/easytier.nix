@@ -1,16 +1,15 @@
 { config, ... }:
 {
   # EasyTier：去中心化 mesh 组网（国内公共中继，无需账号）。
-  # 网络名/密码在 /var/lib/easytier/network.env（root 0600，不进 store）：
+  # 网络名/密码在 agenix secret `secrets/easytier-network.env.age`：
   #   ET_NETWORK_NAME=...
   #   ET_NETWORK_SECRET=...
-  # 新机器加入：装 easytier，用同一对 name/secret（在已入网机器上
-  # sudo cat /var/lib/easytier/network.env 可查；也可另存 keyring：
-  # secret-tool store --label='EasyTier' provider easytier），静态 IP 按 hosts 里的约定。
+  # 新机器加入：恢复 age key（modules/secrets.nix）即可自动解密；
+  # 静态 IP 按 hosts 里的约定。
   services.easytier = {
     enable = true;
     instances.main = {
-      environmentFiles = [ "/var/lib/easytier/network.env" ];
+      environmentFiles = [ config.age.secrets.easytier-network.path ];
       settings = {
         hostname = config.networking.hostName;
         listeners = [
@@ -34,8 +33,12 @@
     };
   };
 
-  # 未配密钥的机器（新装/一次性 VM）安静跳过，不报 failed。
-  systemd.services.easytier-main.unitConfig.ConditionPathExists = "/var/lib/easytier/network.env";
+  # age key 缺失时 secret 不会解密，服务安静跳过而不是报 failed。
+  systemd.services.easytier-main = {
+    unitConfig.ConditionPathExists = config.age.secrets.easytier-network.path;
+    # 重新加密 secret 后自动重启
+    restartTriggers = [ config.age.secrets.easytier-network.file ];
+  };
 
   # 放行 P2P 监听端口；信任隧道接口（回包从 easytier0 注入）。
   # checkReversePath=loose 已由 modules/system.nix 全局设置。
