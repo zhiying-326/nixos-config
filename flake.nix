@@ -91,23 +91,27 @@
 
       formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt;
 
-      # 仓库自带的编辑环境：nix develop 或 direnv 进目录自动加载
-      devShells.${system}.default = nixpkgs.legacyPackages.${system}.mkShell {
-        packages =
-          with nixpkgs.legacyPackages.${system};
-          [
-            nixd
-            nixfmt
-            statix
-            deadnix
-            nh
-            nix-output-monitor
-            age
-            nixos-anywhere
-            disko
-          ]
-          ++ [ agenix.packages.${system}.default ];
-      };
+      # 仓库自带的编辑环境：nix develop 或 direnv 进目录自动加载。
+      # 全部写成 pkgs.*：`disko` 同时是 flake input，裸写会被它遮蔽，
+      # 导致 devShell 的 nativeBuildInputs 里出现非 derivation。
+      devShells.${system}.default =
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
+        pkgs.mkShell {
+          packages = [
+            pkgs.nixd
+            pkgs.nixfmt
+            pkgs.statix
+            pkgs.deadnix
+            pkgs.nh
+            pkgs.nix-output-monitor
+            pkgs.age
+            pkgs.nixos-anywhere
+            pkgs.disko
+            agenix.packages.${system}.default
+          ];
+        };
 
       # nix flake check --no-build 覆盖三台机器的完整 eval
       checks.${system} = {
