@@ -13,6 +13,11 @@
       url = "github:ryantm/agenix/0.18.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    disko = {
+      url = "github:nix-community/disko/v1.13.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -21,6 +26,7 @@
       nixpkgs,
       home-manager,
       agenix,
+      disko,
       ...
     }:
     let
@@ -39,6 +45,7 @@
           modules = [
             home-manager.nixosModules.home-manager
             agenix.nixosModules.default
+            disko.nixosModules.disko
             {
               networking.hostName = hostname;
 
@@ -52,7 +59,6 @@
               home-manager.users.wzy = import ./home/wzy;
             }
             ./modules/system.nix
-            ./modules/secrets.nix
             ./modules/packages.nix
             ./modules/virtualisation.nix
           ]
@@ -71,6 +77,12 @@
         vm = mkHost {
           hostname = "nixos-vm";
           extraModules = [ ./hosts/vm ];
+        };
+
+        # libvirt 实验机：UEFI + systemd-boot + disko（/dev/vda），桌面/3D
+        lab = mkHost {
+          hostname = "nixos-lab";
+          extraModules = [ ./hosts/lab ];
         };
       };
 
@@ -91,14 +103,17 @@
             nh
             nix-output-monitor
             age
+            nixos-anywhere
+            disko
           ]
           ++ [ agenix.packages.${system}.default ];
       };
 
-      # nix flake check --no-build 覆盖两台机器的完整 eval
+      # nix flake check --no-build 覆盖三台机器的完整 eval
       checks.${system} = {
         wujie14 = self.nixosConfigurations.wujie14.config.system.build.toplevel;
         vm = self.nixosConfigurations.vm.config.system.build.toplevel;
+        lab = self.nixosConfigurations.lab.config.system.build.toplevel;
       };
     };
 }
