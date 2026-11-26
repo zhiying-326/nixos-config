@@ -69,6 +69,10 @@ hosts/                         # 机器专属薄层：硬件、磁盘、引导
   vm/                          # 测试 VM（BIOS + GRUB，ext4）
     default.nix                # SSH、密码、qemu guest + profiles
     hardware.nix               # 当前 VM 的 UUID/GRUB（generate-config 提取）
+  lab/                         # libvirt 实验机（UEFI + disko + 3D）
+    default.nix                # SSH、初始密码、桌面 profile
+    hardware.nix               # virtio / virtio_gpu / spice-vdagent
+    disk.nix                   # disko：GPT ESP + btrfs 子卷
 modules/
   system.nix                   # 本地化、网络、音频、用户、zram
   secrets.nix                  # age 身份路径 + agenix secret 声明
@@ -102,6 +106,22 @@ docs/install-real-hardware.md  # 真机安装步骤（会清空 2.05T Topmore）
 - 检查：`nix flake check --no-build`；格式化：`nixfmt $(git ls-files '*.nix')`。
 - 系统密钥用 agenix：`cd secrets && agenix -e mihomo-config.yaml.age -i ~/.config/age/keys.txt`。
   age 私钥 `~/.config/age/keys.txt` 务必备份；新机器/VM 必须恢复它。
+
+## libvirt 实验机（nixos-lab）
+
+本机 libvirt 里的实验 VM，和真机一样走 UEFI，用来测试 disko / nixos-anywhere：
+
+- q35 + OVMF，8 GiB / 4 vCPU，60 GiB qcow2；virtio-vga-gl + SPICE GL（3D）。
+- 系统配置：`.#lab`，UEFI systemd-boot + disko（`/dev/vda`：1G ESP + btrfs
+  `@root`/`@nix`/`@home`/`@log`），带桌面 profile 和 `hardware.graphics`。
+- 安装：`nixos-anywhere --flake .#lab --target-host root@<vm-ip> -i <ssh-key>`；
+  desktop 闭包较大，建议后台运行或放宽超时。
+- 登录：`wzy` / root，初始密码 `nixos`；实验机允许密码和 root SSH，
+  不要照搬到真机。
+- 管理：`virt-manager --connect qemu:///system`，或
+  `virsh -c qemu:///system start|shutdown nixos-lab`。
+- 3D 验证：登录 guest 后 `glxinfo -B`，应看到 virgl/virtio；guest 内
+  `/dev/dri/renderD128` 已存在。
 
 ## 一、在现有 NixOS VM 中验证（当前路线）
 
