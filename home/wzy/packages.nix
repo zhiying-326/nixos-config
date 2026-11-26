@@ -17,6 +17,8 @@
     mpv
     showtime # GNOME 的新视频播放器（GTK4/libadwaita）
     amberol # GNOME Circle 音乐播放器
+    yt-dlp # B站 / YouTube 等视频下载（合并音视频用系统 ffmpeg）
+    deno # yt-dlp 处理 YouTube JS challenge 的运行时
     loupe
     seahorse # gnome-keyring 图形管理（密码和密钥）
     nautilus

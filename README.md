@@ -393,6 +393,10 @@ DMS 2.1.2 不支持，因此没有写入。
 - **pi / herdr**：nixpkgs 的 `pi-coding-agent` / `herdr`，随 `nix flake update` 更新
   （Nix 版不支持 `pi update` 自更新）
 - **mmx-cli**：`fnm install 26 && fnm default 26 && npm i -g mmx-cli`（Node 走 npmmirror）
+- **视频下载**：`yt-dlp`（B站/YouTube 等）+ 系统 `ffmpeg` 合并音视频，
+  `deno` 用于 YouTube 的 JS challenge。高画质/需登录内容用
+  `yt-dlp --cookies-from-browser chromium <URL>`（Chromium 已登录且 keyring
+  已解锁）；仅音频用 `yt-dlp -x --audio-format opus <URL>`。
 - Node/Rust 工具链由 fnm/rustup 管理，Nix 只装 fnm/rustup 本身
 
 ## zsh
