@@ -16,6 +16,7 @@
     chromium
     mpv
     showtime # GNOME 的新视频播放器（GTK4/libadwaita）
+    amberol # GNOME Circle 音乐播放器
     loupe
     seahorse # gnome-keyring 图形管理（密码和密钥）
     nautilus

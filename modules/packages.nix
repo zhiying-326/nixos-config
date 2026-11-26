@@ -19,6 +19,8 @@
     smartmontools
     nvme-cli
 
+    cups-pk-helper # DMS 系统检查：打印机管理（可选功能）
+
     btrfs-progs
     cryptsetup
     dosfstools

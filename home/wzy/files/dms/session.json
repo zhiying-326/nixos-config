@@ -2,15 +2,33 @@
   "materialWallpapers": {
     "": {
       "shared": {
-        "preset": "dank",
+        "preset": "orbit",
         "seed": "#fab0db"
       }
     }
   },
   "weatherLocation": "德兴市, 江西省",
   "weatherCoordinates": "28.9482645,117.7569627",
+  "lockScreenAutoPositions": {
+    "eDP-1": {
+      "width": 1440,
+      "height": 900,
+      "positions": {
+        "lock_clock": {
+          "x": 48,
+          "y": 642
+        }
+      }
+    }
+  },
+  "terminalOverride": "kitty",
   "lastPlayerIdentity": "Chromium",
   "lastAppliedIconTheme": "Papirus-Dark",
-  "configVersion": 7,
-  "terminalOverride": "kitty"
+  "launcherQueryHistory": [
+    "q",
+    "e",
+    "vs"
+  ],
+  "appDrawerLastMode": "all",
+  "configVersion": 7
 }
