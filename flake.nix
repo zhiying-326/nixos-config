@@ -72,7 +72,7 @@
       # `nix build .#vm` 的快捷方式
       packages.${system}.vm = self.nixosConfigurations.vm.config.system.build.vm;
 
-      formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt-rfc-style;
+      formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt;
 
       # nix flake check --no-build 覆盖两台机器的完整 eval
       checks.${system} = {

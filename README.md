@@ -60,7 +60,7 @@ flake.nix                      # mkHost 通用构造器 + nixos-unstable + home-
 flake.lock                     # 已锁定的 nixpkgs / home-manager 版本
 hosts/                         # 机器专属薄层：硬件、磁盘、引导
   wujie14/                     # 真机：MECHREVO 无界14
-    default.nix                # imports hardware/disk + SSH/初始密码 + stateVersion
+    default.nix                # imports hardware/disk + SSH 公钥 + stateVersion
     hardware.nix               # 内核、固件、显卡（AMD）
     disk.nix                   # btrfs 子卷 + LUKS + systemd-boot
   vm/                          # 测试 VM（BIOS + GRUB，ext4）
@@ -69,7 +69,7 @@ hosts/                         # 机器专属薄层：硬件、磁盘、引导
 modules/
   system.nix                   # 本地化、网络、音频、用户、zram
   desktop.nix                  # Dux Shell / Dux Greeter / Dux 应用 / fcitx5
-  mihomo.nix                   # mihomo 服务（TUN + metacubexd）
+  mihomo.nix                   # mihomo 服务（TUN + 运行时下载面板）
   mihomo-config.yaml           # mihomo 配置（含订阅 token，仓库必须 private）
   packages.nix                 # 系统排查/维护工具
   virtualisation.nix           # libvirt / virt-manager
@@ -180,15 +180,16 @@ VM 登录信息（沿用你安装时的账户）：
 
 - 已安装到 Topmore Aquarius 2.05T：LUKS2 + btrfs 子卷；YMTC PC300 1T 的 Windows 保留
 - systemd-boot 已安装，BootOrder 优先 NixOS；Windows 可用固件菜单选择
-- root 仅密钥 SSH；`wzy` 密码/密钥 SSH；两者初始密码在安装时设置（哈希）
+- root 与 `wzy` 均仅密钥 SSH；密码不在仓库，安装时在重启前用 `nixos-enter` 设置
 - YT6801 由 `dwmac-motorcomm` 驱动，`enp2s0` 正常；AX200 Wi-Fi 正常
 - zram 8 GiB（zstd）、zswap 关闭、无磁盘 swap，`vm.swappiness=100`
 - DMS/niri/dfiles/dcal/dsearch、PipeWire、摄像头正常；无 failed user units
 - **设备名会互换**：安装后 Topmore/NixOS 是 `nvme1n1`，YMTC/Windows 是 `nvme0n1`；
   配置使用 `PARTLABEL`/`by-id`，不要按 `nvme0n1` 写死
-- mihomo 首次启动因 GitHub 不可达无法下载 geodata；已把
-  `geosite.dat`、`geoip.dat`、`geoip.metadb`、`Country.mmdb` 放到
-  `/var/lib/private/mihomo/` 后正常。重装时需重复此步骤（或从可访问网络下载）
+- mihomo geodata 已改为首次启动自动从 jsDelivr 下载（`geo-auto-update`）；
+  jsDelivr 不可达时仍可手动把 `geosite.dat`、`geoip.dat`、`geoip.metadb`、
+  `Country.mmdb` 放到 `/var/lib/private/mihomo/`（需 `chmod 666`，服务是
+  DynamicUser，root 属主的只读文件会挡住自动更新）
 
 ### 历史验证结果（旧 UEFI VM，NixOS 26.11 / nixpkgs 2026-11-21）
 
@@ -213,8 +214,8 @@ VM 登录信息（沿用你安装时的账户）：
   gsettings 能正常读取 `icon-theme`；Fcitx5 托盘使用 Papirus 的 `fcitx-rime`
   （Rime Ψ）图标
 - zsh 已精简：fzf 键位、autosuggestions、zsh-syntax-highlighting、starship、
-  zoxide、fnm、补全与历史均正常；非交互 `zsh -c` 也能读取
-  `ANTHROPIC_AUTH_TOKEN`
+  zoxide、fnm、补全与历史均正常；非交互 `zsh -c` 正常；AI 配置由
+  `~/.claude/settings.json` 注入，不再依赖 shell 环境变量
 - mihomo 1.19.34 已启用 TUN + fake-ip DNS，订阅加载、TUN 直连与
   `127.0.0.1:7890` 代理均验证通过；配置由 Nix 从
   `modules/mihomo-config.yaml` 部署
@@ -342,8 +343,10 @@ DMS 2.1.2 不支持，因此没有写入。
   secret-tool lookup provider deepseek >/dev/null && echo KEY-OK
   ```
 
-> keyring 只在图形登录（dms-greeter PAM）时自动解锁；重启后纯 SSH 场景
-> 需先 `printf <登录密码> | gnome-keyring-daemon --unlock`。
+> keyring 只在图形登录（dms-greeter PAM）时自动解锁；纯 SSH 场景需要指向
+> 用户会话的 DBus，例如先
+> `export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"`，
+> 再 `printf '%s' '<登录密码>' | gnome-keyring-daemon --unlock`。
 > 在 home 目录启动 claude 时信任只持续当前会话（设计如此），请在项目目录启动。
 
 ## 用户级工具
@@ -428,18 +431,19 @@ DMS 2.1.2 不支持，因此没有写入。
 
 ## SSH 与账户
 
-- `wujie14` 启用 OpenSSH（防火墙放行 22），`wzy` 可用密码或密钥登录，
-  root 仅允许密钥登录。
-- `wzy` 和 root 的初始密码在安装时设置（配置里保存的是 SHA-512 哈希）；
-  建议首次登录后尽快修改，尤其是这台机器会暴露在局域网时。
-- 当前允许的 Mac 公钥已写入 `hosts/wujie14/default.nix` 的
-  `openssh.authorizedKeys`；换机器时替换该公钥即可。
+- `wujie14` 启用 OpenSSH（防火墙放行 22），`wzy` 和 root 都只允许密钥登录
+  （`PasswordAuthentication = false`）。
+- 密码不保存在仓库里：新装时在重启前用
+  `nixos-enter --root /mnt -c 'passwd wzy; passwd root'` 设置；
+  之后用本机 `passwd` 修改。密码同时用于图形登录、sudo 和 keyring 解锁。
+- 当前允许的 Mac 公钥和 Arch 公钥已写入 `hosts/wujie14/default.nix` 的
+  `openssh.authorizedKeys`；换机器时替换这些公钥即可。
 
 ## 注意
 
 - 真机安装会清空 NixOS 目标盘（本机为 2.05T Topmore，原 Arch），Windows 在
   1T YMTC；设备名在 live 和安装后可能互换，不要按 `nvme0n1`/`nvme1n1` 写死，
   先用 `lsblk` 按型号/容量确认。
-- 安装时设置的 wzy/root/LUKS 密码均为弱密码，确认系统可用后建议尽快更换。
+- 密码不在仓库中；安装时需用 `nixos-enter` 手动设置强密码（LUKS 密码在安装时指定）。
 - `hosts/vm/hardware.nix` 的 UUID 和引导方式（BIOS + GRUB）绑定当前这台 VM；
   重建 VM 后需重新生成。

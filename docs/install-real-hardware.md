@@ -90,14 +90,22 @@ mkdir -p /mnt/etc/nixos
 cp -r /path/to/nixos-config/. /mnt/etc/nixos/
 
 # nixos-install 会在目标盘的 /mnt/nix/store 中构建；国内网络建议带镜像参数。
-# 配置里已经有 wzy/root 的哈希密码，--no-root-passwd 避免安装器再交互设置。
+# 配置里不再保存密码哈希；--no-root-passwd 跳过安装器的 root 密码交互，
+# wzy/root 的密码统一在安装完成后用 nixos-enter 设置（见下）。
 nixos-install --flake /mnt/etc/nixos#wujie14 --no-root-passwd \
   --option substituters "https://mirrors.ustc.edu.cn/nix-channels/store https://mirrors.nju.edu.cn/nix-channels/store https://cache.nixos.org"
 ```
 
-安装完成后，`wzy` 和 root 的初始密码由配置中的哈希设置；LUKS 密码是安装时
-指定的。SSH 默认已启用：`wzy` 可密码/密钥登录，root 仅允许密钥登录。
-建议首次登录后修改这些弱密码。
+安装完成后、重启前，必须设置 wzy/root 的登录密码（配置里没有密码，不设置
+的话图形登录、sudo 和 keyring 解锁都不可用）：
+
+```bash
+nixos-enter --root /mnt -c 'passwd wzy; passwd root'
+```
+
+SSH 默认只允许密钥登录（`wzy` 和 root 的 `authorizedKeys` 在
+`hosts/wujie14/default.nix`）；密码只用于本地图形登录、sudo 和 keyring 解锁。
+LUKS 密码是安装时单独指定的。
 
 ## 5. 重启与首次启动
 
@@ -116,7 +124,7 @@ systemd-boot 不会自动探测，默认按 **F7** 使用固件启动菜单选�
 首次启动会要求：
 
 1. 输入 LUKS 密码
-2. 在 Dux Greeter（运行在 niri 中）登录：`wzy` + 刚才设置的密码
+2. 在 Dux Greeter（运行在 niri 中）登录：`wzy` + 上一步设置的密码
 
 进入 niri 后，把配置仓库放到用户目录，后续用：
 
@@ -165,11 +173,25 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    sudo install -m 600 /dev/null /var/lib/easytier/network.env
    sudoedit /var/lib/easytier/network.env
    # ET_NETWORK_NAME=wzy-mesh
-   # ET_NETWORK_SECRET=<与其他节点相同；已入网机器可查：
-   #   secret-tool lookup provider easytier>
+   # ET_NETWORK_SECRET=<与其他节点相同；在已入网机器上：
+   #   sudo cat /var/lib/easytier/network.env>
    ```
 
-2. **AI 密钥录入 keyring**（桌面终端，交互式输入）：
+   需要的话把 secret 也存进 keyring（之后 `secret-tool lookup provider
+   easytier` 可查）：
+
+   ```bash
+   secret-tool store --label='EasyTier' provider easytier
+   ```
+
+   创建后启动服务（`ConditionPathExists` 不会在文件新出现时自动拉起）：
+
+   ```bash
+   sudo systemctl start easytier-main
+   ```
+
+2. **AI 密钥录入 keyring**（桌面终端，交互式输入；keyring 只在图形登录时
+   自动解锁，纯 SSH 场景见 README 的 Claude Code 一节）：
 
    ```bash
    secret-tool store --label='DeepSeek' provider deepseek
@@ -178,8 +200,10 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    secret-tool store --label='MiMo'     provider mimo
    ```
 
-3. mihomo geodata 现已配置为首次启动自动从国内镜像拉取（`geox-url`），
-   无需手动拷 dat；镜像不可达时仍可手动放 dat 到 `/var/lib/private/mihomo/`。
+3. mihomo geodata 现已配置为首次启动自动从 jsDelivr 拉取（`geox-url`），
+   无需手动拷 dat；jsDelivr 不可达时仍可手动放 dat 到 `/var/lib/private/mihomo/`。
+   手动放的文件需要 `chmod 666`：服务以 DynamicUser 运行，root 属主的只读文件
+   会让 `geo-auto-update` 报 `permission denied`。
 
 ## 回滚到 Arch？
 
