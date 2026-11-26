@@ -65,6 +65,9 @@
         "compress=zstd:3"
         "noatime"
       ];
+      # agenix 的 age 私钥在 /home/wzy；activation 现在在 initrd 里执行，
+      # 必须让 /home 在 initrd 就挂载，否则开机时解密失败。
+      neededForBoot = true;
     };
 
     "/var/log" = {
