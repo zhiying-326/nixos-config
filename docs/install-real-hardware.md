@@ -4,6 +4,13 @@
 > Windows 在 1T YMTC PC300。设备编号在不同启动环境会互换（本次 live 中
 > Topmore 是 `nvme0n1`，安装后重启变成 `nvme1n1`），**不要按 `nvme0n1`/`nvme1n1`
 > 写死**。执行前先备份 Arch 上的数据。
+>
+> 重装本机时还要先备份 age 私钥（现在是 root-only，旧路径
+> `~/.config/age/keys.txt` 已不再使用）：
+>
+> ```bash
+> sudo install -m 600 /var/lib/age/keys.txt /path/to/backup/age-keys.txt
+> ```
 
 ## 0. 确认磁盘
 
