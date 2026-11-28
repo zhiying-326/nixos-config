@@ -599,3 +599,25 @@ M0-M2 不需要写 TUI，可以先用后端配置文件驱动；这样能先解�
 - lab VM 加空白盘 + 官方 live ISO 跑 §11 全场景（含 `curl | sudo bash` 的 TTY 行为、
   首次启动 agenix 解密、mihomo/EasyTier 状态）；
 - 真机 trial（备份 age key 与数据后）。
+
+### VM 实测记录（2026-11-28，nixos-installer VM）
+
+q35 + OVMF（非安全启动）UEFI、官方 minimal ISO、空白 virtio 盘 vda（64G）。
+`backend.sh --config`（desktop + LUKS，mesh=false）端到端跑通：
+preflight → facter → 清盘前 eval → disko destroy,format,mount → 复制到 /mnt/etc/nixos
+→ nixos-install（EFI 启动项创建）→ chpasswd → umount。挂载验证：LUKS 密码一致、
+目标 settings.nix 无 keyFile、wzy/root yescrypt 哈希、ESP/systemd-boot 启动项、
+btrfs 四子卷、mesh=false 无 age key。
+
+实测中发现并修复/注意：
+
+1. **`/dev/tty` bug（已修）**：`[ -c /dev/tty ]` 在无控制终端时仍为真，`exec </dev/tty`
+   会 ENXIO（SSH 非 tty 的 `curl|bash --config`）。改为仅 TUI 模式且试开成功才重定向。
+2. **低内存 live ISO 会 OOM**：minimal ISO 的可写 store 是 `size=50%RAM` 的 tmpfs
+   （/nix/.rw-store）且无 swap；3.8G RAM 的 VM 装桌面闭包被 OOM kill（退出 137）。
+   临时对策：`zramctl` 建 zstd zram swap + `mount -o remount,size=10G /nix/.rw-store`。
+   可考虑让安装器在低内存 live 环境自动做这件事（待讨论）。
+3. **raw `main` ref 有 CDN 传播延迟**：刚 push 后 `raw.../main/install.sh` 可能仍是旧版；
+   测试/发布用 **commit SHA 或 tag** 的 raw URL（不可变、即时生效）。
+4. **virtio 盘无 by-id**：libvirt virtio 盘无序列号时只有 by-path，安装器 fallback 正常。
+5. 首次启动验证受限于 LUKS 控制台输密码 + 安装后仅密钥 SSH，需控制台/截图或授权私钥。
