@@ -156,6 +156,8 @@ INSTALLER_LUKS_PASSWORD=... INSTALLER_WZY_PASSWORD=... INSTALLER_ROOT_PASSWORD=.
 
 > 状态：v1 已实现并通过本地 eval/shellcheck/格式化检查；VM 与真机全场景验证待做。
 > 建议用 tag 固定 ref：`INSTALLER_REF=v1.0 curl -fsSL .../install.sh | sudo bash`。
+> 入口依赖**仓库公开**（匿名 raw 访问）；若改回 private，curl 会 404（某些网络
+> 还会把 404 拦截成 HTML 页，表现为 `bash: <!DOCTYPE html>`）。
 
 ## libvirt 实验机（nixos-lab）
 
