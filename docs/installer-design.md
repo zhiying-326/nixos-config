@@ -624,3 +624,14 @@ btrfs 四子卷、mesh=false 无 age key。
    测试/发布用 **commit SHA 或 tag** 的 raw URL（不可变、即时生效）。
 4. **virtio 盘无 by-id**：libvirt virtio 盘无序列号时只有 by-path，安装器 fallback 正常。
 5. 首次启动验证受限于 LUKS 控制台输密码 + 安装后仅密钥 SSH，需控制台/截图或授权私钥。
+
+### 机型自适应调优与安装后流程（2026-11-28 补充）
+
+- `hosts/installer/hardware.nix` 从 facter 报告读 CPU 厂商做自适应：
+  facter 在裸机已自动设 `amd_pstate=active`（内核≥6.3）/amd·intel microcode/
+  按 vmx·svm 加载 kvm；另显式补 `kvm-amd`/`kvm-intel`、自带 sof/alsa 固件。
+  zram=min(RAM/2, 8 GiB) 用 `memoryPercent=50`+`memoryMax=8GiB`（zram 模块取较小值），
+  无需探测内存。已 eval 验证 AMD→kvm-amd、Intel→kvm-intel。
+- 安装后开发流程记入 `docs/install-real-hardware.md` §9：fnm 装 Node、rustup 装
+  Rust（二进制与镜像已由 home-manager/zsh 配好）、mmx-cli（`npm i -g mmx-cli` +
+  `mmx auth login`，pi web_search 依赖）、AI 密钥入 keyring。
