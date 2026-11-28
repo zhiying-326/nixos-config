@@ -23,6 +23,9 @@
 
     sessionVariables = {
       ELECTRON_OZONE_PLATFORM_HINT = "auto";
+      # nh os switch 的默认 flake：不设则 nh 回退到 /etc/nixos
+      # （安装器留下的 root 属主副本，libgit2 报 not owned by current user）。
+      NH_FLAKE = "${config.home.homeDirectory}/nixos-config";
     };
 
     pointerCursor = {
