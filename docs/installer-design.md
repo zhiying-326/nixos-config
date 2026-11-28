@@ -611,8 +611,11 @@ btrfs 四子卷、mesh=false 无 age key。
 
 实测中发现并修复/注意：
 
-1. **`/dev/tty` bug（已修）**：`[ -c /dev/tty ]` 在无控制终端时仍为真，`exec </dev/tty`
-   会 ENXIO（SSH 非 tty 的 `curl|bash --config`）。改为仅 TUI 模式且试开成功才重定向。
+1. **`/dev/tty` bug（已修）**：两层问题。(a) `[ -c /dev/tty ]` 在无控制终端时仍为真，
+   `exec </dev/tty` 会 ENXIO（SSH 非 tty 的 `curl|bash --config`）——改为仅 TUI 模式且试开成功才重定向。
+   (b) **curl|bash 下顶层 `exec </dev/tty` 会卡死 TUI**：bash 从管道增量读脚本，重定向后
+   转去键盘读剩余脚本（内核栈 n_tty_read）。修复：整个 bootstrap 包进 `main()`，bash 先
+   从管道解析完函数体再执行，重定向只影响交互子进程。PTY 下 `cat install.sh|bash` 验证不再卡死。
 2. **低内存 live ISO 会 OOM**：minimal ISO 的可写 store 是 `size=50%RAM` 的 tmpfs
    （/nix/.rw-store）且无 swap；3.8G RAM 的 VM 装桌面闭包被 OOM kill（退出 137）。
    临时对策：`zramctl` 建 zstd zram swap + `mount -o remount,size=10G /nix/.rw-store`。
