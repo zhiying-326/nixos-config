@@ -26,17 +26,17 @@ ipv4_valid() {
 }
 
 validate_answers() {
-  hostname_valid "$HOSTNAME" || die "hostname 不合法：$HOSTNAME"
-  case "$ENCRYPT" in true | false) ;; *) die "encrypt 必须是 true/false" ;; esac
-  case "$MESH" in true | false) ;; *) die "mesh 必须是 true/false" ;; esac
+  hostname_valid "$HOSTNAME" || die "invalid hostname: $HOSTNAME"
+  case "$ENCRYPT" in true | false) ;; *) die "encrypt must be true/false" ;; esac
+  case "$MESH" in true | false) ;; *) die "mesh must be true/false" ;; esac
   validate_disk
   if [ "$MESH" = "true" ]; then
-    [ -n "$MESH_IPV4" ] || die "安装 mesh 需要 EasyTier 静态 IPv4（CIDR）"
-    ipv4_valid "$MESH_IPV4" || die "mesh IPv4 不合法（需要可用主机地址的 CIDR）：$MESH_IPV4"
+    [ -n "$MESH_IPV4" ] || die "mesh requires an EasyTier static IPv4 (CIDR)"
+    ipv4_valid "$MESH_IPV4" || die "invalid mesh IPv4 (need a usable host address in CIDR form): $MESH_IPV4"
     # 约定：wujie14=.1，vm=.2，Arch=.3；新机器应避开，防止 mesh 内冲突。
     case "$MESH_IPV4" in
       *.1/24 | *.2/24 | *.3/24)
-        warn "mesh IPv4 $MESH_IPV4 可能与现有节点冲突（约定 wujie14=.1 / vm=.2 / Arch=.3）"
+        warn "mesh IPv4 $MESH_IPV4 may clash with existing nodes (convention: wujie14=.1 / vm=.2 / Arch=.3)"
         ;;
     esac
     validate_age_key

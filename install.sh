@@ -28,26 +28,26 @@ main() {
       ;;
   esac
 
-  [ "$EUID" -eq 0 ] || die "请用 sudo bash 运行（需要 root 分区/安装）"
-  [ "$(uname -m)" = "x86_64" ] || die "仅支持 x86_64"
-  [ -d /sys/firmware/efi ] || die "仅支持 UEFI：请在 BIOS 里选 UEFI 模式启动 live ISO"
-  command -v curl >/dev/null 2>&1 || die "live 环境缺少 curl"
+  [ "$EUID" -eq 0 ] || die "run with sudo bash (need root to partition/install)"
+  [ "$(uname -m)" = "x86_64" ] || die "x86_64 only"
+  [ -d /sys/firmware/efi ] || die "UEFI only; select UEFI boot for the live ISO"
+  command -v curl >/dev/null 2>&1 || die "curl missing in the live environment"
 
   # 防止在已安装系统上误运行：live ISO 的 / 是 overlay/squashfs/iso9660。
   fstype=$(findmnt -nro FSTYPE /)
   case "$fstype" in
     overlay | squashfs | iso9660 | tmpfs | ramfs) ;;
-    *) die "/ 的文件系统是 $fstype，不像 live 环境；请从官方 NixOS live ISO 启动" ;;
+    *) die "/ is $fstype, not a live environment; boot the official NixOS live ISO" ;;
   esac
 
   if mountpoint -q /mnt; then
-    die "/mnt 已挂载；请先 umount -R /mnt 再运行安装器"
+    die "/mnt is mounted; umount -R /mnt before running the installer"
   fi
 
   # 网络检查（官方源或国内镜像任一可达即可）
   if ! curl -fsS --max-time 8 https://cache.nixos.org/nix-cache-info >/dev/null 2>&1 \
     && ! curl -fsS --max-time 8 https://mirrors.ustc.edu.cn/nix-channels/store/nix-cache-info >/dev/null 2>&1; then
-    die "网络不可用：先运行 nmtui 连接网络，再重新执行安装命令"
+    die "no network; run nmtui to connect, then re-run the install command"
   fi
 
   # 与 modules/system.nix 一致的国内镜像，加速 live 环境的下载。
@@ -71,7 +71,7 @@ download-attempts = 3"
   # 无人值守模式（--config）不需要 TTY；TUI 模式必须有终端。
   case " $* " in
     *" --config "*) ;;
-    *) [ -t 0 ] || die "没有可用 TTY（gum 需要终端）；无人值守请用 --config" ;;
+    *) [ -t 0 ] || die "no TTY available (gum needs a terminal); use --config for unattended" ;;
   esac
 
   cd "$SRC"
