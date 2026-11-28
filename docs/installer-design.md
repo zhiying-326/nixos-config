@@ -1,0 +1,601 @@
+# NixOS 交互式安装器设计文档（v1）
+
+> 状态：v1 已实现（`install.sh` + `installer/` + `hosts/installer/`），VM/真机全场景验证待做
+> 日期：2026-11-28
+> 目标：为这份 flake 提供一个类似发行版安装器的交互式安装体验
+> 实现记录与对 §13 待验证问题的结论见文末 §15。
+
+## 1. 背景
+
+当前真机安装流程是：
+
+1. 启动 NixOS live ISO；
+2. 手工执行 `sgdisk`、`cryptsetup`、`mkfs.btrfs`、挂载；
+3. 复制仓库到 `/mnt/etc/nixos`；
+4. `nixos-install --flake ...`；
+5. `nixos-enter` 设置密码；
+6. 把 age 私钥放到 `/mnt/var/lib/age/keys.txt`；
+7. 重启。
+
+disko 已经在 `lab` 虚拟机验证过，但真机 `wujie14` 仍然使用手写磁盘配置。`nixos-anywhere` 目前也只用于 lab。
+
+本项目的目标不是做通用 NixOS 发行版安装器，而是：
+
+> **在任意 x86_64 UEFI 机器上，通过一个 curl 脚本进入 gum TUI，选择少量选项后安装这套 desktop + 可选 mesh 配置。**
+
+用户固定为 `wzy`，只服务本人，不追求任意用户名/任意桌面/双启动。
+
+## 2. v1 范围
+
+### 支持
+
+- x86_64 + UEFI
+- 官方 NixOS live ISO，不需要自定义 ISO
+- 单块目标盘整盘安装（GPT + ESP + btrfs 子卷）
+- LUKS 可选，默认启用
+- systemd-boot
+- 固定用户 `wzy`
+- `desktop` profile，可选 `desktop + mesh`
+- 可选 age key，用于 mihomo / EasyTier secrets
+- 联网安装
+- 交互式 TUI + 可无人值守的后端
+- 安装完成后首次启动自动解密 secrets
+
+### 不支持
+
+- BIOS/legacy boot
+- ARM
+- 同一块盘上的 Windows 双启动、分区缩容
+- 任意用户名
+- 任意桌面环境
+- 离线安装
+- 自定义 ISO
+- `nixos-anywhere` 远程安装
+- TPM2 / Secure Boot 自动解锁
+
+Windows 在另一块盘上的场景可以支持：安装器只操作选中的目标盘，BIOS 启动顺序由用户自己调整。
+
+## 3. 已确定的设计决策
+
+| 项目 | 决策 |
+|---|---|
+| 用户 | 固定 `wzy`，不参数化 Home Manager 用户 |
+| LUKS | 支持，TUI 可选，默认启用 |
+| 硬件检测 | `nixos-facter`，避免 `nixos-generate-config` 生成 `fileSystems` 与 disko 冲突 |
+| 安装器形态 | 官方 live ISO + `curl ... | sudo bash` |
+| 自定义 ISO | v1 不做 |
+| 双启动 | v1 不做 |
+| TUI | `gum`；不需要 Go 开发环境，Nix 包直接提供二进制 |
+| 远程安装 | v1 不做，后续可考虑 `nixos-anywhere` |
+| 后端 | 独立于 TUI，可用于无人值守测试 |
+
+## 4. 用户流程
+
+```text
+官方 NixOS live ISO
+        │
+        ▼
+curl -fsSL .../install.sh | sudo bash
+        │
+        ▼
+bootstrap：
+  - 检查 live 环境 / UEFI / root / TTY / 网络
+  - clone 固定 ref 的配置仓库
+  - 进入 installer devShell
+        │
+        ▼
+gum TUI：
+  1. 目标磁盘
+  2. LUKS 开关 + 密码
+  3. hostname
+  4. 是否安装 mesh
+  5. age key 路径（mesh）
+  6. EasyTier 静态 IPv4（mesh）
+  7. wzy 密码 / root 密码
+  8. 汇总确认
+        │
+        ▼
+后端：
+  - 生成 settings.nix
+  - nixos-facter 生成 hardware-report.json
+  - disko 分区 / LUKS / btrfs / mount
+  - 复制 age key 到目标 /var/lib/age/keys.txt
+  - nixos-install --flake /mnt/etc/nixos#installer
+  - nixos-enter 设置密码
+        │
+        ▼
+umount + reboot
+```
+
+## 5. TUI 选项
+
+### 5.1 目标磁盘
+
+- 从 `lsblk --json` 枚举块设备。
+- 展示：`by-id` 路径、model、serial、容量、现有分区。
+- 排除当前 live 启动盘。
+- 如果目标盘存在 Windows/NTFS/ESP，明确警告，但不自动禁止。
+- 使用 `/dev/disk/by-id/...` 作为 disko 的 `device`。
+- 最后要求输入 `ERASE` 或磁盘名确认。
+
+### 5.2 LUKS
+
+- `gum confirm`：是否启用磁盘加密，默认 yes。
+- 密码输入两次，使用 `gum input --password`，不显示、不写日志。
+- 空密码不允许。
+- 密码只用于安装阶段和启动时的 cryptsetup，不进入 Nix store。
+
+### 5.3 主机与 mesh
+
+- hostname：默认 `wujie14`，允许修改。
+- 是否安装 mesh：如果选择是，必须有 age key。
+- age key 路径：从 U 盘或临时挂载点选择；校验可读。
+- mesh 静态 IPv4：默认 `10.126.126.1/24`，新机器需要修改，避免冲突。
+- 不安装 mesh 时，不导入 `profiles/mesh.nix`，不复制 age key，mihomo/EasyTier 不会安装/启动。
+
+### 5.4 密码
+
+- wzy 密码、root 密码分别输入两次。
+- 不保存到配置文件、环境变量、日志或命令行参数。
+- 安装完成后通过 `nixos-enter` + `chpasswd` 设置。
+
+### 5.5 汇总确认
+
+显示：
+
+- 目标磁盘 model/serial/by-id
+- 是否 LUKS
+- hostname
+- desktop / desktop+mesh
+- mesh IPv4
+- age key 路径（只显示路径，不显示内容）
+- 不显示任何密码
+
+确认方式：输入 `ERASE`，或者再次输入磁盘名。
+
+## 6. 仓库结构（建议）
+
+```text
+install.sh                         # curl bootstrap（stdin 切回 /dev/tty）
+installer/
+  tui.sh                           # gum 前端
+  backend.sh                       # 无 TUI 后端（--config JSON 无人值守）
+  example-config.json              # 无人值守答案示例（不含密码）
+  lib/
+    common.sh                      # 日志/错误处理/锁/tmpfs 工作目录
+    checks.sh                      # live/UEFI/root/网络/工具检查
+    disks.sh                       # 磁盘枚举、live 盘排除、by-id、校验
+    secrets.sh                     # age key 校验与复制
+    settings.sh                    # 答案校验 + settings.nix 生成
+    ui.sh                          # gum 交互助手
+    install.sh                     # run_install 核心流程
+hosts/installer/
+  default.nix                      # 通用安装 host + installer.* 选项
+  hardware.nix                     # hardware.facter.reportPath（nixpkgs 内置模块）
+  disko.nix                        # 参数化磁盘布局（LUKS 可选）
+  hardware-report.json             # 安装时生成，不提交（.gitignore）
+  settings.nix                     # 安装时生成，不提交（.gitignore）
+modules/ssh-keys.nix               # wujie14 与安装器共用的 SSH 公钥/策略
+docs/installer-design.md
+```
+
+`hosts/installer/settings.nix` 和 `hardware-report.json` 只存在于安装目标的 `/etc/nixos`，不进入仓库。
+
+## 7. Bootstrap 设计
+
+### 7.1 入口
+
+推荐入口：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/zhiying-326/nixos-config/<ref>/install.sh | sudo bash
+```
+
+`<ref>` 建议使用 tag，而不是永远拉 `main`。bootstrap 应打印实际 commit hash。
+
+### 7.2 关键点：`curl | bash` 的 stdin
+
+`curl | bash` 时脚本的 stdin 是管道，gum 无法从终端读取输入。脚本开头必须：
+
+```bash
+exec </dev/tty
+```
+
+否则 TUI 会读取脚本内容，直接失败或行为异常。
+
+### 7.3 检查
+
+- `[ "$EUID" -eq 0 ]`
+- `[ -d /sys/firmware/efi ]`
+- root 文件系统是 live 环境（squashfs/iso9660/overlay），不是已安装系统
+- `/mnt` 未挂载
+- `curl` 可用
+- 网络可用；失败时提示运行 `nmtui`
+- 存在 TTY
+
+### 7.4 获取仓库
+
+- `git clone` 到临时目录，例如 `/tmp/nixos-install-src`。
+- 如果 live ISO 没有 git，用 `nix shell nixpkgs#git -c git clone ...`。
+- 记录并显示 commit hash。
+- 不把 age key 或密码写入仓库。
+
+### 7.5 进入 devShell
+
+flake 增加 `devShells.installer`，包含：
+
+```nix
+gum
+disko
+nixos-facter
+age
+git
+jq
+util-linux
+cryptsetup
+btrfs-progs
+parted
+nixos-install-tools   # 如果 nixpkgs 提供
+```
+
+然后：
+
+```bash
+nix develop .#installer -c ./installer/tui.sh
+```
+
+## 8. 配置生成
+
+### 8.1 `hosts/installer/default.nix`
+
+固定部分：
+
+- 导入 `hardware.nix`
+- 导入 `disko.nix`
+- 导入 `settings.nix`
+- 导入 `profiles/desktop.nix`
+- 固定 `home-manager.users.wzy`
+- 固定 SSH authorized keys
+- 固定 systemd-boot
+- 固定 btrfs 子卷布局
+
+可变部分全部来自 `settings.nix`：
+
+```nix
+{
+  installer = {
+    hostname = "wujie14";
+    disk = "/dev/disk/by-id/...";
+    encrypt = true;
+    mesh = true;
+    meshIpv4 = "10.126.126.1/24";
+  };
+}
+```
+
+### 8.2 `settings.nix`
+
+TUI 生成，例如：
+
+```nix
+{ lib, ... }:
+{
+  # desktop 由 hosts/installer/default.nix 固定导入；
+  # 这里只按是否安装 mesh 条件导入。
+  imports = lib.optional true ../../profiles/mesh.nix;
+
+  networking.hostName = "wujie14";
+
+  installer = {
+    disk = "/dev/disk/by-id/nvme-...";
+    encrypt = true;
+    mesh = true;
+    meshIpv4 = "10.126.126.1/24";
+  };
+
+  services.easytier.instances.main.settings.ipv4 = "10.126.126.1/24";
+}
+```
+
+具体写法可以在实现时调整，原则是：
+
+- 不支持的组合在 eval 阶段报错；
+- 生成文件不包含密码或 age key 内容；
+- 不把 LUKS 密码写进 settings。
+
+### 8.3 `disko.nix`
+
+参数化布局：
+
+```nix
+disko.devices.disk.main = {
+  type = "disk";
+  device = config.installer.disk;
+  content = {
+    type = "gpt";
+    partitions = {
+      ESP = {
+        size = "1G";
+        type = "EF00";
+        content = {
+          type = "filesystem";
+          format = "vfat";
+          mountpoint = "/boot";
+          mountOptions = [ "fmask=0077" "dmask=0077" ];
+        };
+      };
+      root = {
+        size = "100%";
+        type = "8309";
+        content = {
+          type = "luks";
+          name = "cryptroot";
+          content = {
+            type = "btrfs";
+            subvolumes = {
+              "@root" = { mountpoint = "/"; mountOptions = [ "compress=zstd:3" "noatime" ]; };
+              "@nix" = { mountpoint = "/nix"; mountOptions = [ "compress=zstd:3" "noatime" ]; };
+              "@home" = { mountpoint = "/home"; mountOptions = [ "compress=zstd:3" "noatime" ]; };
+              "@log" = { mountpoint = "/var/log"; mountOptions = [ "compress=zstd:3" "noatime" ]; };
+            };
+          };
+        };
+      };
+    };
+  };
+};
+```
+
+不加密时，`root.content` 直接是 btrfs。**LUKS 密码注入已验证**：用
+`content.settings.keyFile` 指向 live 环境 `/run` tmpfs 上的 0600 密码文件，
+disko 生成 `cryptsetup luksFormat/open --key-file ...`，密码不进命令行/日志/store。
+注意 disko 会把 `luks.settings` 原样合并进 `boot.initrd.luks.devices`，因此
+**最终系统的 settings.nix 必须去掉 keyFile**（见 §15）。无需 TUI 手动 cryptsetup。
+
+### 8.4 硬件报告
+
+使用 `nixos-facter`：
+
+```bash
+nixos-facter -o /tmp/hardware-report.json
+```
+
+目标系统：
+
+```text
+/mnt/etc/nixos/hosts/installer/hardware-report.json
+```
+
+`hosts/installer/hardware.nix`（模块是 **nixpkgs 内置**的 `hardware.facter`，
+无需额外 flake input）：
+
+```nix
+{ ... }:
+{
+  hardware.facter.reportPath = ./hardware-report.json;
+}
+```
+
+flake **不需要**增加 `nixos-facter` input，也不需要 `specialArgs`：
+`hardware.facter` 模块已在 nixpkgs 的 module-list 里，`nixos-facter` CLI 由
+`pkgs.nixos-facter`（当前 0.4.4）提供，放进 `devShells.installer` 即可。
+
+由于 `settings.nix` 和 `hardware-report.json` 是安装时生成的，主仓库的 flake 不应该在缺少这两个文件时定义 `nixosConfigurations.installer`，否则 `nix flake check` 会失败。建议：
+
+```nix
+nixosConfigurations =
+  { wujie14 = ...; vm = ...; lab = ...; }
+  // lib.optionalAttrs (
+    builtins.pathExists ./hosts/installer/settings.nix
+    && builtins.pathExists ./hosts/installer/hardware-report.json
+  ) {
+    installer = mkHost { hostname = "installer"; extraModules = [ ./hosts/installer ]; };
+  };
+```
+
+安装器把生成文件写入目标副本后，再对 `/mnt/etc/nixos#installer` 求值。
+
+## 9. 后端安装流程
+
+前端只负责收集答案并生成配置；后端负责执行。
+
+```text
+1. 校验 settings / disk / LUKS / age key
+2. 生成 /tmp/installer-src 的副本
+3. 写入 hosts/installer/settings.nix
+4. 运行 nixos-facter 生成 hardware-report.json
+5. disko --mode destroy,format,mount
+6. 复制 install source 到 /mnt/etc/nixos
+7. 复制 age key 到 /mnt/var/lib/age/keys.txt
+8. nixos-install --flake /mnt/etc/nixos#installer --no-root-passwd
+9. nixos-enter --root /mnt 设置密码
+10. umount -R /mnt
+11. 提示重启
+```
+
+### 9.1 age key
+
+如果选择 mesh：
+
+- 要求 key 存在且可读；
+- 用 `age-keygen -y` 输出公钥，与 `secrets/agenix-rules.nix` 中的 recipient 对比；
+- 用 `age -d` 解密一个 secret 到 `/dev/null`，确认 key 能解开现有 secrets；
+- 复制到目标：
+
+```bash
+install -d -m 700 -o root -g root /mnt/var/lib/age
+install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
+```
+
+如果不选择 mesh：
+
+- 不复制 key；
+- 不导入 `profiles/mesh.nix`；
+- 安装后的系统没有 mihomo/EasyTier。
+
+### 9.2 密码
+
+- 安装时 `--no-root-passwd`；
+- 安装完成后通过 `nixos-enter --root /mnt` 执行 `passwd` 或 `chpasswd`；
+- 密码通过 stdin 传递，不进入命令行参数；
+- 日志中不记录密码。
+
+### 9.3 LUKS
+
+- TUI 记录密码到内存变量；
+- 通过安全方式传给 cryptsetup/disko；
+- 不写入 `/tmp` 明文文件；如必须写临时文件，使用 `/run` tmpfs 0600 并立即清理；
+- 安装日志中不能出现密码。
+
+## 10. 安全与错误处理
+
+### 必须做
+
+- live 环境检查，防止在已安装系统上误运行；
+- 目标盘使用 by-id，且排除 live 启动盘；
+- 发现 Windows 分区时警告；
+- 输入 `ERASE` 二次确认；
+- `set -Eeuo pipefail`；
+- 所有长步骤有日志，但不含 secret；
+- 安装失败时不要自动重启，保留 shell；
+- 失败后提示日志路径和恢复方式；
+- 锁文件防止重复运行；
+- `--dry-run` 只打印命令，不修改磁盘。
+
+### 禁止
+
+- 自动选择磁盘；
+- 自动确认清盘；
+- 把 age key 写入 Nix store 或镜像；
+- 把密码写入配置文件、日志或命令行；
+- 在非 live 环境无提示地运行。
+
+## 11. 测试计划
+
+### 11.1 VM 测试环境
+
+在 lab 的 libvirt VM 上增加一块空白磁盘（如 `/dev/vdb`），使用官方 NixOS live ISO 启动，然后测试：
+
+1. 正常安装：desktop + LUKS + age key + mesh
+2. 不加密安装
+3. 不安装 mesh（无 age key）
+4. 目标盘选择，确认 live 盘不会被选中
+5. 目标盘带 NTFS/ESP 时的警告
+6. 错误 age key（安装前应拒绝）
+7. `--dry-run` 不产生任何磁盘修改
+8. 安装中断/失败后的日志和恢复
+9. 安装完成首次启动：mihomo / EasyTier 状态
+10. `curl | sudo bash` 下 TUI 的 stdin/TTY 行为
+
+### 11.2 验证点
+
+- `nix flake check --no-build` 通过；
+- `shellcheck` 通过；
+- 安装后 `nixos-rebuild switch --flake /etc/nixos#installer` 可用；
+- 目标系统 `/var/lib/age/keys.txt` 权限为 0600 root:root；
+- 首次启动 initrd 阶段 agenix 成功解密；
+- 没有 `/home` 的 boot 依赖；
+- 安装器不残留明文 secret。
+
+## 12. 里程碑
+
+| 阶段 | 内容 |
+|---|---|
+| M0 | 设计文档、仓库骨架、preflight、磁盘枚举、dry-run |
+| M1 | disko + btrfs + systemd-boot + nixos-install 在 VM 跑通 |
+| M2 | LUKS、nixos-facter、hosts/installer 模板 |
+| M3 | age key、mesh、密码设置 |
+| M4 | gum TUI、curl bootstrap、错误处理 |
+| M5 | VM 全场景测试、文档 |
+| M6 | 真机 trial（备份后） |
+
+M0-M2 不需要写 TUI，可以先用后端配置文件驱动；这样能先解决磁盘和 secrets 的风险，再做界面。
+
+## 13. 待实现时验证的问题
+
+1. disko 的 LUKS 密码注入方式是否足够干净；如果不干净，是否改成 TUI 手动 `cryptsetup`。
+2. `nixos-facter` 在当前 live ISO 和 nixpkgs 版本下的实际模块选项、报告路径。
+3. `nixos-install` 在 `/mnt/etc/nixos` 内生成 host 的 eval 行为，以及 disko 生成的 `fileSystems` 是否与 facter 报告冲突。
+4. mesh 静态 IP 的默认值和冲突检查。
+5. `curl` bootstrap 的 ref/tag 策略和 commit 展示。
+6. 安装后 `/mnt/etc/nixos` 是否保留、如何迁移到用户仓库。
+7. SSH authorized keys 是固定在安装器模板里，还是提取成 common module。
+8. 是否需要一个 `--config` 无人值守接口用于 CI；建议有，但可以后置。
+
+## 14. 非目标提醒
+
+这不是一个通用 NixOS 安装器。它不会：
+
+- 支持任意 flake；
+- 支持任意桌面环境；
+- 自动处理任意硬件；
+- 替代 NixOS 官方的安装流程；
+- 保证在非 UEFI/非 x86_64 环境工作。
+
+它的目标是：**让本人这套配置在 UEFI 机器上，从 live ISO 到可用桌面，只需要一个 curl 命令和几个 TUI 选项。**
+
+## 15. 实现记录（v1，对 §13 的结论）
+
+实现于 2026-11-28，以下问题已在当前 nixpkgs（26.11pre）/ disko v1.13.0 上验证：
+
+1. **LUKS 密码注入**：用 `disko.devices.disk.main.content.partitions.root.content.settings.keyFile`
+   指向 `/run/nixos-installer/luks.key`（tmpfs、0600、`printf '%s'` 无尾随换行）。
+   生成的脚本为 `cryptsetup -q luksFormat ... --key-file ...` 与
+   `cryptsetup open ... --allow-discards --key-file ...`，密码不出现在命令行/日志/store。
+   **关键坑**：disko 的 `luks._config` 把 `settings` 原样合并进
+   `boot.initrd.luks.devices.<name>`，所以 `keyFile`/`allowDiscards` 都会进 initrd 配置。
+   `allowDiscards` 正好需要（启动时 TRIM）；`keyFile` 则必须去掉，否则 initrd 启动时
+   会引用一个不存在的文件。对策：**双副本**——工作副本（/run tmpfs）的 settings.nix
+   带 `installer.luksKeyFile` 供 disko 格式化；复制到 `/mnt/etc/nixos` 前重新生成
+   **不带 keyFile** 的版本供 `nixos-install` 与日后 rebuild。已用 `nix eval` 验证：
+   安装副本 `boot.initrd.luks.devices.cryptroot.keyFile = "/run/..."`，目标副本为 `null`。
+
+2. **nixos-facter**：模块已并入 nixpkgs（`hardware.facter.reportPath`，在 module-list 中），
+   **无需新增 flake input / specialArgs**。CLI 用 `pkgs.nixos-facter`（0.4.4，需 root）。
+   报告只产生内核模块/固件/CPU 等，不生成 `fileSystems`，与 disko 不冲突。
+   注意：报告为空 `{}` 会在 `hardware.cpu` 断言处失败，必须真机生成。
+
+3. **副本必须是 path flake**：nix 对 git 树只纳入已跟踪文件，现场生成的
+   settings.nix / hardware-report.json 会被忽略。`copy_src` 用 `cp -a` 后删除 `.git`
+   （及 `.direnv`/`result`），使 `/mnt/etc/nixos` 成为普通 path flake，所有文件参与求值。
+   主仓库里若想直接 eval installer，需 `git add -N` 这两个生成文件（不提交）。
+
+4. **清盘前先求值**：`run_install` 在 disko destroy 之前先
+   `nix eval ...#installer...system.build.toplevel.drvPath`，配置有错就在这一步失败，
+   磁盘尚未动。已验证 encrypt=true/false、mesh=true/false 四种组合均能完整求值。
+
+5. **密码设置**：`nixos-enter --root /mnt -c chpasswd`，密码经 stdin
+   （`printf 'wzy:%s\nroot:%s\n'`）传入，不进命令行/日志。已确认目标系统
+   `/run/current-system/sw/bin/chpasswd` 存在（shadow 在系统 PATH 中）。
+
+6. **SSH 公钥**：提取为 `modules/ssh-keys.nix`，wujie14 与 installer 共用；
+   lab 实验机故意不导入（保留密码登录）。
+
+7. **无人值守接口**：`backend.sh --config FILE`（JSON，不含密码）+ `--yes-erase`
+   或 `confirm:"ERASE"` 显式确认；密码经 `INSTALLER_*_PASSWORD` 环境变量（CI 权衡，
+   读入后立即 unset）或 TTY+gum 交互。禁止自动确认清盘。
+
+8. **/mnt/etc/nixos 保留**：安装后保留目标副本用于
+   `nixos-rebuild switch --flake /etc/nixos#installer`；settings.nix 不含 keyFile。
+
+9. **磁盘枚举**：`lsblk --json` + jq 过滤 type=disk，排除 zram/dm/loop 与挂载了
+   /iso|/ventoy 的盘；live 启动盘经 `findmnt /iso` + `lsblk -s`（反向 slave 链路）
+   向上回溯到整盘排除。by-id 优先、by-path 兜底。已挂载/只读/非整盘/非 by- 路径均拒绝；
+   NTFS/ESP 只警告不禁止。`parent_disk` 用 `lsblk -s` 而非默认树（默认向下显示依赖）。
+
+10. **dry-run**：`disko --dry-run` 的 stdout 含版本行，取最后一行才是脚本路径；
+    脚本全文写入日志，不执行、不动磁盘。
+
+### 已通过的本地检查
+
+- `nix flake check --no-build`（wujie14/vm/lab + installer devShell）；
+- `shellcheck -x`（install.sh + installer/*.sh + lib/*.sh）；
+- `nixfmt --check`；
+- installer host 四种组合完整求值 + disko destroy,format,mount 脚本审查；
+- 校验函数（ipv4/hostname）与磁盘枚举/安全拦截在真机上的只读测试。
+
+### 仍待做（M5/M6）
+
+- lab VM 加空白盘 + 官方 live ISO 跑 §11 全场景（含 `curl | sudo bash` 的 TTY 行为、
+  首次启动 agenix 解密、mihomo/EasyTier 状态）；
+- 真机 trial（备份 age key 与数据后）。

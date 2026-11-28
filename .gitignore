@@ -10,3 +10,7 @@ secrets/*.env
 secrets/*.yaml
 secrets/*.json
 secrets/*.txt
+
+# installer-generated files live only in the install target's /etc/nixos
+hosts/installer/settings.nix
+hosts/installer/hardware-report.json
