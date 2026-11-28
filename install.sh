@@ -15,7 +15,7 @@ main() {
   REF="${INSTALLER_REF:-main}"
   SRC="${INSTALLER_SRC:-/tmp/nixos-installer-src}"
 
-  die() { printf '错误: %s\n' "$*" >&2; exit 1; }
+  die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
   # TUI 模式需把 stdin 切回终端；无人值守（--config）不需要终端。
   # 注意：/dev/tty 节点总存在，但无控制终端时打开会 ENXIO，故先试开。
@@ -66,7 +66,7 @@ download-attempts = 3"
   rm -rf "$SRC"
   "${git_cmd[@]}" clone --depth 1 --branch "$REF" "$REPO_URL" "$SRC"
   commit=$("${git_cmd[@]}" -C "$SRC" rev-parse HEAD)
-  printf '\n==> 配置仓库 %s\n==> ref %s @ %s\n\n' "$REPO_URL" "$REF" "$commit"
+  printf '\n==> config repo %s\n==> ref %s @ %s\n\n' "$REPO_URL" "$REF" "$commit"
 
   # 无人值守模式（--config）不需要 TTY；TUI 模式必须有终端。
   case " $* " in
