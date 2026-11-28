@@ -49,9 +49,11 @@ Windows 在另一块盘不受影响。
    `/mnt/etc/nixos` →（mesh）复制 age key → `nixos-install` → `chpasswd` → umount。
 5. 重启，UEFI 启动菜单选 `Linux Boot Manager`/`NixOS`，输 LUKS 密码，登录 `wzy`。
 
-**mesh 需要 age 私钥**：提前把 `/var/lib/age/keys.txt` 拷到 U 盘，TUI 里填该路径；
-安装器会校验公钥匹配 `secrets/agenix-rules.nix` 且能解密现有 secrets，再复制到
-目标 `/var/lib/age/keys.txt`（0600 root）。不装 mesh 则不需要 age key。
+**mesh 需要 age 私钥**：私钥**不在仓库里**（平时离线备份在 NAS/U盘），安装器也不
+内置——安装时你现场提供备份副本：插 U 盘（自动挂载到 `/run/media/...`）、挂载
+NAS（NFS/SMB）或先 scp 到 live 环境，然后在 TUI 的 “age key 路径” 填该文件路径。
+安装器从该路径读取、校验（公钥匹配 `secrets/agenix-rules.nix` 且能解密现有
+secrets），再复制到目标 `/var/lib/age/keys.txt`（0600 root）。不装 mesh 则不需要。
 
 **低内存（≲8 GiB）会 OOM**：minimal ISO 的可写 store 是 ~50%RAM 的 tmpfs 且无 swap。
 运行安装器前先手动缓解（或加内存）：
