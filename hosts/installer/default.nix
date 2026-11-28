@@ -1,0 +1,78 @@
+{ lib, config, ... }:
+let
+  cfg = config.installer;
+in
+{
+  # 通用安装目标 host：只服务本仓库的 desktop（+ 可选 mesh）配置。
+  # settings.nix 与 hardware-report.json 由安装器现场生成，不提交；
+  # flake.nix 只在两个文件都存在时定义 nixosConfigurations.installer。
+  imports = [
+    ./hardware.nix
+    ./disk.nix
+    ./settings.nix
+    ../../profiles/desktop.nix
+    ../../modules/ssh-keys.nix
+  ];
+
+  options.installer = {
+    disk = lib.mkOption {
+      type = lib.types.str;
+      description = "目标整盘（/dev/disk/by-id/... 或 by-path/...），安装会清空整盘。";
+    };
+
+    encrypt = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "是否用 LUKS 加密根分区。";
+    };
+
+    mesh = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "是否导入 profiles/mesh.nix（mihomo + EasyTier，需要 age key）。";
+    };
+
+    meshIpv4 = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "EasyTier 虚拟网静态 IPv4（CIDR）。mesh=true 时必填。";
+    };
+
+    luksKeyFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = ''
+        仅安装阶段使用的 LUKS 密码文件路径（live 环境 /run tmpfs，0600）。
+        disko 会把 luks.settings 原样合并进 boot.initrd.luks.devices，
+        因此最终系统的 settings.nix 绝不能保留该选项，否则 initrd 启动时
+        会引用一个不存在的密码文件路径。安装器在把配置复制到 /mnt/etc/nixos
+        前会重新生成不含它的版本。
+      '';
+    };
+  };
+
+  config = {
+    # 首次安装时使用的 NixOS 版本，升级后不要改。
+    system.stateVersion = "26.05";
+
+    assertions = [
+      {
+        assertion = lib.hasPrefix "/dev/disk/by-" cfg.disk;
+        message = "installer.disk 必须使用 /dev/disk/by-id/ 或 by-path/ 稳定路径，不要写死 nvmeXnY/sdX。";
+      }
+      {
+        assertion = !cfg.mesh || cfg.meshIpv4 != null;
+        message = "installer.mesh = true 时必须设置 installer.meshIpv4。";
+      }
+      {
+        assertion =
+          cfg.meshIpv4 == null
+          || builtins.match "([0-9]{1,3}\\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])" cfg.meshIpv4 != null;
+        message = "installer.meshIpv4 必须是 CIDR 格式，例如 10.126.126.2/24。";
+      }
+    ];
+
+    # 目标盘是 btrfs；每月校验数据完整性。
+    services.btrfs.autoScrub.enable = true;
+  };
+}

@@ -31,6 +31,14 @@
     }:
     let
       system = "x86_64-linux";
+      lib = nixpkgs.lib;
+
+      # 交互式安装器的 host 只在安装目标副本里成立：settings.nix 与
+      # hardware-report.json 由安装器现场生成（不提交）。主仓库缺少它们时
+      # 不定义 installer，保证 `nix flake check` 始终可求值。
+      installerFilesExist =
+        builtins.pathExists ./hosts/installer/settings.nix
+        && builtins.pathExists ./hosts/installer/hardware-report.json;
 
       # 通用主机构造器：共享模块 + home-manager。
       # 加新机器：nixos-generate-config 生成 hosts/<name>/hardware.nix，
@@ -47,7 +55,8 @@
             agenix.nixosModules.default
             disko.nixosModules.disko
             {
-              networking.hostName = hostname;
+              # mkDefault：installer host 的 settings.nix 会覆盖最终主机名。
+              networking.hostName = lib.mkDefault hostname;
 
               # `nix shell nixpkgs#...` / `nix-shell -p` 与系统锁定的 nixpkgs 一致
               nix.registry.nixpkgs.flake = nixpkgs;
@@ -84,6 +93,14 @@
           hostname = "nixos-lab";
           extraModules = [ ./hosts/lab ];
         };
+      }
+      // lib.optionalAttrs installerFilesExist {
+        # 安装器目标机：磁盘/加密/mesh 全部来自现场生成的 settings.nix，
+        # 硬件来自 nixos-facter 报告（nixpkgs 内置 hardware.facter 模块）。
+        installer = mkHost {
+          hostname = "installer";
+          extraModules = [ ./hosts/installer ];
+        };
       };
 
       # `nix build .#vm` 的快捷方式
@@ -94,23 +111,47 @@
       # 仓库自带的编辑环境：nix develop 或 direnv 进目录自动加载。
       # 全部写成 pkgs.*：`disko` 同时是 flake input，裸写会被它遮蔽，
       # 导致 devShell 的 nativeBuildInputs 里出现非 derivation。
-      devShells.${system}.default =
+      devShells.${system} =
         let
           pkgs = nixpkgs.legacyPackages.${system};
         in
-        pkgs.mkShell {
-          packages = [
-            pkgs.nixd
-            pkgs.nixfmt
-            pkgs.statix
-            pkgs.deadnix
-            pkgs.nh
-            pkgs.nix-output-monitor
-            pkgs.age
-            pkgs.nixos-anywhere
-            pkgs.disko
-            agenix.packages.${system}.default
-          ];
+        {
+          default = pkgs.mkShell {
+            packages = [
+              pkgs.nixd
+              pkgs.nixfmt
+              pkgs.statix
+              pkgs.deadnix
+              pkgs.nh
+              pkgs.nix-output-monitor
+              pkgs.age
+              pkgs.nixos-anywhere
+              pkgs.disko
+              pkgs.shellcheck
+              agenix.packages.${system}.default
+            ];
+          };
+
+          # 安装器运行环境：官方 live ISO 上 `nix develop .#installer`。
+          installer = pkgs.mkShell {
+            packages = [
+              pkgs.gum
+              pkgs.disko
+              pkgs.nixos-facter
+              pkgs.nixos-install-tools
+              pkgs.age
+              pkgs.git
+              pkgs.jq
+              pkgs.curl
+              pkgs.util-linux
+              pkgs.cryptsetup
+              pkgs.btrfs-progs
+              pkgs.parted
+              pkgs.gptfdisk
+              pkgs.dosfstools
+              pkgs.shellcheck
+            ];
+          };
         };
 
       # nix flake check --no-build 覆盖三台机器的完整 eval
@@ -118,6 +159,9 @@
         wujie14 = self.nixosConfigurations.wujie14.config.system.build.toplevel;
         vm = self.nixosConfigurations.vm.config.system.build.toplevel;
         lab = self.nixosConfigurations.lab.config.system.build.toplevel;
+      }
+      // lib.optionalAttrs installerFilesExist {
+        installer = self.nixosConfigurations.installer.config.system.build.toplevel;
       };
     };
 }

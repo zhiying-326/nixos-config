@@ -17,3 +17,5 @@ jobs:
         run: nix flake check --no-build
       - name: Check formatting
         run: nix develop -c nixfmt --check $(git ls-files '*.nix')
+      - name: Shellcheck installer scripts
+        run: nix develop -c shellcheck -x install.sh installer/*.sh installer/lib/*.sh

@@ -58,12 +58,14 @@ niri 的基础配置在 `home/wzy/files/niri/config.kdl`；DMS 生成的
 ```
 flake.nix                      # mkHost 通用构造器 + nixos-unstable + home-manager + agenix
 flake.lock                     # 已锁定输入
+install.sh                     # 交互式安装器 curl bootstrap（live ISO 内 sudo bash）
+installer/                     # gum TUI + 无 TUI 后端 + 共享库（见 docs/installer-design.md）
 profiles/                      # 可选能力，由 host 显式 import
   desktop.nix                  # niri / Dux Shell / 输入法 / 字体
   mesh.nix                     # mihomo + EasyTier
 hosts/                         # 机器专属薄层：硬件、磁盘、引导
   wujie14/                     # 真机：MECHREVO 无界14
-    default.nix                # imports hardware/disk + profiles + SSH 公钥
+    default.nix                # imports hardware/disk + profiles + modules/ssh-keys.nix
     hardware.nix               # 内核、固件、显卡（AMD）
     disk.nix                   # btrfs 子卷 + LUKS + systemd-boot
   vm/                          # 测试 VM（BIOS + GRUB，ext4）
@@ -73,8 +75,13 @@ hosts/                         # 机器专属薄层：硬件、磁盘、引导
     default.nix                # SSH、初始密码、桌面 profile
     hardware.nix               # virtio / virtio_gpu / spice-vdagent
     disk.nix                   # disko：GPT ESP + btrfs 子卷
+  installer/                   # 交互式安装器目标 host（settings/report 现场生成，不提交）
+    default.nix                # installer.* 选项 + desktop + ssh-keys
+    hardware.nix               # hardware.facter.reportPath（nixpkgs 内置模块）
+    disk.nix                   # 参数化 disko：GPT ESP + LUKS（可选）+ btrfs 子卷
 modules/
   system.nix                   # 本地化、网络、音频、用户、zram
+  ssh-keys.nix                 # SSH 公钥 + 仅密钥登录（wujie14 与 installer 共用）
   secrets.nix                  # age 身份路径 + agenix secret 声明
   packages.nix                 # 系统排查/维护工具
   virtualisation.nix           # libvirt / virt-manager
@@ -95,7 +102,8 @@ home/wzy/                      # home-manager 用户配置
   files/starship.toml          # starship 配置
   files/zsh/                   # 精简的 .zshrc/.zshenv + local.zsh
   dms.nix / nvim.nix / zsh.nix # 种子激活与用户配置
-docs/install-real-hardware.md  # 真机安装步骤（会清空 2.05T Topmore）
+docs/install-real-hardware.md  # 真机手工安装步骤（会清空 2.05T Topmore）
+docs/installer-design.md       # 交互式安装器设计 + 实现记录（v1 已实现）
 ```
 
 ## 日常维护
@@ -106,6 +114,48 @@ docs/install-real-hardware.md  # 真机安装步骤（会清空 2.05T Topmore）
 - 检查：`nix flake check --no-build`；格式化：`nixfmt $(git ls-files '*.nix')`。
 - 系统密钥用 agenix：`cd secrets && sudo "$(command -v agenix)" -e mihomo-config.yaml.age -i /var/lib/age/keys.txt`。
   age 私钥 `/var/lib/age/keys.txt`（0600，root）务必备份；新机器/VM 必须恢复它。
+
+## 交互式安装器（curl + gum）
+
+在任意 x86_64 UEFI 机器上，用官方 NixOS live ISO 启动后，一条命令进入 gum TUI
+安装这套 desktop（+ 可选 mesh）配置。设计与实现细节见
+[docs/installer-design.md](docs/installer-design.md)；手工安装步骤见
+[docs/install-real-hardware.md](docs/install-real-hardware.md)。
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/zhiying-326/nixos-config/main/install.sh | sudo bash
+```
+
+- 固定用户 `wzy`；TUI 依次选择：目标整盘 → LUKS（默认开）→ hostname →
+  是否 mesh → age key 路径 / EasyTier 静态 IPv4（mesh）→ wzy/root 密码 → 汇总。
+- 目标盘用 `/dev/disk/by-id/`，自动排除 live 启动盘；发现 NTFS/ESP 会警告；
+  最后必须输入 `ERASE`（或磁盘名）确认清盘。**只操作选中的整盘**，Windows 在另一块盘不受影响。
+- 密码只经 `gum --password` 收集到内存：不写文件/日志/命令行/Nix store；
+  LUKS 密码经 `/run` tmpfs 0600 文件传给 disko，装完即删；wzy/root 密码经
+  `nixos-enter + chpasswd` 的 stdin 设置。
+- mesh 需要 age key：安装前校验公钥匹配 `secrets/agenix-rules.nix` 且能解密现有
+  secrets，再复制到目标 `/var/lib/age/keys.txt`（0600 root），首次启动自动解密。
+- 硬件用 `nixos-facter` 报告（nixpkgs 内置 `hardware.facter` 模块），不生成
+  `fileSystems`，与 disko 不冲突。清盘前先完整求值目标系统，配置有错不会动磁盘。
+- 安装后配置保留在目标 `/etc/nixos`（host 名 `installer`）；日后升级：
+  `sudo nixos-rebuild switch --flake /etc/nixos#installer`。
+
+只打印不修改磁盘（dry-run）：
+
+```bash
+curl -fsSL .../install.sh | sudo bash -s -- --dry-run
+```
+
+无人值守（CI/测试，密码经环境变量，config 不含密码）：
+
+```bash
+INSTALLER_LUKS_PASSWORD=... INSTALLER_WZY_PASSWORD=... INSTALLER_ROOT_PASSWORD=... \
+  nix develop .#installer -c ./installer/backend.sh \
+  --config installer/example-config.json --yes-erase
+```
+
+> 状态：v1 已实现并通过本地 eval/shellcheck/格式化检查；VM 与真机全场景验证待做。
+> 建议用 tag 固定 ref：`INSTALLER_REF=v1.0 curl -fsSL .../install.sh | sudo bash`。
 
 ## libvirt 实验机（nixos-lab）
 
@@ -391,7 +441,9 @@ DMS 2.1.2 不支持，因此没有写入。
 - **DMS 插件**：用 DMS 设置里的插件管理或 `dms plugins install <id>` 手动安装/更新；
   当前使用 `dankNotepadModule`（Notepad 的 chroma 语法高亮/预览）。
 - **pi / herdr**：nixpkgs 的 `pi-coding-agent` / `herdr`，随 `nix flake update` 更新
-  （Nix 版不支持 `pi update` 自更新）
+  （Nix 版不支持 `pi update` 自更新）。pi 的默认网页搜索 `web_search` 扩展由
+  `home/wzy/files/pi/mmx-web-search.ts` 管理（链接到 `~/.pi/agent/extensions/`），
+  底层调用 mmx-cli，改后 `nh os switch` + pi 里 `/reload`
 - **mmx-cli**：`fnm install 26 && fnm default 26 && npm i -g mmx-cli`（Node 走 npmmirror）
 - **视频下载**：`yt-dlp`（B站/YouTube 等）+ 系统 `ffmpeg` 合并音视频，
   `deno` 用于 YouTube 的 JS challenge。高画质/需登录内容用
@@ -471,7 +523,8 @@ DMS 2.1.2 不支持，因此没有写入。
 
 ## 后续可做
 
-- 按 [docs/install-real-hardware.md](docs/install-real-hardware.md) 安装到真机。
+- 新机器优先用[交互式安装器](#交互式安装器curl--gum)（curl + gum）；
+  手工安装见 [docs/install-real-hardware.md](docs/install-real-hardware.md)。
 - 若想在 systemd-boot 菜单直接选 Windows，按 `disk.nix` 注释启用 EDK2 UEFI Shell
   并填入 `efiDeviceHandle`；否则用 F7 启动菜单。
 - 需要开机免输 LUKS 密码时，按安装文档配置 TPM2。
@@ -486,8 +539,8 @@ DMS 2.1.2 不支持，因此没有写入。
 - 密码不保存在仓库里：新装时在重启前用
   `nixos-enter --root /mnt -c 'passwd wzy; passwd root'` 设置；
   之后用本机 `passwd` 修改。密码同时用于图形登录、sudo 和 keyring 解锁。
-- 当前允许的 Mac 公钥和 Arch 公钥已写入 `hosts/wujie14/default.nix` 的
-  `openssh.authorizedKeys`；换机器时替换这些公钥即可。
+- 当前允许的 Mac 公钥和 Arch 公钥已写入 `modules/ssh-keys.nix`（wujie14 与
+  安装器目标机共用）；换机器时替换这些公钥即可。
 
 ## 注意
 
