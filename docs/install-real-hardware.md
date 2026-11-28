@@ -330,6 +330,23 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
 4. **AI 密钥入 keyring**：见第 8 节第 2 项（`secret-tool store ...`）。
    keyring 只在图形登录时自动解锁；纯 SSH 场景见 README 的 Claude Code 一节。
 
+5. **gh（GitHub CLI）与 git SSH 密钥**：`gh` 已装。git 已配
+   `url."git@github.com:".insteadOf`（HTTPS 自动改走 SSH），所以需要一把
+   **git 推送用的 SSH 私钥**（与安装器复制的 age key 是两回事）：
+
+   ```bash
+   gh auth login        # GitHub.com → SSH → 浏览器登录；可让 gh 生成/上传 SSH key
+   gh auth status
+   ```
+
+   新机器要么从备份恢复 `~/.ssh/id_ed25519`（及对应公钥已在 GitHub 账户），
+   要么让 `gh auth login` 生成新 key 并上传。注意 `modules/ssh-keys.nix` 里的
+   公钥是“SSH 登录本机”用的 authorized_keys，与 git 推送 key 不同。
+
+6. **VSCode**：`vscode` 已装（含 nixd 供 nix-ide 扩展）。启动后开
+   **Settings Sync**（左下账户图标 → 打开设置同步 → 用 GitHub 登录），
+   拉取设置/扩展/键位；nix-ide 扩展直接用系统 nixd，无需额外装。
+
 ## 回滚到 Arch？
 
 本方案会清空 Arch。若想保留 Arch，需改成双系统方案（缩小原 Arch 分区—
