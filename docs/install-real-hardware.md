@@ -21,12 +21,13 @@
 | **A 交互式安装器**（推荐） | `installer` | nixos-facter 自动探测 | 快速重装、新机器 |
 | **B 手工安装**（备选） | `wujie14` | 手写机型调优 | 保留本机 AMD 调优 |
 
-- `wujie14` 有机型调优（`amd_pstate=active`、sof/alsa 固件、8 GiB zram 等）；
-  `installer` 是通用配置，硬件靠 facter 报告。
+- `installer` 现也按 facter 报告做**机型自适应调优**：CPU 厂商→
+  `amd_pstate=active`/microcode/kvm（facter 自动）+ 显式 kvm-amd/kvm-intel，
+  自带 sof/alsa 固件，zram=min(RAM/2, 8 GiB)。`wujie14` 是手写同类调优。
 - **分区标签不同**：disko（路径 A）用 `disk-main-ESP`/`disk-main-root`，
   wujie14（路径 B）用 `NIXOS-ESP`/`NIXOS-LUKS`。装完后**不能直接互换主机**，
   日后 rebuild 用各自的主机名（`#installer` 或 `#wujie14`）。
-- 想要安装器的便利 + wujie14 的调优：可把调优加进 `hosts/installer/`，或走路径 B。
+- 调优已大致对齐；主要剩余差异是分区标签与主机名。仍可按需走路径 B。
 
 ## 路径 A：交互式安装器（curl + gum）
 
@@ -285,6 +286,49 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
 
    当前使用 `dankNotepadModule`（Notepad 的 chroma 语法高亮）；安装后按需
    在 DMS 的 Notepad/插件设置里启用。
+
+## 9. 开发工具链与 mmx-cli（安装后）
+
+`fnm` / `rustup` / `uv` / `deno` 等**二进制已由 home-manager 装好**（见
+`home/wzy/packages.nix`），且国内镜像已在 `home/wzy/files/zsh/.zshenv` 配好
+（Node 走 npmmirror、Rust 走 rsproxy）。新机器只需装具体工具链/版本：
+
+1. **Node.js（fnm）**——mmx-cli 等需要 Node ≥18：
+
+   ```bash
+   fnm install --lts          # 走 FNM_NODE_DIST_MIRROR（npmmirror）
+   fnm default lts-latest     # 设默认版本
+   node --version && npx --version
+   ```
+
+   zsh 已 `eval "$(fnm env --use-on-cd ...)"`，进带 `.node-version`/`.nvmrc`
+   的目录会自动切版本。
+
+2. **Rust（rustup）**：
+
+   ```bash
+   rustup default stable      # 走 RUSTUP_DIST_SERVER（rsproxy.cn）
+   rustc --version && cargo --version
+   ```
+
+   `gcc` / `pkg-config` 已在系统里，编译 `*-sys` crate 可用。
+
+3. **mmx-cli（MiniMax CLI）**——pi 的 `web_search` 扩展底层调它，认证存 `~/.mmx`。
+   参考官方文档 <https://platform.minimax.cn/docs/m-plan/minimax-cli>（手动安装）：
+
+   ```bash
+   npm install -g mmx-cli                 # 需先装好 Node（上一步）
+   mmx auth login --api-key sk-xxxxx      # 订阅 Key：platform.minimax.cn/console/plan
+   mmx quota                              # 能看到 M Plan 用量即成功
+   # 可选：让 AI Agent 了解 mmx 用法
+   npx skills add MiniMax-AI/cli -y -g
+   ```
+
+   > 订阅 Key 是 secret：只在本机终端输入，不要发给 Agent/写进仓库/日志。
+   > 调用返回 401 时见官方文档的 troubleshooting。
+
+4. **AI 密钥入 keyring**：见第 8 节第 2 项（`secret-tool store ...`）。
+   keyring 只在图形登录时自动解锁；纯 SSH 场景见 README 的 Claude Code 一节。
 
 ## 回滚到 Arch？
 
