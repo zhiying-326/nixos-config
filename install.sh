@@ -11,10 +11,16 @@ SRC="${INSTALLER_SRC:-/tmp/nixos-installer-src}"
 die() { printf '错误: %s\n' "$*" >&2; exit 1; }
 
 # curl | bash 时脚本 stdin 是管道，gum 会读到脚本内容而不是键盘。
-# 必须把 stdin 切回终端；本地 `sudo bash install.sh` 不受影响。
-if [ ! -t 0 ] && [ -c /dev/tty ]; then
-  exec </dev/tty
-fi
+# TUI 模式需把 stdin 切回终端；无人值守（--config）不需要终端。
+# 注意：/dev/tty 节点总存在，但无控制终端时打开会 ENXIO，故先试开。
+case " $* " in
+  *" --config "*) ;;
+  *)
+    if [ ! -t 0 ] && (: </dev/tty) 2>/dev/null; then
+      exec </dev/tty
+    fi
+    ;;
+esac
 
 [ "$EUID" -eq 0 ] || die "请用 sudo bash 运行（需要 root 分区/安装）"
 [ "$(uname -m)" = "x86_64" ] || die "仅支持 x86_64"
