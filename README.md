@@ -110,7 +110,8 @@ docs/installer-design.md       # 交互式安装器设计 + 实现记录（v1 �
 
 - 首次进入仓库执行 `direnv allow`，之后自动加载 devShell：`nixd`、`nixfmt`、
   `statix`、`deadnix`、`nh`、`nix-output-monitor`、`agenix`。
-- 切换：`nh os switch`，或 `sudo nixos-rebuild switch --flake .#wujie14`。
+- 切换：`nh os switch`（`NH_FLAKE` 已在 `default.nix` 指向 `~/nixos-config`；
+  未生效时可显式 `nh os switch ~/nixos-config`），或 `sudo nixos-rebuild switch --flake .#wujie14`。
 - 检查：`nix flake check --no-build`；格式化：`nixfmt $(git ls-files '*.nix')`。
 - 系统密钥用 agenix：`cd secrets && sudo "$(command -v agenix)" -e mihomo-config.yaml.age -i /var/lib/age/keys.txt`。
   age 私钥 `/var/lib/age/keys.txt`（0600，root）务必备份；新机器/VM 必须恢复它。
