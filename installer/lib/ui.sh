@@ -31,22 +31,20 @@ ask_yes_no() {
   fi
 }
 
-# 问题独立一行 + 输入框。$1 问题  $2 默认值
+# 问题用 gum input --header 独立渲染在输入框上方（同一帧，不会被重绘清掉）。
 prompt_text() {
   local q=$1 def=$2
-  gum style --bold "$q"
-  gum input --value "$def" --placeholder "$(t 'Enter value' '输入值')" \
+  gum input --header "$q" --value "$def" --placeholder "$(t 'Enter value' '输入值')" \
     || die "$(t 'cancelled' '已取消')"
 }
 
-# 问题独立一行 + 两次密码输入。
+# 问题作为 header + 两次密码输入。
 prompt_secret_twice() {
   local label=$1 p1 p2
-  gum style --bold "$label"
   while :; do
-    p1=$(gum input --password --placeholder "$(t 'Password' '密码')") \
+    p1=$(gum input --header "$label" --password --placeholder "$(t 'Password' '密码')") \
       || die "$(t 'cancelled' '已取消')"
-    p2=$(gum input --password --placeholder "$(t 'Repeat password' '重复密码')") \
+    p2=$(gum input --header "$label ($(t 'repeat' '重复'))" --password --placeholder "$(t 'Repeat password' '重复密码')") \
       || die "$(t 'cancelled' '已取消')"
     if [ -z "$p1" ]; then
       warn "$(t 'Password must not be empty' '密码不能为空')"

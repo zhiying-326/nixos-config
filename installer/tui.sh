@@ -68,8 +68,7 @@ choose_disk() {
     IFS=$'\t' read -r p size model serial _ <<<"$row"
     labels+=("$p  $size  $model  $serial")
   done
-  gum style --bold "$(t 'Select the target disk (the WHOLE disk will be erased)' '选择目标磁盘（整盘将被清空）')"
-  sel=$(gum choose --height 15 "${labels[@]}") || die "$(t 'cancelled' '已取消')"
+  sel=$(gum choose --height 15 --header "$(t 'Select the target disk (the WHOLE disk will be erased)' '选择目标磁盘（整盘将被清空）')" "${labels[@]}") || die "$(t 'cancelled' '已取消')"
   DISK=${sel%% *}
 }
 
@@ -132,8 +131,7 @@ gum style --border rounded --padding "1 2" "$summary"
 warn_disk
 
 base=$(basename "$(readlink -f "$DISK")")
-gum style --bold "$(t "Type ERASE (or disk name $base) to confirm wiping the whole disk" "输入 ERASE（或磁盘名 $base）确认清空整盘")"
-ans=$(gum input --placeholder "ERASE") || die "$(t 'cancelled' '已取消')"
+ans=$(gum input --header "$(t "Type ERASE (or disk name $base) to confirm wiping the whole disk" "输入 ERASE（或磁盘名 $base）确认清空整盘")" --placeholder "ERASE") || die "$(t 'cancelled' '已取消')"
 if [ "$ans" != "ERASE" ] && [ "$ans" != "$base" ]; then
   die "$(t 'Not confirmed; aborted' '未确认清盘，已取消')"
 fi
