@@ -12,6 +12,68 @@
 > sudo install -m 600 /var/lib/age/keys.txt /path/to/backup/age-keys.txt
 > ```
 
+## 选择安装路径
+
+两条路径，装出的**主机不同**，按需求选：
+
+| 路径 | 主机 | 硬件 | 适用 |
+|---|---|---|---|
+| **A 交互式安装器**（推荐） | `installer` | nixos-facter 自动探测 | 快速重装、新机器 |
+| **B 手工安装**（备选） | `wujie14` | 手写机型调优 | 保留本机 AMD 调优 |
+
+- `wujie14` 有机型调优（`amd_pstate=active`、sof/alsa 固件、8 GiB zram 等）；
+  `installer` 是通用配置，硬件靠 facter 报告。
+- **分区标签不同**：disko（路径 A）用 `disk-main-ESP`/`disk-main-root`，
+  wujie14（路径 B）用 `NIXOS-ESP`/`NIXOS-LUKS`。装完后**不能直接互换主机**，
+  日后 rebuild 用各自的主机名（`#installer` 或 `#wujie14`）。
+- 想要安装器的便利 + wujie14 的调优：可把调优加进 `hosts/installer/`，或走路径 B。
+
+## 路径 A：交互式安装器（curl + gum）
+
+**前提**：x86_64 + **UEFI** 启动 + 联网 + **Secure Boot 关闭** + 内存 ≥8 GiB
+（低内存见下方）。先备份目标盘数据与 age 私钥。只清空选中的目标盘，
+Windows 在另一块盘不受影响。
+
+1. 官方 NixOS live ISO（minimal 即可）以 UEFI 启动，`nmtui` 联网。
+2. 运行：
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/zhiying-326/nixos-config/main/install.sh | sudo bash
+   ```
+
+3. gum TUI 依次选择：语言（默认 English，控制台无中文字体）→ 目标盘
+   （选 2.05T Topmore，by-id）→ LUKS（默认开）+ 密码 → hostname → 是否 mesh
+   → wzy/root 密码 → 汇总 → 输入 `ERASE` 确认清盘。
+4. 后端自动：facter 报告 → **清盘前 eval** → disko 分区/LUKS/btrfs → 复制配置到
+   `/mnt/etc/nixos` →（mesh）复制 age key → `nixos-install` → `chpasswd` → umount。
+5. 重启，UEFI 启动菜单选 `Linux Boot Manager`/`NixOS`，输 LUKS 密码，登录 `wzy`。
+
+**mesh 需要 age 私钥**：提前把 `/var/lib/age/keys.txt` 拷到 U 盘，TUI 里填该路径；
+安装器会校验公钥匹配 `secrets/agenix-rules.nix` 且能解密现有 secrets，再复制到
+目标 `/var/lib/age/keys.txt`（0600 root）。不装 mesh 则不需要 age key。
+
+**低内存（≲8 GiB）会 OOM**：minimal ISO 的可写 store 是 ~50%RAM 的 tmpfs 且无 swap。
+运行安装器前先手动缓解（或加内存）：
+
+```bash
+modprobe zram
+zramctl /dev/zram0 --algorithm zstd --size 8G
+mkswap /dev/zram0 && swapon /dev/zram0
+mount -o remount,size=10G /nix/.rw-store
+```
+
+装的是 `installer` 主机，配置留在目标盘 `/etc/nixos`；日后升级：
+
+```bash
+sudo nixos-rebuild switch --flake /etc/nixos#installer
+```
+
+设计与实现细节见 [installer-design.md](installer-design.md)。
+
+## 路径 B：手工安装（wujie14，保留机型调优）
+
+以下为原手工步骤，装 `wujie14` 主机。若用路径 A 可跳过本节。
+
 ## 0. 确认磁盘
 
 从 NixOS 安装 U 盘启动后：
@@ -111,7 +173,7 @@ nixos-enter --root /mnt -c 'passwd wzy; passwd root'
 ```
 
 SSH 默认只允许密钥登录（`wzy` 和 root 的 `authorizedKeys` 在
-`hosts/wujie14/default.nix`）；密码只用于本地图形登录、sudo 和 keyring 解锁。
+`modules/ssh-keys.nix`，wujie14 与 installer 共用）；密码只用于本地图形登录、sudo 和 keyring 解锁。
 LUKS 密码是安装时单独指定的。
 
 系统密钥（mihomo 配置、EasyTier 网络密钥）由 agenix 加密，新机器必须在
@@ -129,6 +191,9 @@ install -m 600 -o root -g root /path/to/age-keys.txt /mnt/var/lib/age/keys.txt
 VM 同样需要把该文件复制到 `/var/lib/age/keys.txt`。
 
 ## 5. 重启与首次启动
+
+> 路径 A 的安装器已自动 umount 并提示重启；以下首次启动说明两路径通用，
+> 但 rebuild 主机名不同（路径 A 用 `#installer`，路径 B 用 `#wujie14`）。
 
 ```bash
 umount -R /mnt
@@ -163,7 +228,7 @@ sudo nixos-rebuild switch --flake .#wujie14
 sudo systemd-cryptenroll \
   --tpm2-device=auto \
   --tpm2-pcrs=0+7 \
-  /dev/disk/by-partlabel/NIXOS-LUKS
+  /dev/disk/by-partlabel/NIXOS-LUKS   # 路径 A（installer）为 disk-main-root
 ```
 
 然后在 `hosts/wujie14/disk.nix` 的 LUKS 配置里加：
