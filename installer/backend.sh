@@ -25,18 +25,18 @@ setup_traps
 
 usage() {
   cat <<'EOF'
-用法: installer/backend.sh [--config FILE] [选项]
-  --config FILE     JSON 答案（见 installer/example-config.json；不含密码）
-  --dry-run         只生成配置并打印 disko 脚本，不修改磁盘
-  --yes-erase       显式确认清盘（等价于 config.confirm="ERASE"）
-  --disk PATH       /dev/disk/by-id/...（覆盖 config）
-  --hostname NAME   默认 wujie14
-  --encrypt BOOL    true/false，默认 true
-  --mesh BOOL       true/false，默认 false
-  --mesh-ipv4 CIDR  mesh=true 时必填
-  --age-key PATH    mesh=true 时必填
-密码：INSTALLER_LUKS_PASSWORD / INSTALLER_WZY_PASSWORD / INSTALLER_ROOT_PASSWORD；
-未提供且有 TTY+gum 时交互输入。密码不写入任何文件/日志/命令行。
+Usage: installer/backend.sh [--config FILE] [options]
+  --config FILE     JSON answers (see installer/example-config.json; no passwords)
+  --dry-run         generate config and print the disko script only; no disk changes
+  --yes-erase       explicitly confirm wiping (equiv. config.confirm="ERASE")
+  --disk PATH       /dev/disk/by-id/... (overrides config)
+  --hostname NAME   default wujie14
+  --encrypt BOOL    true/false, default true
+  --mesh BOOL       true/false, default false
+  --mesh-ipv4 CIDR  required when mesh=true
+  --age-key PATH    required when mesh=true
+Passwords: INSTALLER_LUKS_PASSWORD / INSTALLER_WZY_PASSWORD / INSTALLER_ROOT_PASSWORD;
+if unset and a TTY+gum is available, prompt interactively. Never written to files/logs/argv.
 EOF
 }
 
@@ -44,7 +44,7 @@ norm_bool() {
   case "$1" in
     true | yes | 1) printf 'true' ;;
     false | no | 0) printf 'false' ;;
-    *) die "布尔值必须是 true/false：$1" ;;
+    *) die "boolean must be true/false: $1" ;;
   esac
 }
 
@@ -62,14 +62,14 @@ while [ $# -gt 0 ]; do
     --mesh-ipv4) f_ipv4=${2:?}; shift ;;
     --age-key) f_age=${2:?}; shift ;;
     -h | --help) usage; exit 0 ;;
-    *) die "未知参数：$1（见 --help）" ;;
+    *) die "unknown argument: $1 (see --help)" ;;
   esac
   shift
 done
 
 if [ -n "$CONFIG_FILE" ]; then
-  [ -r "$CONFIG_FILE" ] || die "无法读取 config：$CONFIG_FILE"
-  jq -e 'type == "object"' "$CONFIG_FILE" >/dev/null || die "config 必须是 JSON 对象"
+  [ -r "$CONFIG_FILE" ] || die "cannot read config: $CONFIG_FILE"
+  jq -e 'type == "object"' "$CONFIG_FILE" >/dev/null || die "config must be a JSON object"
   DISK=$(jq -r '.disk // empty' "$CONFIG_FILE")
   # 注意：jq 的 `//` 会把 false 当空值，布尔字段必须用 has() 判断。
   ENCRYPT=$(norm_bool "$(jq -r 'if has("encrypt") then .encrypt else true end' "$CONFIG_FILE")")
@@ -88,7 +88,7 @@ if [ -n "$f_age" ]; then AGE_KEY=$f_age; fi
 
 # 禁止自动确认清盘：必须显式 --yes-erase 或 config.confirm="ERASE"。
 if [ "$DRY_RUN" != "true" ] && [ "$YES_ERASE" != "true" ] && [ "$confirm" != "ERASE" ]; then
-  die "必须显式确认清盘：--yes-erase 或 config 里 \"confirm\": \"ERASE\""
+  die "must explicitly confirm wiping: --yes-erase or \"confirm\": \"ERASE\" in config"
 fi
 
 # 密码：优先环境变量（CI），读入后立即 unset；其次 TTY 交互；dry-run 用占位值。
@@ -101,26 +101,26 @@ if [ "$DRY_RUN" = "true" ]; then
 else
   if [ "$ENCRYPT" = "true" ] && [ -z "$LUKS_PASS" ]; then
     if [ -t 0 ] && command -v gum >/dev/null 2>&1; then
-      LUKS_PASS=$(prompt_secret_twice "LUKS 密码")
+      LUKS_PASS=$(prompt_secret_twice "LUKS passphrase")
     else
-      die "缺少 LUKS 密码：设置 INSTALLER_LUKS_PASSWORD 或在 TTY 中运行"
+      die "missing LUKS password: set INSTALLER_LUKS_PASSWORD or run in a TTY"
     fi
   fi
   if [ -z "$WZY_PASS" ]; then
     if [ -t 0 ] && command -v gum >/dev/null 2>&1; then
-      WZY_PASS=$(prompt_secret_twice "wzy 用户密码")
+      WZY_PASS=$(prompt_secret_twice "wzy user password")
     else
-      die "缺少 wzy 密码：设置 INSTALLER_WZY_PASSWORD 或在 TTY 中运行"
+      die "missing wzy password: set INSTALLER_WZY_PASSWORD or run in a TTY"
     fi
   fi
   if [ -z "$ROOT_PASS" ]; then
     if [ -t 0 ] && command -v gum >/dev/null 2>&1; then
-      ROOT_PASS=$(prompt_secret_twice "root 密码")
+      ROOT_PASS=$(prompt_secret_twice "root password")
     else
-      die "缺少 root 密码：设置 INSTALLER_ROOT_PASSWORD 或在 TTY 中运行"
+      die "missing root password: set INSTALLER_ROOT_PASSWORD or run in a TTY"
     fi
   fi
 fi
 
 run_install
-log "后端执行结束；重启后从目标盘启动（UEFI 启动顺序必要时自行调整）"
+log "backend finished; reboot and boot from the target disk (adjust UEFI boot order if needed)"

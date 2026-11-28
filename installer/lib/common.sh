@@ -22,10 +22,10 @@ WZY_PASS="${WZY_PASS:-}"
 ROOT_PASS="${ROOT_PASS:-}"
 
 log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$LOG"; }
-warn() { printf '警告: %s\n' "$*" >&2; }
+warn() { printf 'warning: %s\n' "$*" >&2; }
 die() {
-  printf '错误: %s\n' "$*" >&2
-  printf '错误: %s\n' "$*" >>"$LOG"
+  printf 'error: %s\n' "$*" >&2
+  printf 'error: %s\n' "$*" >>"$LOG"
   exit 1
 }
 
@@ -45,10 +45,10 @@ cleanup() {
 on_error() {
   local rc=$?
   {
-    printf '\n安装失败（退出码 %s）。日志: %s\n' "$rc" "$LOG"
-    printf '已保留现场：未自动 umount /mnt，工作目录 %s 未删除。\n' "${WORKDIR:-<未创建>}"
-    printf '排查后手动清理：umount -R /mnt; cryptsetup close cryptroot\n'
-    printf '不要直接重启；修复后可重新运行安装器。\n'
+    printf '\nInstallation failed (exit code %s). Log: %s\n' "$rc" "$LOG"
+    printf 'Scene preserved: /mnt not auto-umounted, workdir %s kept.\n' "${WORKDIR:-<not created>}"
+    printf 'After investigating, clean up manually: umount -R /mnt; cryptsetup close cryptroot\n'
+    printf 'Do NOT reboot directly; fix the issue and re-run the installer.\n'
   } >&2
 }
 
@@ -59,7 +59,7 @@ setup_traps() {
 
 take_lock() {
   exec 9>/run/nixos-installer.lock
-  flock -n 9 || die "已有安装器实例在运行（/run/nixos-installer.lock）"
+  flock -n 9 || die "another installer instance is running (/run/nixos-installer.lock)"
 }
 
 # 工作目录放 /run（tmpfs）：生成文件与仓库副本不落盘，重启即消失。
@@ -72,7 +72,7 @@ make_workdir() {
 # 去掉 .git 后是普通 path flake，所有文件都参与求值。
 copy_src() {
   local src=$1
-  [ -f "$src/flake.nix" ] || die "$src 不是配置仓库（缺少 flake.nix）"
+  [ -f "$src/flake.nix" ] || die "$src is not the config repo (missing flake.nix)"
   cp -a "$src/." "$WORKDIR/"
   rm -rf "$WORKDIR/.git" "$WORKDIR/.direnv" "$WORKDIR/result"
 }
@@ -90,6 +90,6 @@ download-attempts = 3"
 require_cmds() {
   local c
   for c in "$@"; do
-    command -v "$c" >/dev/null 2>&1 || die "缺少 $c；请在 nix develop .#installer 环境里运行"
+    command -v "$c" >/dev/null 2>&1 || die "missing $c; run inside 'nix develop .#installer'"
   done
 }

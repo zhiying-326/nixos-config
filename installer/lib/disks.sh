@@ -1,5 +1,6 @@
 # shellcheck shell=bash
 # 磁盘枚举、live 启动盘排除、by-id 解析与目标盘校验。
+# 用户可见文案经 t() 双语（ui.sh 提供）；默认英文。
 
 # 向上找到整盘（处理 分区->盘、dm-crypt/Ventoy->分区->盘）。
 # lsblk -s 反向列出底层 slave 链路；先去掉 btrfs SOURCE 的 [/@subvol] 后缀。
@@ -49,10 +50,10 @@ list_disks() {
     fi
     stable=$(stable_path "$path")
     if [ -z "$stable" ]; then
-      warn "$path 没有 by-id/by-path 稳定路径，已跳过"
+      warn "$(t 'no by-id/by-path stable path, skipped' '没有 by-id/by-path 稳定路径，已跳过'): $path"
       continue
     fi
-    printf '%s\t%s\t%s\t%s\t%s\n' "$stable" "$size" "${model:-未知型号}" "${serial:-}" "${tran:-}"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$stable" "$size" "${model:-unknown}" "${serial:-}" "${tran:-}"
   done < <(
     lsblk --json -o PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,MOUNTPOINTS \
       | jq -r '
@@ -81,23 +82,23 @@ disk_has_esp() {
 
 validate_disk() {
   local real
-  [ -n "$DISK" ] || die "未选择目标磁盘"
+  [ -n "$DISK" ] || die "$(t 'no target disk selected' '未选择目标磁盘')"
   case "$DISK" in
     /dev/disk/by-id/* | /dev/disk/by-path/*) ;;
-    *) die "目标磁盘必须使用 /dev/disk/by-id/ 或 by-path/ 路径：$DISK" ;;
+    *) die "$(t 'target disk must use a /dev/disk/by-id/ or by-path/ path' '目标磁盘必须使用 /dev/disk/by-id/ 或 by-path/ 路径'): $DISK" ;;
   esac
-  [ -b "$DISK" ] || die "目标磁盘不存在或不是块设备：$DISK"
+  [ -b "$DISK" ] || die "$(t 'target disk does not exist or is not a block device' '目标磁盘不存在或不是块设备'): $DISK"
   real=$(readlink -f "$DISK")
-  [ "$(lsblk -dnro TYPE "$real")" = "disk" ] || die "$DISK 不是整盘（安装只支持整盘）"
-  [ "$(lsblk -dnro RO "$real")" != "1" ] || die "$DISK 是只读设备"
+  [ "$(lsblk -dnro TYPE "$real")" = "disk" ] || die "$(t 'not a whole disk (whole-disk install only)' '不是整盘（安装只支持整盘）'): $DISK"
+  [ "$(lsblk -dnro RO "$real")" != "1" ] || die "$(t 'device is read-only' '设备是只读的'): $DISK"
 
   local live
   live=$(live_disk)
   if [ -n "$live" ] && [ "$real" = "$(readlink -f "$live")" ]; then
-    die "目标是 live 启动盘（$live），拒绝操作"
+    die "$(t 'target is the live boot disk; refusing' '目标是 live 启动盘，拒绝操作'): $live"
   fi
   if disk_has_mounts "$real"; then
-    die "$DISK 上有已挂载分区（含 swap）；请先 umount 后再安装"
+    die "$(t 'target has mounted partitions (incl. swap); umount first' '目标上有已挂载分区（含 swap）；请先 umount 后再安装'): $DISK"
   fi
 }
 
@@ -106,17 +107,17 @@ warn_disk() {
   local real
   real=$(readlink -f "$DISK")
   if disk_has_ntfs "$real"; then
-    warn "$DISK 上存在 NTFS 分区（可能是 Windows）；整盘安装会将其清空！"
+    warn "$(t 'NTFS partitions found (possibly Windows); whole-disk install will ERASE them!' '存在 NTFS 分区（可能是 Windows）；整盘安装会将其清空！'): $DISK"
   fi
   if disk_has_esp "$real"; then
-    warn "$DISK 上已有 ESP 分区；将被重建，盘上原有系统无法再启动。"
+    warn "$(t 'an ESP already exists; it will be rebuilt and existing systems on this disk will not boot' '已有 ESP 分区；将被重建，盘上原有系统无法再启动'): $DISK"
   fi
 }
 
 disk_summary() {
   local real
   real=$(readlink -f "$DISK")
-  printf '磁盘: %s\n' "$DISK"
+  printf '%s: %s\n' "$(t 'Disk' '磁盘')" "$DISK"
   lsblk -dnro MODEL,SERIAL,SIZE,TRAN "$real" 2>/dev/null \
-    | awk '{ printf "型号/序列号/容量: %s\n", $0 }'
+    | awk -v lbl="$(t 'Model/Serial/Size' '型号/序列号/容量')" '{ printf "%s: %s\n", lbl, $0 }'
 }

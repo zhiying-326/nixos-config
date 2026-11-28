@@ -9,7 +9,7 @@ run_install() {
   validate_answers
   take_lock
   make_workdir
-  log "工作目录（tmpfs）：$WORKDIR"
+  log "workdir (tmpfs): $WORKDIR"
   copy_src "$SRC_DIR"
 
   # 安装副本：带 luksKeyFile，供 disko 格式化时读取密码。
@@ -17,18 +17,18 @@ run_install() {
   run nixos-facter -o "$WORKDIR/hosts/installer/hardware-report.json"
 
   # 清盘之前先完整求值目标系统：配置有错就在这一步失败，磁盘尚未动。
-  log "清盘前求值检查（nixosConfigurations.installer）"
+  log "pre-wipe eval check (nixosConfigurations.installer)"
   run nix eval --raw "$WORKDIR#nixosConfigurations.installer.config.system.build.toplevel.drvPath"
 
   if [ "$DRY_RUN" = "true" ]; then
     local cmd
     # disko --dry-run 的 stdout 含版本行，最后一行才是脚本路径。
     cmd=$(disko --dry-run --flake "$WORKDIR#installer" --mode destroy,format,mount | tail -n1)
-    log "dry-run：disko 将执行 $cmd"
+    log "dry-run: disko would run $cmd"
     cat "$cmd" >>"$LOG"
-    log "dry-run 脚本全文已写入 $LOG；未对磁盘做任何修改。"
-    log "正式安装后续步骤：disko destroy,format,mount -> 复制到 /mnt/etc/nixos"
-    log "  -> 复制 age key（mesh）-> nixos-install -> nixos-enter chpasswd -> umount"
+    log "dry-run: full script written to $LOG; no disk changes made."
+    log "real install next steps: disko destroy,format,mount -> copy to /mnt/etc/nixos"
+    log "  -> copy age key (mesh) -> nixos-install -> nixos-enter chpasswd -> umount"
     return 0
   fi
 
@@ -59,7 +59,7 @@ run_install() {
   run nixos-install --flake /mnt/etc/nixos#installer --no-root-passwd
 
   # 密码经 stdin 传给目标系统的 chpasswd，不进命令行/日志。
-  log "设置 wzy / root 密码（nixos-enter + chpasswd）"
+  log "setting wzy / root passwords (nixos-enter + chpasswd)"
   printf 'wzy:%s\nroot:%s\n' "$WZY_PASS" "$ROOT_PASS" \
     | nixos-enter --root /mnt -c chpasswd 2>&1 | tee -a "$LOG"
 
@@ -67,14 +67,14 @@ run_install() {
   run umount -R /mnt
   if [ "$ENCRYPT" = "true" ]; then
     if ! cryptsetup close cryptroot 2>>"$LOG"; then
-      warn "cryptroot 关闭失败（可能仍被占用）；重启会自动清理"
+      warn "failed to close cryptroot (may still be in use); reboot will clean up"
     fi
   fi
 
-  log "安装完成：hostname=$HOSTNAME, LUKS=$ENCRYPT, mesh=$MESH"
-  log "目标系统配置保留在 /etc/nixos（host 名 installer）；"
-  log "日后升级：sudo nixos-rebuild switch --flake /etc/nixos#installer"
+  log "installation complete: hostname=$HOSTNAME, LUKS=$ENCRYPT, mesh=$MESH"
+  log "target system config kept in /etc/nixos (host name: installer);"
+  log "future upgrades: sudo nixos-rebuild switch --flake /etc/nixos#installer"
   if [ "$MESH" = "true" ]; then
-    log "首次启动会自动解密 secrets 并拉起 mihomo / EasyTier（IP $MESH_IPV4）"
+    log "first boot auto-decrypts secrets and starts mihomo / EasyTier (IP $MESH_IPV4)"
   fi
 }
