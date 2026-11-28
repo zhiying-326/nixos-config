@@ -446,6 +446,16 @@ DMS 2.1.2 不支持，因此没有写入。
   （Nix 版不支持 `pi update` 自更新）。pi 的默认网页搜索 `web_search` 扩展由
   `home/wzy/files/pi/mmx-web-search.ts` 管理（链接到 `~/.pi/agent/extensions/`），
   底层调用 mmx-cli，改后 `nh os switch` + pi 里 `/reload`
+- **pi-hermes-memory**：pi 持久记忆/会话搜索插件。`pi.nix` 把
+  `npm:pi-hermes-memory@<版本>` 幂等合并进 `~/.pi/agent/settings.json` 的 `packages`，
+  pi 启动时自动安装（首次需网络）；升级改 `pi.nix` 里的版本号，
+  switch 后 `pi update --extensions`。记忆数据在 `~/.pi/agent/pi-hermes-memory/`，
+  不进仓库；旧会话索引用 pi 里 `/memory-index-sessions`。
+  **pi 的 npm 来源**：pi 本体运行时用 nix 自带 nodejs（wrapper 直接 exec store 里的 node），
+  不依赖 fnm；但装 npm 包默认 spawn PATH 上的 npm（即 fnm 的）。`pi.nix` 已把 `npmCommand`
+  固定为 `${pkgs.nodejs}/bin/npm`（与 pi 运行时同一 node 推导，shebang 已被 nixpkgs patch 成 store 绝对路径），
+  故装包也不依赖 fnm/系统 Node。已用 `PATH=/usr/bin:/bin`（无 fnm）验证 `pi install` 成功。
+  注意：`web_search` 底层调用的 mmx-cli 仍由 fnm 的 npm 全局安装，那是独立依赖。
 - **mmx-cli**：`fnm install 26 && fnm default 26 && npm i -g mmx-cli`（Node 走 npmmirror）
 - **视频下载**：`yt-dlp`（B站/YouTube 等）+ 系统 `ffmpeg` 合并音视频，
   `deno` 用于 YouTube 的 JS challenge。高画质/需登录内容用
