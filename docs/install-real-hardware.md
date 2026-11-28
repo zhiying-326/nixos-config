@@ -346,8 +346,9 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
 4. **AI 密钥入 keyring**：见第 8 节第 2 项（`secret-tool store ...`）。
    keyring 只在图形登录时自动解锁；纯 SSH 场景见 README 的 Claude Code 一节。
 
-5. **gh（GitHub CLI）与 git SSH 密钥**：`gh` 已装。git 已配
-   `url."git@github.com:".insteadOf`（HTTPS 自动改走 SSH），所以需要一把
+5. **gh（GitHub CLI）与 git SSH 密钥**：`gh` 已装。git 只把
+   `https://github.com/zhiying-326/` 的 **push** 改走 SSH（fetch/clone 仍走
+   HTTPS，nvim 插件等第三方公开仓库不受影响），所以需要一把
    **git 推送用的 SSH 私钥**（与安装器复制的 age key 是两回事）：
 
    ```bash
