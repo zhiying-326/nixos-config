@@ -23,7 +23,7 @@ in
 
   # CPU 自适应：facter 在裸机上已按厂商自动设置 amd_pstate=active（内核 ≥6.3）、
   # amd/intel microcode，并按 vmx/svm 特征加载 kvm-intel/kvm-amd。这里再显式补
-  # kvm 模块，使调优不依赖 facter 内部的裸机/虚拟化开关（VM 上加载也无害）。
+  # kvm 模块，使调优不依赖 facter 内部的裸机/虚拟化开关（虚拟化环境加载也无害）。
   boot.kernelModules = lib.optional isAmd "kvm-amd" ++ lib.optional isIntel "kvm-intel";
 
   # sof/alsa 固件自带：新机型声卡 DSP 需要，无明显坏处。

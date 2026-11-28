@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # NixOS 交互式安装器 bootstrap（官方 live ISO 内运行）：
 #   curl -fsSL https://raw.githubusercontent.com/zhiying-326/nixos-config/main/install.sh | sudo bash
-# 可选环境变量：INSTALLER_REF（tag/分支，默认 main）、INSTALLER_REPO、INSTALLER_SRC。
+# 可选环境变量：INSTALLER_REF（tag/分支/commit SHA，默认 main）、INSTALLER_REPO、
+# INSTALLER_SRC（仅限 /tmp、/var/tmp 或 /run/nixos-installer-*）。
 #
 # 重要：整个脚本包在 main() 里。curl|bash 时 bash 从管道增量读取脚本；若在顶层
 # exec </dev/tty，会把"读取脚本本身"的 stdin 也切到键盘，bash 转而去键盘读剩余
@@ -16,6 +17,16 @@ main() {
   SRC="${INSTALLER_SRC:-/tmp/nixos-installer-src}"
 
   die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+  export GIT_TERMINAL_PROMPT=0
+
+  # INSTALLER_SRC 是 root 脚本里唯一会被 rm -rf 的用户输入；只允许临时目录，
+  # 并规范化路径，避免误删 /home、/ 或挂载点内容。
+  SRC=$(readlink -m -- "$SRC")
+  case "$SRC" in
+    /tmp/?* | /var/tmp/?* | /run/nixos-installer-?*) ;;
+    *) die "INSTALLER_SRC must be under /tmp, /var/tmp, or /run/nixos-installer-*: $SRC" ;;
+  esac
 
   # TUI 模式需把 stdin 切回终端；无人值守（--config）不需要终端。
   # 注意：/dev/tty 节点总存在，但无控制终端时打开会 ENXIO，故先试开。
@@ -64,7 +75,14 @@ download-attempts = 3"
     git_cmd=(nix shell nixpkgs#git -c git)
   fi
   rm -rf "$SRC"
-  "${git_cmd[@]}" clone --depth 1 --branch "$REF" "$REPO_URL" "$SRC"
+  if ! "${git_cmd[@]}" clone --depth 1 --branch "$REF" "$REPO_URL" "$SRC"; then
+    # --branch 只接受分支/标签；commit SHA 需要先 fetch 再 checkout。
+    printf 'warning: clone --branch %s failed; retrying as commit/tag\n' "$REF" >&2
+    rm -rf "$SRC"
+    "${git_cmd[@]}" clone --depth 1 --no-checkout "$REPO_URL" "$SRC"
+    "${git_cmd[@]}" -C "$SRC" fetch --depth 1 origin "$REF"
+    "${git_cmd[@]}" -C "$SRC" checkout --detach FETCH_HEAD
+  fi
   commit=$("${git_cmd[@]}" -C "$SRC" rev-parse HEAD)
   printf '\n==> config repo %s\n==> ref %s @ %s\n\n' "$REPO_URL" "$REF" "$commit"
 

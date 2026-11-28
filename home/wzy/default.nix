@@ -25,6 +25,8 @@
       ELECTRON_OZONE_PLATFORM_HINT = "auto";
       # nh os switch 的默认 flake：不设则 nh 回退到 /etc/nixos
       # （安装器留下的 root 属主副本，libgit2 报 not owned by current user）。
+      # installer 生成的 hosts/<hostname> 会覆盖为
+      # /etc/nixos#<hostname>（flake attr 与 hostname 同名）。
       NH_FLAKE = "${config.home.homeDirectory}/nixos-config";
     };
 

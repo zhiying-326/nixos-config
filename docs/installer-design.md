@@ -1,9 +1,16 @@
 # NixOS 交互式安装器设计文档（v1）
 
-> 状态：v1 已实现（`install.sh` + `installer/` + `hosts/installer/`），VM/真机全场景验证待做
+> 状态：v1 已实现（`install.sh` + `installer/` + `hosts/installer/`）；VM 端到端
+> （backend.sh --config，desktop + LUKS，mesh=false）已跑通，mesh=true / 真机全场景待做
 > 日期：2026-11-28
 > 目标：为这份 flake 提供一个类似发行版安装器的交互式安装体验
 > 实现记录与对 §13 待验证问题的结论见文末 §15。
+>
+> **v1.1 变更**：安装器现在生成 `hosts/<hostname>/`（不再固定使用
+> `hosts/installer`），flake 自动发现带 `settings.nix` + `hardware-report.json`
+> 的目录并暴露为 `nixosConfigurations.<hostname>`；安装使用 `#<hostname>`，
+> 安装后还会把 repo 复制到目标 `~/nixos-config` 并覆盖同名 host 目录。
+> 下文部分早期名称/路径按 v1 记录，以 §15 和当前代码为准。
 
 ## 1. 背景
 
@@ -17,7 +24,8 @@
 6. 把 age 私钥放到 `/mnt/var/lib/age/keys.txt`；
 7. 重启。
 
-disko 已经在 `lab` 虚拟机验证过，但真机 `wujie14` 仍然使用手写磁盘配置。`nixos-anywhere` 目前也只用于 lab。
+disko 已在安装器 VM 测试中验证过；真机 `wujie14` 仍使用手写磁盘配置。v1 不做
+`nixos-anywhere` 远程安装。
 
 本项目的目标不是做通用 NixOS 发行版安装器，而是：
 
@@ -100,7 +108,7 @@ gum TUI：
   - nixos-facter 生成 hardware-report.json
   - disko 分区 / LUKS / btrfs / mount
   - 复制 age key 到目标 /var/lib/age/keys.txt
-  - nixos-install --flake /mnt/etc/nixos#installer
+  - nixos-install --flake /mnt/etc/nixos#<hostname>
   - nixos-enter 设置密码
         │
         ▼
@@ -112,8 +120,9 @@ umount + reboot
 ### 5.1 目标磁盘
 
 - 从 `lsblk --json` 枚举块设备。
-- 展示：`by-id` 路径、model、serial、容量、现有分区。
+- 展示：`by-id` 路径、model、serial、容量、现有分区（含文件系统/标签/挂载点）。
 - 排除当前 live 启动盘。
+- 目标盘容量小于 20 GiB 直接拒绝（桌面闭包解包约 10.4 GiB）。
 - 如果目标盘存在 Windows/NTFS/ESP，明确警告，但不自动禁止。
 - 使用 `/dev/disk/by-id/...` 作为 disko 的 `device`。
 - 最后要求输入 `ERASE` 或磁盘名确认。
@@ -127,10 +136,11 @@ umount + reboot
 
 ### 5.3 主机与 mesh
 
-- hostname：默认 `wujie14`，允许修改。
+- hostname：默认 `wujie14`，允许修改；同时作为 flake host 名（生成
+  `hosts/<hostname>/`，安装 `#<hostname>`）。首字符必须是字母（用于 attr 名）。
 - 是否安装 mesh：如果选择是，必须有 age key。
 - age key 路径：从 U 盘或临时挂载点选择；校验可读。
-- mesh 静态 IPv4：默认 `10.126.126.1/24`，新机器需要修改，避免冲突。
+- mesh 静态 IPv4：默认 `10.126.126.4/24`，新机器需要修改，避免与 .1/.2/.3 冲突。
 - 不安装 mesh 时，不导入 `profiles/mesh.nix`，不复制 age key，mihomo/EasyTier 不会安装/启动。
 
 ### 5.4 密码
@@ -169,17 +179,24 @@ installer/
     settings.sh                    # 答案校验 + settings.nix 生成
     ui.sh                          # gum 交互助手
     install.sh                     # run_install 核心流程
-hosts/installer/
-  default.nix                      # 通用安装 host + installer.* 选项
+hosts/installer/                   # 模板（不直接作为 flake host）
+  default.nix                      # 模板：desktop + ssh-keys + installer.* 选项
   hardware.nix                     # hardware.facter.reportPath（nixpkgs 内置模块）
-  disko.nix                        # 参数化磁盘布局（LUKS 可选）
-  hardware-report.json             # 安装时生成，不提交（.gitignore）
-  settings.nix                     # 安装时生成，不提交（.gitignore）
-modules/ssh-keys.nix               # wujie14 与安装器共用的 SSH 公钥/策略
+  disk.nix                         # 参数化磁盘布局（LUKS 可选）
+hosts/<hostname>/                  # 安装时生成并提交的真机配置
+  default.nix                      # 模板副本
+  hardware.nix                     # 模板副本
+  disk.nix                         # 模板副本
+  hardware-report.json             # nixos-facter 现场生成
+  settings.nix                     # hostname/disk/encrypt/mesh（无密码/key）
+modules/ssh-keys.nix               # wujie14 与生成的 host 共用 SSH 公钥/策略
 docs/installer-design.md
 ```
 
-`hosts/installer/settings.nix` 和 `hardware-report.json` 只存在于安装目标的 `/etc/nixos`，不进入仓库。
+`hosts/installer/` 只是模板；`hosts/<hostname>/` 由安装器生成，提交后 flake
+自动把它暴露为 `nixosConfigurations.<hostname>`。
+`hosts/installer/` 是模板；安装器生成 `hosts/<hostname>/settings.nix` 与
+`hardware-report.json`，这些生成目录应提交到仓库（作为设备配置）。
 
 ## 7. Bootstrap 设计
 
@@ -191,17 +208,17 @@ docs/installer-design.md
 curl -fsSL https://raw.githubusercontent.com/zhiying-326/nixos-config/<ref>/install.sh | sudo bash
 ```
 
-`<ref>` 建议使用 tag，而不是永远拉 `main`。bootstrap 应打印实际 commit hash。
+`<ref>` 建议使用 tag 或 commit SHA，而不是永远拉 `main`；bootstrap 应打印实际
+commit hash。注意 env 要传给 `sudo` 后的 bash：
+`curl ... | sudo env INSTALLER_REF=v1.0 bash`（`INSTALLER_REF=v1.0 curl ... | sudo bash`
+只给 curl 设了变量，不会传给 sudo）。
 
 ### 7.2 关键点：`curl | bash` 的 stdin
 
-`curl | bash` 时脚本的 stdin 是管道，gum 无法从终端读取输入。脚本开头必须：
-
-```bash
-exec </dev/tty
-```
-
-否则 TUI 会读取脚本内容，直接失败或行为异常。
+`curl | bash` 时脚本的 stdin 是管道，gum 无法从终端读取输入。bootstrap 整体包在
+`main()` 里，并在 main 内仅在 TUI 模式、且 `(: </dev/tty)` 可打开时
+`exec </dev/tty`。**不要**在脚本顶层直接 `exec </dev/tty`：bash 会从管道增量
+读取脚本，顶层重定向会让它转去键盘读剩余脚本而卡死（见 §15.1）。
 
 ### 7.3 检查
 
@@ -246,12 +263,12 @@ nix develop .#installer -c ./installer/tui.sh
 
 ## 8. 配置生成
 
-### 8.1 `hosts/installer/default.nix`
+### 8.1 `hosts/<hostname>/default.nix`（模板 `hosts/installer/default.nix`）
 
-固定部分：
+固定部分（从模板复制）：
 
 - 导入 `hardware.nix`
-- 导入 `disko.nix`
+- 导入 `disk.nix`
 - 导入 `settings.nix`
 - 导入 `profiles/desktop.nix`
 - 固定 `home-manager.users.wzy`
@@ -259,28 +276,32 @@ nix develop .#installer -c ./installer/tui.sh
 - 固定 systemd-boot
 - 固定 btrfs 子卷布局
 
-可变部分全部来自 `settings.nix`：
+可变部分全部来自该目录的 `settings.nix`：
+
+> **hostname 就是 flake attribute**：生成目录 `hosts/<hostname>/`，安装器
+> 使用 `nixos-install --flake /mnt/etc/nixos#<hostname>`；模板把 `NH_FLAKE`
+> 覆盖为 `/etc/nixos#<hostname>`，`nh os switch` 默认按本机 hostname 选 attr，
+> 两者一致。repo 里同名的旧 manual host 在提交新目录前不会被 git flake 看到。
 
 ```nix
 {
   installer = {
-    hostname = "wujie14";
     disk = "/dev/disk/by-id/...";
     encrypt = true;
     mesh = true;
-    meshIpv4 = "10.126.126.1/24";
+    meshIpv4 = "10.126.126.4/24";
   };
 }
 ```
 
-### 8.2 `settings.nix`
+### 8.2 `hosts/<hostname>/settings.nix`
 
 TUI 生成，例如：
 
 ```nix
 { lib, ... }:
 {
-  # desktop 由 hosts/installer/default.nix 固定导入；
+  # desktop 由生成目录的 default.nix（模板副本）固定导入；
   # 这里只按是否安装 mesh 条件导入。
   imports = lib.optional true ../../profiles/mesh.nix;
 
@@ -290,10 +311,10 @@ TUI 生成，例如：
     disk = "/dev/disk/by-id/nvme-...";
     encrypt = true;
     mesh = true;
-    meshIpv4 = "10.126.126.1/24";
+    meshIpv4 = "10.126.126.4/24";
   };
 
-  services.easytier.instances.main.settings.ipv4 = "10.126.126.1/24";
+  services.easytier.instances.main.settings.ipv4 = "10.126.126.4/24";
 }
 ```
 
@@ -303,7 +324,7 @@ TUI 生成，例如：
 - 生成文件不包含密码或 age key 内容；
 - 不把 LUKS 密码写进 settings。
 
-### 8.3 `disko.nix`
+### 8.3 `disk.nix`
 
 参数化布局：
 
@@ -363,11 +384,11 @@ nixos-facter -o /tmp/hardware-report.json
 目标系统：
 
 ```text
-/mnt/etc/nixos/hosts/installer/hardware-report.json
+/mnt/etc/nixos/hosts/<hostname>/hardware-report.json
 ```
 
-`hosts/installer/hardware.nix`（模块是 **nixpkgs 内置**的 `hardware.facter`，
-无需额外 flake input）：
+生成的 `hosts/<hostname>/hardware.nix`（模板来自 `hosts/installer/hardware.nix`；
+模块是 **nixpkgs 内置**的 `hardware.facter`，无需额外 flake input）：
 
 ```nix
 { ... }:
@@ -380,20 +401,25 @@ flake **不需要**增加 `nixos-facter` input，也不需要 `specialArgs`：
 `hardware.facter` 模块已在 nixpkgs 的 module-list 里，`nixos-facter` CLI 由
 `pkgs.nixos-facter`（当前 0.4.4）提供，放进 `devShells.installer` 即可。
 
-由于 `settings.nix` 和 `hardware-report.json` 是安装时生成的，主仓库的 flake 不应该在缺少这两个文件时定义 `nixosConfigurations.installer`，否则 `nix flake check` 会失败。建议：
+由于 `settings.nix` 和 `hardware-report.json` 是安装时生成的，flake 不静态
+列出安装 host，而是自动发现带这两个文件的目录：
 
 ```nix
-nixosConfigurations =
-  { wujie14 = ...; vm = ...; lab = ...; }
-  // lib.optionalAttrs (
-    builtins.pathExists ./hosts/installer/settings.nix
-    && builtins.pathExists ./hosts/installer/hardware-report.json
-  ) {
-    installer = mkHost { hostname = "installer"; extraModules = [ ./hosts/installer ]; };
-  };
+generatedHostNames = builtins.filter (
+  name:
+  builtins.pathExists (./hosts + "/${name}/settings.nix")
+  && builtins.pathExists (./hosts + "/${name}/hardware-report.json")
+) (builtins.attrNames (builtins.readDir ./hosts));
+
+nixosConfigurations = staticHosts // builtins.listToAttrs (
+  map (name: {
+    name = name;
+    value = mkHost { hostname = name; extraModules = [ (./hosts + "/${name}") ]; };
+  }) generatedHostNames
+);
 ```
 
-安装器把生成文件写入目标副本后，再对 `/mnt/etc/nixos#installer` 求值。
+安装器把生成文件写入目标副本后，再对 `/mnt/etc/nixos#<hostname>` 求值。
 
 ## 9. 后端安装流程
 
@@ -402,15 +428,16 @@ nixosConfigurations =
 ```text
 1. 校验 settings / disk / LUKS / age key
 2. 生成 /tmp/installer-src 的副本
-3. 写入 hosts/installer/settings.nix
-4. 运行 nixos-facter 生成 hardware-report.json
+3. 从 hosts/installer 模板生成 hosts/<hostname>/，写入 settings.nix
+4. 运行 nixos-facter 生成 hosts/<hostname>/hardware-report.json
 5. disko --mode destroy,format,mount
 6. 复制 install source 到 /mnt/etc/nixos
 7. 复制 age key 到 /mnt/var/lib/age/keys.txt
-8. nixos-install --flake /mnt/etc/nixos#installer --no-root-passwd
+8. nixos-install --flake /mnt/etc/nixos#<hostname> --no-root-passwd
 9. nixos-enter --root /mnt 设置密码
-10. umount -R /mnt
-11. 提示重启
+10. 把 repo + 生成的 hosts/<hostname> 复制到目标 ~/nixos-config
+11. umount -R /mnt
+12. 提示重启
 ```
 
 ### 9.1 age key
@@ -420,6 +447,8 @@ nixosConfigurations =
 - 要求 key 存在且可读；
 - 用 `age-keygen -y` 输出公钥，与 `secrets/agenix-rules.nix` 中的 recipient 对比；
 - 用 `age -d` 解密一个 secret 到 `/dev/null`，确认 key 能解开现有 secrets；
+- 校验通过后先缓存到 `/run/nixos-installer/age.key`（tmpfs，0600），清盘后从
+  该副本复制到目标；避免 key 源在目标盘/网络盘上时清盘后不可读；
 - 复制到目标：
 
 ```bash
@@ -474,7 +503,7 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 
 ### 11.1 VM 测试环境
 
-在 lab 的 libvirt VM 上增加一块空白磁盘（如 `/dev/vdb`），使用官方 NixOS live ISO 启动，然后测试：
+在 libvirt/QEMU 虚拟机上加一块空白磁盘（如 `/dev/vdb`），使用官方 NixOS live ISO 启动，然后测试：
 
 1. 正常安装：desktop + LUKS + age key + mesh
 2. 不加密安装
@@ -491,7 +520,9 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 
 - `nix flake check --no-build` 通过；
 - `shellcheck` 通过；
-- 安装后 `nixos-rebuild switch --flake /etc/nixos#installer` 可用；
+- 安装后 `nixos-rebuild switch --flake /etc/nixos#<hostname>` 可用；
+- `/etc/nixos/hosts/<hostname>` 与 `~/nixos-config/hosts/<hostname>` 内容一致
+  （后者为 untracked/modified，等待用户 commit）；
 - 目标系统 `/var/lib/age/keys.txt` 权限为 0600 root:root；
 - 首次启动 initrd 阶段 agenix 成功解密；
 - 没有 `/home` 的 boot 依赖；
@@ -556,27 +587,29 @@ M0-M2 不需要写 TUI，可以先用后端配置文件驱动；这样能先解�
    注意：报告为空 `{}` 会在 `hardware.cpu` 断言处失败，必须真机生成。
 
 3. **副本必须是 path flake**：nix 对 git 树只纳入已跟踪文件，现场生成的
-   settings.nix / hardware-report.json 会被忽略。`copy_src` 用 `cp -a` 后删除 `.git`
-   （及 `.direnv`/`result`），使 `/mnt/etc/nixos` 成为普通 path flake，所有文件参与求值。
-   主仓库里若想直接 eval installer，需 `git add -N` 这两个生成文件（不提交）。
+   settings.nix / hardware-report.json 在 `/mnt/etc/nixos` 中通过删除 `.git`
+   成为 path flake（所有文件参与求值）。安装器另把 repo + 生成的
+   `hosts/<hostname>` 复制到目标 `~/nixos-config`；这里仍是 git clone，生成目录
+   是 untracked/modified，需要用户 `git add`/commit 后 flake 才能看到。
 
 4. **清盘前先求值**：`run_install` 在 disko destroy 之前先
-   `nix eval ...#installer...system.build.toplevel.drvPath`，配置有错就在这一步失败，
+   `nix eval ...#nixosConfigurations.<hostname>...drvPath`，配置有错就在这一步失败，
    磁盘尚未动。已验证 encrypt=true/false、mesh=true/false 四种组合均能完整求值。
 
 5. **密码设置**：`nixos-enter --root /mnt -c chpasswd`，密码经 stdin
    （`printf 'wzy:%s\nroot:%s\n'`）传入，不进命令行/日志。已确认目标系统
    `/run/current-system/sw/bin/chpasswd` 存在（shadow 在系统 PATH 中）。
 
-6. **SSH 公钥**：提取为 `modules/ssh-keys.nix`，wujie14 与 installer 共用；
-   lab 实验机故意不导入（保留密码登录）。
+6. **SSH 公钥**：提取为 `modules/ssh-keys.nix`，wujie14 与生成的 host 共用。
 
 7. **无人值守接口**：`backend.sh --config FILE`（JSON，不含密码）+ `--yes-erase`
    或 `confirm:"ERASE"` 显式确认；密码经 `INSTALLER_*_PASSWORD` 环境变量（CI 权衡，
    读入后立即 unset）或 TTY+gum 交互。禁止自动确认清盘。
 
-8. **/mnt/etc/nixos 保留**：安装后保留目标副本用于
-   `nixos-rebuild switch --flake /etc/nixos#installer`；settings.nix 不含 keyFile。
+8. **/etc/nixos 与 home repo**：安装后配置在
+   `/etc/nixos/hosts/<hostname>`，用于 `nixos-rebuild switch --flake
+   /etc/nixos#<hostname>`；同目录还会复制到 `~/nixos-config/hosts/<hostname>`
+   （`INSTALLER_EXPORT_HOME=0` 可关闭），settings.nix 不含 keyFile。
 
 9. **磁盘枚举**：`lsblk --json` + jq 过滤 type=disk，排除 zram/dm/loop 与挂载了
    /iso|/ventoy 的盘；live 启动盘经 `findmnt /iso` + `lsblk -s`（反向 slave 链路）
@@ -588,15 +621,15 @@ M0-M2 不需要写 TUI，可以先用后端配置文件驱动；这样能先解�
 
 ### 已通过的本地检查
 
-- `nix flake check --no-build`（wujie14/vm/lab + installer devShell）；
+- `nix flake check --no-build`（wujie14 + installer devShell）；
 - `shellcheck -x`（install.sh + installer/*.sh + lib/*.sh）；
 - `nixfmt --check`；
-- installer host 四种组合完整求值 + disko destroy,format,mount 脚本审查；
+- 生成的 host 四种组合完整求值 + disko destroy,format,mount 脚本审查；
 - 校验函数（ipv4/hostname）与磁盘枚举/安全拦截在真机上的只读测试。
 
 ### 仍待做（M5/M6）
 
-- lab VM 加空白盘 + 官方 live ISO 跑 §11 全场景（含 `curl | sudo bash` 的 TTY 行为、
+- VM 加空白盘 + 官方 live ISO 跑 §11 全场景（含 `curl | sudo bash` 的 TTY 行为、
   首次启动 agenix 解密、mihomo/EasyTier 状态）；
 - 真机 trial（备份 age key 与数据后）。
 
@@ -627,7 +660,7 @@ btrfs 四子卷、mesh=false 无 age key。
 
 ### 机型自适应调优与安装后流程（2026-11-28 补充）
 
-- `hosts/installer/hardware.nix` 从 facter 报告读 CPU 厂商做自适应：
+- `hosts/installer/hardware.nix`（模板，复制到生成的 host）从 facter 报告读 CPU 厂商做自适应：
   facter 在裸机已自动设 `amd_pstate=active`（内核≥6.3）/amd·intel microcode/
   按 vmx·svm 加载 kvm；另显式补 `kvm-amd`/`kvm-intel`、自带 sof/alsa 固件。
   zram=min(RAM/2, 8 GiB) 用 `memoryPercent=50`+`memoryMax=8GiB`（zram 模块取较小值），

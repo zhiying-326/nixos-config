@@ -2,7 +2,8 @@
 # 答案校验与 settings.nix 生成。生成文件只含路径/开关，不含任何密码或 key 内容。
 
 hostname_valid() {
-  [[ "$1" =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]]
+  # 首字符必须是字母：hosts/<hostname> 会作为 flake attribute 名使用。
+  [[ "$1" =~ ^[a-zA-Z]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]]
 }
 
 # CIDR 格式 + 每段 <=255 + 前缀 <=32 + 主机位不全 0/全 1（前缀 <31 时）。
@@ -40,6 +41,9 @@ validate_answers() {
         ;;
     esac
     validate_age_key
+  fi
+  if [ "$MESH" = "true" ] && [ "$ENCRYPT" = "false" ]; then
+    warn "mesh=true with LUKS disabled: the age key and mesh secrets will be stored unencrypted on disk"
   fi
 }
 

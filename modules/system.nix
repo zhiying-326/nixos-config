@@ -88,7 +88,7 @@
   # 内存 / 磁盘维护
   # ---------------------------------------------------------------------------
   # 仅使用 zram 作为 swap：不配置磁盘 swap/swapfile，也显式关闭 zswap。
-  # VM 默认 50%；真机在 hosts/wujie14/default.nix 覆盖为 8 GiB 上限。
+  # 共享模块默认 50%；wujie14 在 hosts/wujie14/default.nix 覆盖为 8 GiB 上限。
   boot.zswap.enable = false;
   boot.kernelParams = [ "zswap.enabled=0" ];
 
@@ -103,7 +103,7 @@
   boot.kernel.sysctl."vm.swappiness" = 100;
 
   # 只有 zram swap：内存压力打满后由 oomd 按 PSI 及时杀掉失控进程，
-  # 避免整机长时间卡死（编译 + 浏览器 + VM 并发的场景）。
+  # 避免整机长时间卡死（编译 + 浏览器 + 容器/虚拟机并发的场景）。
   # 必须显式接管 slice，否则 oomd 只监控不动手；用户 slice 超压时
   # 会整组杀掉（含桌面会话），比整机冻死强，留意 journalctl -u systemd-oomd。
   systemd.oomd = {

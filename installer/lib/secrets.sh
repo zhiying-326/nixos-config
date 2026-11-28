@@ -21,7 +21,14 @@ validate_age_key() {
     age -d -i "$AGE_KEY" "$SRC_DIR/secrets/$s" >/dev/null 2>&1 \
       || die "age key cannot decrypt secrets/$s (key/secrets mismatch)"
   done
-  log "age key verified (pub $pub, decrypts all secrets)"
+
+  # 在清盘前把 key 缓存到 /run（tmpfs，0600）：验证发生在 disko 之前，
+  # 这样即使 key 源在目标盘上、或在漫长的 nixos-install 前被拔掉/断开，
+  # 也不会出现“盘已清空但 key 读不到”的情况。
+  install -d -m 700 -o root -g root "$RUN_DIR"
+  install -m 600 -o root -g root "$AGE_KEY" "$AGE_KEYFILE"
+  AGE_KEY="$AGE_KEYFILE"
+  log "age key verified (pub $pub, decrypts all secrets; cached in $AGE_KEYFILE)"
 }
 
 # 复制到目标系统：0600 root:root，根子卷上，首次启动 activation 即可解密。

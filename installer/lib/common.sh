@@ -5,6 +5,7 @@
 LOG="${INSTALLER_LOG:-/tmp/nixos-installer.log}"
 RUN_DIR=/run/nixos-installer
 LUKS_KEYFILE="$RUN_DIR/luks.key"
+AGE_KEYFILE="$RUN_DIR/age.key"
 WORKDIR=""
 
 # 安装答案（由前端设置；这里给默认值，避免 set -u 报错）。
@@ -37,7 +38,7 @@ run() {
 }
 
 cleanup() {
-  rm -f "$LUKS_KEYFILE"
+  rm -f "$LUKS_KEYFILE" "$AGE_KEYFILE"
   unset LUKS_PASS WZY_PASS ROOT_PASS \
     INSTALLER_LUKS_PASSWORD INSTALLER_WZY_PASSWORD INSTALLER_ROOT_PASSWORD
 }

@@ -22,13 +22,21 @@ choose_language() {
   esac
 }
 
-# $1 提示语  $2 默认值 yes/no；输出 true/false。gum confirm 本身即独立对话框。
+# $1 提示语  $2 默认值 yes/no；输出 true/false。
+# gum confirm 的退出码：0=Yes，1=No，其他（如 Ctrl-C=130）=取消/异常。
+# 不能把取消也当成 No，否则取消 “启用 LUKS” 会静默变成不加密继续。
 ask_yes_no() {
-  if gum confirm --default="$2" "$1"; then
-    printf 'true'
+  local prompt=$1 default=$2 rc
+  if gum confirm --default="$default" "$prompt"; then
+    rc=0
   else
-    printf 'false'
+    rc=$?
   fi
+  case "$rc" in
+    0) printf 'true' ;;
+    1) printf 'false' ;;
+    *) die "$(t 'cancelled' '已取消')" ;;
+  esac
 }
 
 # 问题用 gum input --header 独立渲染在输入框上方（同一帧，不会被重绘清掉）。

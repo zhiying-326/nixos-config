@@ -3,9 +3,9 @@ let
   cfg = config.installer;
 in
 {
-  # 通用安装目标 host：只服务本仓库的 desktop（+ 可选 mesh）配置。
-  # settings.nix 与 hardware-report.json 由安装器现场生成，不提交；
-  # flake.nix 只在两个文件都存在时定义 nixosConfigurations.installer。
+  # 安装器 host 模板：安装时复制为 hosts/<hostname>/，并生成该目录下的
+  # settings.nix 与 hardware-report.json（不提交模板本身的生成文件）。
+  # flake 会自动把带这两个文件的 hosts/<name> 暴露为 nixosConfigurations.<name>。
   imports = [
     ./hardware.nix
     ./disk.nix
@@ -54,6 +54,12 @@ in
   config = {
     # 首次安装时使用的 NixOS 版本，升级后不要改。
     system.stateVersion = "26.05";
+
+    # 生成目录 hosts/<hostname>/ 的 flake attr 就是 hostname；nh os switch
+    # 默认按本机 hostname 选 attr，两者一致。NH_FLAKE 仍显式指向目标机自己的
+    # /etc/nixos，避免 repo 里同名 manual host 干扰已安装系统的切换。
+    home-manager.users.wzy.home.sessionVariables.NH_FLAKE =
+      lib.mkForce "/etc/nixos#${config.networking.hostName}";
 
     assertions = [
       {
