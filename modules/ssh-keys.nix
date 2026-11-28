@@ -1,7 +1,7 @@
 { ... }:
 {
-  # 远程运维：仅密钥登录。wujie14 与安装器目标机共用；
-  # 换机器/换密钥时只改这里。lab 实验机故意不导入（允许密码登录）。
+  # 远程运维：仅密钥登录。wujie14 与安装器生成的 host 共用；
+  # 换机器/换密钥时只改这里。
   services.openssh = {
     enable = true;
     openFirewall = true;

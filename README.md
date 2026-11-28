@@ -2,10 +2,11 @@
 
 对齐当前 Arch 环境的通用 NixOS 配置：共享系统模块（`modules/`）+ home-manager
 用户层（`home/wzy/`），机器专属的硬件/磁盘/引导放在 `hosts/<name>/` 薄层。
-先在 QEMU/KVM 虚拟机中验证，再安装到真机。
+先在现有机器上构建验证，再安装到真机。
 桌面使用 nixpkgs 原生集成的 Dux Shell（DMS）与 Dux Greeter，不需要额外的 flake 输入。
 
-当前主机：`wujie14`（MECHREVO 无界14 真机）、`vm`（测试 VM）。
+当前主机：`wujie14`（MECHREVO 无界14 真机，manual host）；安装器生成的设备配置
+放在 `hosts/<hostname>/`，提交后自动成为 `nixosConfigurations.<hostname>`。
 加新机器：`nixos-generate-config` 生成 `hosts/<name>/hardware.nix`，写一个
 `default.nix`（stateVersion + 少量覆盖），再在 flake 里加一个 `mkHost` 条目。
 
@@ -28,7 +29,7 @@
   `boot.zswap.enable = false` + 内核参数 `zswap.enabled=0`。
 - `hosts/wujie14/default.nix` 把真机 zram 上限设为 8 GiB
   （`memoryMax = 8 * 1024 * 1024 * 1024`；`memoryPercent = 100` 是为了避免
-  共享模块里的 50% 上限把它压到约 7 GiB）。测试 VM 继续用 50%。
+  共享模块里的 50% 上限把它压到约 7 GiB）。共享模块默认 50%。
 - `swapDevices = [ ]`，没有磁盘 swap 分区或 swapfile；swap 只来自 zram。
   因此不支持休眠（hibernation），睡眠使用 s2idle。
 - `vm.swappiness = 100`，优先使用压缩后的 zram。
@@ -68,20 +69,14 @@ hosts/                         # 机器专属薄层：硬件、磁盘、引导
     default.nix                # imports hardware/disk + profiles + modules/ssh-keys.nix
     hardware.nix               # 内核、固件、显卡（AMD）
     disk.nix                   # btrfs 子卷 + LUKS + systemd-boot
-  vm/                          # 测试 VM（BIOS + GRUB，ext4）
-    default.nix                # SSH、密码、qemu guest + profiles
-    hardware.nix               # 当前 VM 的 UUID/GRUB（generate-config 提取）
-  lab/                         # libvirt 实验机（UEFI + disko + 3D）
-    default.nix                # SSH、初始密码、桌面 profile
-    hardware.nix               # virtio / virtio_gpu / spice-vdagent
-    disk.nix                   # disko：GPT ESP + btrfs 子卷
-  installer/                   # 交互式安装器目标 host（settings/report 现场生成，不提交）
-    default.nix                # installer.* 选项 + desktop + ssh-keys
+  installer/                   # 安装器模板（default/hardware/disk；不直接作为 host）
+    default.nix                # host 模板：desktop + ssh-keys + installer.* 选项
     hardware.nix               # hardware.facter.reportPath（nixpkgs 内置模块）
     disk.nix                   # 参数化 disko：GPT ESP + LUKS（可选）+ btrfs 子卷
+  <hostname>/                  # 安装器生成并提交的真机配置（模板副本 + 生成文件）
 modules/
   system.nix                   # 本地化、网络、音频、用户、zram
-  ssh-keys.nix                 # SSH 公钥 + 仅密钥登录（wujie14 与 installer 共用）
+  ssh-keys.nix                 # SSH 公钥 + 仅密钥登录（wujie14 与生成的 host 共用）
   secrets.nix                  # age 身份路径 + agenix secret 声明
   packages.nix                 # 系统排查/维护工具
   virtualisation.nix           # libvirt / virt-manager
@@ -111,10 +106,15 @@ docs/installer-design.md       # 交互式安装器设计 + 实现记录（v1 �
 - 首次进入仓库执行 `direnv allow`，之后自动加载 devShell：`nixd`、`nixfmt`、
   `statix`、`deadnix`、`nh`、`nix-output-monitor`、`agenix`。
 - 切换：`nh os switch`（`NH_FLAKE` 已在 `default.nix` 指向 `~/nixos-config`；
-  未生效时可显式 `nh os switch ~/nixos-config`），或 `sudo nixos-rebuild switch --flake .#wujie14`。
+  未生效时可显式 `nh os switch ~/nixos-config`——仅 wujie14/path B），或
+  `sudo nixos-rebuild switch --flake .#wujie14`。
+  注意 flake host 名不总是等于 hostname：`nh` 默认按本机 hostname 选 attr。
+  path A 装出的机器由生成的 `hosts/<hostname>` 把 `NH_FLAKE` 覆盖为
+  `/etc/nixos#<hostname>`（attr 与 hostname 同名）；repo 里的同名目录要
+  `git add`/commit 后 flake 才看得到。不要用 repo 的 `#wujie14`（磁盘布局不同）。
 - 检查：`nix flake check --no-build`；格式化：`nixfmt $(git ls-files '*.nix')`。
 - 系统密钥用 agenix：`cd secrets && sudo "$(command -v agenix)" -e mihomo-config.yaml.age -i /var/lib/age/keys.txt`。
-  age 私钥 `/var/lib/age/keys.txt`（0600，root）务必备份；新机器/VM 必须恢复它。
+  age 私钥 `/var/lib/age/keys.txt`（0600，root）务必备份；新机器必须恢复它。
 
 ## 交互式安装器（curl + gum）
 
@@ -127,19 +127,31 @@ docs/installer-design.md       # 交互式安装器设计 + 实现记录（v1 �
 curl -fsSL https://raw.githubusercontent.com/zhiying-326/nixos-config/main/install.sh | sudo bash
 ```
 
-- 固定用户 `wzy`；TUI 依次选择：目标整盘 → LUKS（默认开）→ hostname →
-  是否 mesh → age key 路径 / EasyTier 静态 IPv4（mesh）→ wzy/root 密码 → 汇总。
-- 目标盘用 `/dev/disk/by-id/`，自动排除 live 启动盘；发现 NTFS/ESP 会警告；
-  最后必须输入 `ERASE`（或磁盘名）确认清盘。**只操作选中的整盘**，Windows 在另一块盘不受影响。
+- 固定用户 `wzy`；TUI 依次选择：目标整盘（显示现有分区）→ LUKS（默认开）→
+  hostname → 是否 mesh → age key 路径 / EasyTier 静态 IPv4（mesh）→ wzy/root 密码 → 汇总。
+- 目标盘用 `/dev/disk/by-id/`，自动排除 live 启动盘；目标盘至少 20 GiB
+  （桌面闭包解包约 10.4 GiB）；发现 NTFS/ESP 会警告；最后必须输入 `ERASE`
+  （或磁盘名）确认清盘。**只操作选中的整盘**，Windows 在另一块盘不受影响。
+- TUI 输入的 hostname 同时作为 flake host 名：安装器生成 `hosts/<hostname>/`
+  （模板副本 + settings.nix + hardware-report.json）并安装 `#<hostname>`；
+  `NH_FLAKE` 指向 `/etc/nixos#<hostname>`。重装同名机器会覆盖目标
+  `/etc/nixos` 里的同名 host（旧版仍在 git 历史里）。
+- 安装完成后默认把 repo 复制到目标 `/home/wzy/nixos-config`，并用生成的
+  `hosts/<hostname>` 覆盖同名目录；首启后 `cd ~/nixos-config && git diff`
+  检查并 commit/push。安装器不自动 commit/push；`INSTALLER_EXPORT_HOME=0`
+  可关闭该复制。提交后的 `hosts/*` 就是设备清单，也会被 CI 一起 eval。
+  若安装时用 tag/commit 固定 ref，home repo 可能是 detached HEAD，首启后先
+  `git switch -c install-<hostname>` 再提交。
 - 密码只经 `gum --password` 收集到内存：不写文件/日志/命令行/Nix store；
   LUKS 密码经 `/run` tmpfs 0600 文件传给 disko，装完即删；wzy/root 密码经
   `nixos-enter + chpasswd` 的 stdin 设置。
 - mesh 需要 age key：安装前校验公钥匹配 `secrets/agenix-rules.nix` 且能解密现有
-  secrets，再复制到目标 `/var/lib/age/keys.txt`（0600 root），首次启动自动解密。
+  secrets；校验通过后先缓存到 `/run`（0600），再复制到目标 `/var/lib/age/keys.txt`
+  （0600 root），首次启动自动解密。mesh + 不启用 LUKS 会警告（key 将明文落盘）。
 - 硬件用 `nixos-facter` 报告（nixpkgs 内置 `hardware.facter` 模块），不生成
   `fileSystems`，与 disko 不冲突。清盘前先完整求值目标系统，配置有错不会动磁盘。
-- 安装后配置保留在目标 `/etc/nixos`（host 名 `installer`）；日后升级：
-  `sudo nixos-rebuild switch --flake /etc/nixos#installer`。
+- 安装后配置在 `/etc/nixos/hosts/<hostname>`；日后升级：
+  `sudo nixos-rebuild switch --flake /etc/nixos#<hostname>`（或直接 `nh os switch`）。
 
 只打印不修改磁盘（dry-run）：
 
@@ -147,95 +159,35 @@ curl -fsSL https://raw.githubusercontent.com/zhiying-326/nixos-config/main/insta
 curl -fsSL .../install.sh | sudo bash -s -- --dry-run
 ```
 
-无人值守（CI/测试，密码经环境变量，config 不含密码）：
+无人值守（CI/测试；config 不含密码，密码只经环境变量）：
 
 ```bash
-INSTALLER_LUKS_PASSWORD=... INSTALLER_WZY_PASSWORD=... INSTALLER_ROOT_PASSWORD=... \
-  nix develop .#installer -c ./installer/backend.sh \
-  --config installer/example-config.json --yes-erase
+# preflight 要求 root。在 root shell 里 export，避免密码进入命令行/ps；
+# 本地也可用 read -rs 读取，CI 直接用 secret 环境变量。
+sudo -i
+cd /path/to/nixos-config
+export INSTALLER_LUKS_PASSWORD='...'
+export INSTALLER_WZY_PASSWORD='...'
+export INSTALLER_ROOT_PASSWORD='...'
+nix develop .#installer -c ./installer/backend.sh \
+  --config installer/example-config.json \
+  --disk /dev/disk/by-id/nvme-... --yes-erase
 ```
 
-> 状态：v1 已实现并通过本地 eval/shellcheck/格式化检查；VM 与真机全场景验证待做。
-> 建议用 tag 固定 ref：`INSTALLER_REF=v1.0 curl -fsSL .../install.sh | sudo bash`。
+> `installer/example-config.json` 的 `disk` 是占位符，必须用 `--disk` 覆盖或先编辑；
+> 没有显式 `--yes-erase`（或 config 里的 `"confirm": "ERASE"`）会拒绝清盘。
+
+> 状态：v1 已实现并通过本地 eval/shellcheck/格式化检查；VM 端到端
+> （`backend.sh --config`，desktop + LUKS，mesh=false）已跑通；mesh=true、低内存
+> 与真机全场景仍待验证。
+> 建议用 tag/commit 固定 ref（`INSTALLER_REF` 支持 tag、分支和 commit SHA）：
+> `curl -fsSL .../install.sh | sudo env INSTALLER_REF=v1.0 bash`。
+> 注意 `INSTALLER_REF=v1.0 curl ... | sudo bash` 的变量只作用于 curl，
+> 不会传给 sudo bash，实际仍会拉 main。
 > 入口依赖**仓库公开**（匿名 raw 访问）；若改回 private，curl 会 404（某些网络
 > 还会把 404 拦截成 HTML 页，表现为 `bash: <!DOCTYPE html>`）。
 
-## libvirt 实验机（nixos-lab）
-
-本机 libvirt 里的实验 VM，和真机一样走 UEFI，用来测试 disko / nixos-anywhere：
-
-- q35 + OVMF，8 GiB / 4 vCPU，60 GiB qcow2；virtio-vga-gl + SPICE GL（3D）。
-- 系统配置：`.#lab`，UEFI systemd-boot + disko（`/dev/vda`：1G ESP + btrfs
-  `@root`/`@nix`/`@home`/`@log`），带桌面 profile 和 `hardware.graphics`。
-- 安装：`nixos-anywhere --flake .#lab --target-host root@<vm-ip> -i <ssh-key>`；
-  desktop 闭包较大，建议后台运行或放宽超时。
-- 登录：`wzy` / root，初始密码 `nixos`；实验机允许密码和 root SSH，
-  不要照搬到真机。
-- 管理：`virt-manager --connect qemu:///system`，或
-  `virsh -c qemu:///system start|shutdown nixos-lab`。
-- 3D 验证：登录 guest 后 `glxinfo -B`，应看到 virgl/virtio；guest 内
-  `/dev/dri/renderD128` 已存在。
-
-## 一、在现有 NixOS VM 中验证（当前路线）
-
-`vm` 主机使用当前 VM 的 ext4 根分区 UUID 和 BIOS + GRUB 引导
-（见 `hosts/vm/hardware.nix`），不会改动磁盘布局。UUID 和引导方式绑定当前
-这台 VM；如果重新创建 VM，需要在新 VM 里跑
-`nixos-generate-config --show-hardware-config` 重新生成该文件，并按实际
-引导方式（UEFI/BIOS）调整 bootloader 配置。
-
-1. 在 VM 里准备好 SSH（当前 VM 已开启），在仓库根目录执行，把仓库复制进去：
-
-   ```bash
-   tar -C . -czf - . \
-     | ssh wzy@192.168.122.26 'rm -rf ~/nixos-config && mkdir -p ~/nixos-config && tar -xzf - -C ~/nixos-config'
-   ```
-
-2. 在 VM 中切换配置：
-
-   ```bash
-   ssh wzy@192.168.122.26
-   cd ~/nixos-config
-   sudo nixos-rebuild switch --flake .#vm
-   ```
-
-   首次切换时系统还没启用 flakes，用环境变量临时开启：
-
-   ```bash
-   sudo NIX_CONFIG='experimental-features = nix-command flakes' \
-     nixos-rebuild switch --flake .#vm
-   ```
-
-   切换后 flakes 由 `modules/system.nix` 永久启用。
-
-3. 重启 VM：
-
-   ```bash
-   sudo reboot
-   ```
-
-   启动后应进入 **Dux Greeter**（niri 合成器），登录后是 niri + Dux Shell。
-   如果图形会话异常，仍可用 `Ctrl+Alt+F2` 进 TTY，或 SSH 回来排查。
-
-4. 后续修改：重新执行第 1 步复制配置，再执行第 2 步切换即可。
-
-VM 登录信息（沿用你安装时的账户）：
-
-- 用户：`wzy`
-- 密码：安装时设置的密码
-- SSH 公钥已写入 `hosts/vm/default.nix`（含当前 Arch 宿主机的 key）
-
-### 当前 VM 验证结果（BIOS + GRUB，26.11 / nixpkgs 2026-11-21）
-
-- 通用化重构后 `.#vm` 在全新安装的 BIOS + GRUB VM 上构建、切换、重启均正常
-- GRUB 菜单保留旧 generation 可回滚；hostname `nixos-vm`，zsh 为默认 shell
-- Dux Greeter → niri → DMS 正常，`dms` / `dfiles` / `dcal` / `dsearch` 均 active
-- fcitx5 + rime-ice 部署成功；zram 1.9G 生效；无 failed 单元
-- 二进制镜像（USTC 主 + 南大备 + 官方兜底）已写入 `modules/system.nix`，下载显著提速
-- mihomo TUN 正常：直连 200，代理节点延迟 179–580ms；注意自动选择可能
-  挑中能过探测但掉真实 TLS 流量的劣质节点，在 metacubexd 里手动指定即可
-  （选择会持久化）；宿主机同开 mihomo TUN 不会干扰 VM（NAT 转发不走宿主 TUN）
-- Arch 宿主机 SSH 公钥已授权，免密登录验证通过
+## 真机验证记录（wujie14）
 
 ### 真机 live 环境验证结果（2026-11-23，NixOS 26.05 minimal ISO，内核 6.18.64）
 
@@ -261,8 +213,7 @@ VM 登录信息（沿用你安装时的账户）：
 - 整机 `system.build.toplevel` 求值通过（`nixos-system-wujie14-26.11.20261121`）。
   dry-run 显示完整闭包约 3.8 GiB 下载 / 10.4 GiB 解包；live 的 7.5 GiB
   内存盘不适合直接全量构建。`nixos-install` 会把 Nix 复制到目标系统并在
-  `/mnt/nix/store` 中构建，安装不受这个内存盘限制；全量构建结果仍以 VM
-  验证为准
+  `/mnt/nix/store` 中构建，安装不受这个内存盘限制；全量构建结果以实际安装验证为准
 - 本机 EC 未暴露 `charge_control_end_threshold`，DMS 的电池充电上限在
   wujie14 上不会生效
 
@@ -281,66 +232,16 @@ VM 登录信息（沿用你安装时的账户）：
   `Country.mmdb` 放到 `/var/lib/private/mihomo/`（需 `chmod 666`，服务是
   DynamicUser，root 属主的只读文件会挡住自动更新）
 
-### 历史验证结果（旧 UEFI VM，NixOS 26.11 / nixpkgs 2026-11-21）
-
-> 当前 VM 是重新安装的 BIOS + GRUB 系统，以下结论来自旧 UEFI VM，
-> 桌面/服务层模块未变，预期仍然成立；引导层需在新 VM 上重新验证。
-
-- UEFI + systemd-boot 冷启动正常
-- Dux Greeter → niri → Dux Shell 正常
-- `dms` / `dfiles` / `dcal` / `dsearch` 用户服务均 active
-- fcitx5 使用 Wayland 输入法前端，rime-ice 部署成功
-  （`schema_list` 第一项为 `rime_ice`）
-- 真机配置 `#wujie14` 的完整 system closure 已构建通过（在 VM 中构建，不触碰磁盘）
-- 内核模块确认：`dwmac-motorcomm.ko` / `motorcomm.ko`（YT6801）
-- 固件确认：AX200 `iwlwifi-cc-a0`、AMD GPU、SOF、`amd-ucode`
-- DMS 动态主题链路验证：kitty 主题、niri 颜色、nvim 配色、qtengine 配置、
-  GTK4 的 `gtk.css` 都由 DMS 生成
-- DMS 设置界面改动跨 rebuild/reboot 保留（设置文件时间戳未变）
-- `TERMINAL=kitty`、`BROWSER=chromium`、`QT_QPA_PLATFORMTHEME=qtengine` 已生效
-- fcitx5 配置已固化：Noto Sans CJK SC 11、左 Shift 切换、临时切换无快捷键、
-  `Theme=dms`（主题颜色随 DMS 动态更新）
-- 图标主题：DMS 显式 Papirus-Dark/Light，qtengine 配置同步 `iconTheme`，
-  gsettings 能正常读取 `icon-theme`；Fcitx5 托盘使用 Papirus 的 `fcitx-rime`
-  （Rime Ψ）图标
-- zsh 已精简：fzf 键位、autosuggestions、zsh-syntax-highlighting、starship、
-  zoxide、fnm、补全与历史均正常；非交互 `zsh -c` 正常；AI 配置由
-  `~/.claude/settings.json` 注入，不再依赖 shell 环境变量
-- mihomo 1.19.34 已启用 TUN + fake-ip DNS，订阅加载、TUN 直连与
-  `127.0.0.1:7890` 代理均验证通过；配置由 agenix 解密后交给服务
-  （`secrets/mihomo-config.yaml.age`）
-
-如果 Rime 没有加载 rime-ice（旧 VM 已有旧的 `build/` 部署），执行：
+如果 Rime 没有加载 rime-ice（旧系统已有旧的 `build/` 部署），执行：
 
 ```bash
 rm -rf ~/.local/share/fcitx5/rime/build
 systemctl --user restart app-org.fcitx.Fcitx5@autostart.service
 ```
 
-## 二、从宿主机直接启动一次性 VM（可选）
+## 只验证真机配置能否构建（不安装）
 
-需要 Arch 上安装 Nix：
-
-```bash
-sudo pacman -S --needed nix
-sudo systemctl enable --now nix-daemon
-sudo usermod -aG nix-users "$USER"
-```
-
-重新登录后用 `sg nix-users` 或新终端执行：
-
-```bash
-cd ~/nixos-config
-nix build .#vm -L
-./result/bin/run-nixos-vm
-```
-
-生成的一次性 VM 为 8 GiB 内存 / 4 vCPU / 40 GiB 磁盘，登录用户 `wzy`、
-密码 `nixos`。该入口已通过 eval，运行需要宿主机 `/dev/kvm`。
-
-## 三、只验证真机配置能否构建（不安装）
-
-在任意有 Nix 的环境（包括当前 VM）中：
+在任意有 Nix 的环境（包括另一台机器）中：
 
 ```bash
 nix build .#nixosConfigurations.wujie14.config.system.build.toplevel -L
@@ -492,7 +393,7 @@ DMS 2.1.2 不支持，因此没有写入。
   解密到 `/run/agenix/mihomo-config`，systemd 通过 `LoadCredential` 读给
   mihomo；明文不进 Nix store。
 - age 私钥在 `/var/lib/age/keys.txt`（0600，root），**务必离线备份**；新机器
-  或 VM 必须先恢复该文件，否则 mihomo 配置无法解密。该路径在根子卷上，
+  必须先恢复该文件，否则 mihomo 配置无法解密。该路径在根子卷上，
   initrd 阶段 activation 可以直接读取，不依赖 `/home` 挂载。
 - 修改配置：
 
@@ -511,8 +412,9 @@ DMS 2.1.2 不支持，因此没有写入。
 - geodata 首次启动自动从 jsDelivr 下载并每 24h 更新；不可达时手动放
   dat 到 `/var/lib/private/mihomo/`，并 `chmod 666`（DynamicUser 无法覆盖
   root 只读文件）。
-- **历史提醒**：明文 token 曾进入过 git 历史；仓库保持 private。若以后
-  转 public，请先轮换订阅 token。
+- **历史提醒**：仓库已公开（安装器入口依赖公开 raw 访问）。当前 secrets 均已加密；
+  早期提交曾包含明文 mihomo 订阅链接和初始密码哈希，已评估并接受该暴露。如以后
+  想清理，可在服务侧轮换订阅 token 后再用 `git filter-repo` 重写历史。
 
 ## 与 Arch 环境的差异
 
@@ -561,5 +463,3 @@ DMS 2.1.2 不支持，因此没有写入。
   1T YMTC；设备名在 live 和安装后可能互换，不要按 `nvme0n1`/`nvme1n1` 写死，
   先用 `lsblk` 按型号/容量确认。
 - 密码不在仓库中；安装时需用 `nixos-enter` 手动设置强密码（LUKS 密码在安装时指定）。
-- `hosts/vm/hardware.nix` 的 UUID 和引导方式（BIOS + GRUB）绑定当前这台 VM；
-  重建 VM 后需重新生成。

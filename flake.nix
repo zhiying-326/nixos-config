@@ -32,17 +32,12 @@
     let
       system = "x86_64-linux";
       lib = nixpkgs.lib;
-
-      # 交互式安装器的 host 只在安装目标副本里成立：settings.nix 与
-      # hardware-report.json 由安装器现场生成（不提交）。主仓库缺少它们时
-      # 不定义 installer，保证 `nix flake check` 始终可求值。
-      installerFilesExist =
-        builtins.pathExists ./hosts/installer/settings.nix
-        && builtins.pathExists ./hosts/installer/hardware-report.json;
+      hostsDir = ./hosts;
 
       # 通用主机构造器：共享模块 + home-manager。
       # 加新机器：nixos-generate-config 生成 hosts/<name>/hardware.nix，
-      # default.nix 写 stateVersion，再在下面加一个 mkHost 条目。
+      # default.nix 写 stateVersion；有 settings.nix + hardware-report.json 的
+      # 目录会自动成为 nixosConfigurations.<name>，无需再改 flake。
       mkHost =
         {
           hostname,
@@ -55,7 +50,7 @@
             agenix.nixosModules.default
             disko.nixosModules.disko
             {
-              # mkDefault：installer host 的 settings.nix 会覆盖最终主机名。
+              # mkDefault：生成的 hosts/<hostname>/settings.nix 会覆盖最终主机名。
               networking.hostName = lib.mkDefault hostname;
 
               # `nix shell nixpkgs#...` / `nix-shell -p` 与系统锁定的 nixpkgs 一致
@@ -73,38 +68,35 @@
           ]
           ++ extraModules;
         };
-    in
-    {
-      nixosConfigurations = {
+
+      # 安装器在 hosts/<hostname>/ 生成 settings.nix + hardware-report.json，
+      # 这个目录就自动成为 nixosConfigurations.<hostname>。已提交到仓库的
+      # 真机配置也会被 nix flake check / CI 覆盖。
+      generatedHostNames = builtins.filter (
+        name:
+        builtins.pathExists (hostsDir + "/${name}/settings.nix")
+        && builtins.pathExists (hostsDir + "/${name}/hardware-report.json")
+      ) (builtins.attrNames (builtins.readDir hostsDir));
+      generatedHosts = builtins.listToAttrs (
+        map (name: {
+          name = name;
+          value = mkHost {
+            hostname = name;
+            extraModules = [ (hostsDir + "/${name}") ];
+          };
+        }) generatedHostNames
+      );
+      staticHosts = {
         # 真机：MECHREVO 无界14，btrfs 子卷 + LUKS，systemd-boot
         wujie14 = mkHost {
           hostname = "wujie14";
           extraModules = [ ./hosts/wujie14 ];
         };
-
-        # 测试 VM：BIOS + GRUB，ext4 根分区（UUID 绑定当前 VM）
-        vm = mkHost {
-          hostname = "nixos-vm";
-          extraModules = [ ./hosts/vm ];
-        };
-
-        # libvirt 实验机：UEFI + systemd-boot + disko（/dev/vda），桌面/3D
-        lab = mkHost {
-          hostname = "nixos-lab";
-          extraModules = [ ./hosts/lab ];
-        };
-      }
-      // lib.optionalAttrs installerFilesExist {
-        # 安装器目标机：磁盘/加密/mesh 全部来自现场生成的 settings.nix，
-        # 硬件来自 nixos-facter 报告（nixpkgs 内置 hardware.facter 模块）。
-        installer = mkHost {
-          hostname = "installer";
-          extraModules = [ ./hosts/installer ];
-        };
       };
-
-      # `nix build .#vm` 的快捷方式
-      packages.${system}.vm = self.nixosConfigurations.vm.config.system.build.vm;
+    in
+    {
+      # generatedHosts 同名时覆盖 staticHosts（重装后以新生成的配置为准）。
+      nixosConfigurations = staticHosts // generatedHosts;
 
       formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt;
 
@@ -125,7 +117,6 @@
               pkgs.nh
               pkgs.nix-output-monitor
               pkgs.age
-              pkgs.nixos-anywhere
               pkgs.disko
               pkgs.shellcheck
               agenix.packages.${system}.default
@@ -154,14 +145,9 @@
           };
         };
 
-      # nix flake check --no-build 覆盖三台机器的完整 eval
-      checks.${system} = {
-        wujie14 = self.nixosConfigurations.wujie14.config.system.build.toplevel;
-        vm = self.nixosConfigurations.vm.config.system.build.toplevel;
-        lab = self.nixosConfigurations.lab.config.system.build.toplevel;
-      }
-      // lib.optionalAttrs installerFilesExist {
-        installer = self.nixosConfigurations.installer.config.system.build.toplevel;
-      };
+      # nix flake check --no-build 覆盖所有已提交/已生成的 host
+      checks.${system} = builtins.mapAttrs (
+        _: cfg: cfg.config.system.build.toplevel
+      ) self.nixosConfigurations;
     };
 }

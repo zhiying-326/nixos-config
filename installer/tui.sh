@@ -70,6 +70,8 @@ choose_disk() {
   done
   sel=$(gum choose --height 15 --header "$(t 'Select the target disk (the WHOLE disk will be erased)' '选择目标磁盘（整盘将被清空）')" "${labels[@]}") || die "$(t 'cancelled' '已取消')"
   DISK=${sel%% *}
+  # 选盘后立刻校验（整盘/非 live/未挂载/容量），别让用户填完密码才失败。
+  validate_disk
 }
 
 gum style --border rounded --padding "0 2" \
@@ -86,11 +88,14 @@ HOSTNAME=""
 while :; do
   HOSTNAME=$(prompt_text "$(t 'Hostname' '主机名')" "wujie14")
   if hostname_valid "$HOSTNAME"; then break; fi
-  warn "$(t 'Invalid hostname (letters, digits, hyphen)' 'hostname 不合法（字母数字与连字符）'): $HOSTNAME"
+  warn "$(t 'Invalid hostname (start with a letter; letters, digits, hyphen)' 'hostname 不合法（以字母开头；字母数字与连字符）'): $HOSTNAME"
 done
+log "$(t "Note: flake host will be '$HOSTNAME'; rebuild with /etc/nixos#$HOSTNAME." "提示：flake host 将与 hostname 同名（$HOSTNAME）；日后 rebuild 用 /etc/nixos#$HOSTNAME。")"
 
 MESH=$(ask_yes_no "$(t 'Install mesh (mihomo + EasyTier)? Requires an age key' '安装 mesh（mihomo + EasyTier）？需要 age key')" no)
 if [ "$MESH" = "true" ]; then
+  # age-keygen 在下面的校验循环里用；不在 devShell 里运行时提前给出明确错误。
+  require_cmds age age-keygen
   while :; do
     AGE_KEY=$(prompt_text "$(t 'Path to the age key (USB stick or mount point)' 'age key 路径（U 盘或临时挂载点）')" "/run/media/wzy/USB/keys.txt")
     if [ -r "$AGE_KEY" ] && age-keygen -y "$AGE_KEY" >/dev/null 2>&1; then break; fi
@@ -101,6 +106,9 @@ if [ "$MESH" = "true" ]; then
     if ipv4_valid "$MESH_IPV4"; then break; fi
     warn "$(t 'Invalid IPv4 (need a usable host address in CIDR form)' 'IPv4 不合法（需要可用主机地址的 CIDR）'): $MESH_IPV4"
   done
+fi
+if [ "$MESH" = "true" ] && [ "$ENCRYPT" = "false" ]; then
+  warn "$(t 'mesh without LUKS: the age key and mesh secrets will be stored unencrypted on disk' 'mesh 且未启用 LUKS：age 私钥和 mesh secrets 将明文落盘')"
 fi
 
 if [ "$DRY_RUN" = "true" ]; then
@@ -116,9 +124,12 @@ fi
 # 汇总确认：只显示路径与开关，不显示任何密码。
 profile="desktop"
 if [ "$MESH" = "true" ]; then profile="desktop + mesh"; fi
+partitions=$(disk_partitions)
 summary=$(printf '%s\n' \
   "$(t 'Target disk' '目标磁盘'): $DISK" \
-  "          $(lsblk -dnro MODEL,SERIAL,SIZE "$DISK" 2>/dev/null)" \
+  "          $(lsblk -dnro MODEL,SERIAL,SIZE "$DISK" 2>/dev/null | sed 's/\\x20/ /g')" \
+  "$(t 'Existing partitions' '现有分区'):" \
+  "$partitions" \
   "$(t 'LUKS encryption' 'LUKS 加密'): $ENCRYPT" \
   "$(t 'Hostname' '主机名'):   $HOSTNAME" \
   "$(t 'Profile' '配置'):     $profile")
@@ -142,5 +153,9 @@ if [ "$DRY_RUN" != "true" ]; then
   if gum confirm --default=yes "$(t 'Installation complete. Reboot into the new system now?' '安装完成，现在重启进入新系统？')"; then
     reboot
   fi
-  log "$(t 'Reboot manually later; the new system config is in /etc/nixos (host: installer)' '稍后手动重启即可；新系统配置在 /etc/nixos（host: installer）')"
+  if [ "${INSTALLER_EXPORT_HOME:-1}" != "0" ]; then
+    log "$(t "Reboot manually later; config is in /etc/nixos/hosts/$HOSTNAME (flake attr: $HOSTNAME), and the repo copy is in ~/nixos-config." "稍后手动重启即可；配置在 /etc/nixos/hosts/$HOSTNAME（flake attr: $HOSTNAME），repo 副本在 ~/nixos-config。")"
+  else
+    log "$(t "Reboot manually later; config is in /etc/nixos/hosts/$HOSTNAME (flake attr: $HOSTNAME)." "稍后手动重启即可；配置在 /etc/nixos/hosts/$HOSTNAME（flake attr: $HOSTNAME）。")"
+  fi
 fi

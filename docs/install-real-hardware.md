@@ -18,22 +18,23 @@
 
 | 路径 | 主机 | 硬件 | 适用 |
 |---|---|---|---|
-| **A 交互式安装器**（推荐） | `installer` | nixos-facter 自动探测 | 快速重装、新机器 |
+| **A 交互式安装器**（推荐） | `<hostname>`（TUI 输入值） | nixos-facter 自动探测 | 快速重装、新机器 |
 | **B 手工安装**（备选） | `wujie14` | 手写机型调优 | 保留本机 AMD 调优 |
 
-- `installer` 现也按 facter 报告做**机型自适应调优**：CPU 厂商→
+- 安装器生成的 host 也按 facter 报告做**机型自适应调优**：CPU 厂商→
   `amd_pstate=active`/microcode/kvm（facter 自动）+ 显式 kvm-amd/kvm-intel，
   自带 sof/alsa 固件，zram=min(RAM/2, 8 GiB)。`wujie14` 是手写同类调优。
 - **分区标签不同**：disko（路径 A）用 `disk-main-ESP`/`disk-main-root`，
-  wujie14（路径 B）用 `NIXOS-ESP`/`NIXOS-LUKS`。装完后**不能直接互换主机**，
-  日后 rebuild 用各自的主机名（`#installer` 或 `#wujie14`）。
-- 调优已大致对齐；主要剩余差异是分区标签与主机名。仍可按需走路径 B。
+  wujie14（路径 B）用 `NIXOS-ESP`/`NIXOS-LUKS`。装完后**不能直接互换主机**：
+  路径 A 用 `/etc/nixos#<hostname>`（目录 `hosts/<hostname>`），路径 B 用
+  `#wujie14`。
+- 调优已大致对齐；主要剩余差异是分区标签与 flake host 名。仍可按需走路径 B。
 
 ## 路径 A：交互式安装器（curl + gum）
 
 **前提**：x86_64 + **UEFI** 启动 + 联网 + **Secure Boot 关闭** + 内存 ≥8 GiB
-（低内存见下方）。先备份目标盘数据与 age 私钥。只清空选中的目标盘，
-Windows 在另一块盘不受影响。
+（低内存见下方）+ 目标盘 ≥20 GiB（桌面闭包解包约 10.4 GiB）。先备份目标盘数据与
+age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响。
 
 1. 官方 NixOS live ISO（minimal 即可）以 UEFI 启动，`nmtui` 联网。
 2. 运行：
@@ -43,8 +44,10 @@ Windows 在另一块盘不受影响。
    ```
 
 3. gum TUI 依次选择：语言（默认 English，控制台无中文字体）→ 目标盘
-   （选 2.05T Topmore，by-id）→ LUKS（默认开）+ 密码 → hostname → 是否 mesh
-   → wzy/root 密码 → 汇总 → 输入 `ERASE` 确认清盘。
+   （选 2.05T Topmore，by-id；会显示现有分区）→ LUKS（默认开）+ 密码 → hostname
+   → 是否 mesh → wzy/root 密码 → 汇总 → 输入 `ERASE` 确认清盘。
+   **hostname 同时也是 flake host 名**；安装器生成 `hosts/<hostname>/` 并安装
+   `#<hostname>`。不要拿它去切 repo 里旧的 manual `#wujie14`（磁盘布局不同）。
 4. 后端自动：facter 报告 → **清盘前 eval** → disko 分区/LUKS/btrfs → 复制配置到
    `/mnt/etc/nixos` →（mesh）复制 age key → `nixos-install` → `chpasswd` → umount。
 5. 重启，UEFI 启动菜单选 `Linux Boot Manager`/`NixOS`，输 LUKS 密码，登录 `wzy`。
@@ -53,10 +56,12 @@ Windows 在另一块盘不受影响。
 内置——安装时你现场提供备份副本：插 U 盘（自动挂载到 `/run/media/...`）、挂载
 NAS（NFS/SMB）或先 scp 到 live 环境，然后在 TUI 的 “age key 路径” 填该文件路径。
 安装器从该路径读取、校验（公钥匹配 `secrets/agenix-rules.nix` 且能解密现有
-secrets），再复制到目标 `/var/lib/age/keys.txt`（0600 root）。不装 mesh 则不需要。
+secrets），校验通过后先缓存到 `/run`（0600）再复制到目标
+`/var/lib/age/keys.txt`（0600 root）；即使源 U 盘中途拔掉也不会影响安装。
+不装 mesh 则不需要。mesh + 不启用 LUKS 会警告（key 将明文落盘）。
 
 **低内存（≲8 GiB）会 OOM**：minimal ISO 的可写 store 是 ~50%RAM 的 tmpfs 且无 swap。
-运行安装器前先手动缓解（或加内存）：
+安装器 preflight 会检测并警告；运行前先手动缓解（或加内存）：
 
 ```bash
 modprobe zram
@@ -65,11 +70,20 @@ mkswap /dev/zram0 && swapon /dev/zram0
 mount -o remount,size=10G /nix/.rw-store
 ```
 
-装的是 `installer` 主机，配置留在目标盘 `/etc/nixos`；日后升级：
+装的是 `<hostname>` 主机，配置在目标盘 `/etc/nixos/hosts/<hostname>`；生成目录里
+的 `default.nix`/`hardware.nix`/`disk.nix` 来自 `hosts/installer` 模板，`settings.nix`
+和 `hardware-report.json` 是现场生成。`NH_FLAKE` 已覆盖为
+`/etc/nixos#<hostname>`，日后升级：
 
 ```bash
-sudo nixos-rebuild switch --flake /etc/nixos#installer
+nh os switch
+# 等价于（未用 nh 时）：
+sudo nixos-rebuild switch --flake /etc/nixos#<hostname>
 ```
+
+安装完成后安装器还会把 repo 复制到 `/home/wzy/nixos-config`，并用生成的
+`hosts/<hostname>` 覆盖同名目录；首启后 `git diff` 检查并 commit/push。安装器
+不会自动 commit/push；设置 `INSTALLER_EXPORT_HOME=0` 可关闭这一步。
 
 设计与实现细节见 [installer-design.md](installer-design.md)。
 
@@ -176,7 +190,7 @@ nixos-enter --root /mnt -c 'passwd wzy; passwd root'
 ```
 
 SSH 默认只允许密钥登录（`wzy` 和 root 的 `authorizedKeys` 在
-`modules/ssh-keys.nix`，wujie14 与 installer 共用）；密码只用于本地图形登录、sudo 和 keyring 解锁。
+`modules/ssh-keys.nix`，wujie14 与生成的 host 共用）；密码只用于本地图形登录、sudo 和 keyring 解锁。
 LUKS 密码是安装时单独指定的。
 
 系统密钥（mihomo 配置、EasyTier 网络密钥）由 agenix 加密，新机器必须在
@@ -191,12 +205,12 @@ install -m 600 -o root -g root /path/to/age-keys.txt /mnt/var/lib/age/keys.txt
 `/home` 设为 `neededForBoot`。
 
 这个私钥请离线备份；丢失后需要重新生成并重新加密 secrets/ 下的文件。
-VM 同样需要把该文件复制到 `/var/lib/age/keys.txt`。
+其他新机器/测试环境同样需要把该文件复制到 `/var/lib/age/keys.txt`。
 
 ## 5. 重启与首次启动
 
 > 路径 A 的安装器已自动 umount 并提示重启；以下首次启动说明两路径通用，
-> 但 rebuild 主机名不同（路径 A 用 `#installer`，路径 B 用 `#wujie14`）。
+> 但 rebuild 的 flake attr 不同（路径 A 用 `#<hostname>`，路径 B 用 `#wujie14`）。
 
 ```bash
 umount -R /mnt
@@ -231,7 +245,7 @@ sudo nixos-rebuild switch --flake .#wujie14
 sudo systemd-cryptenroll \
   --tpm2-device=auto \
   --tpm2-pcrs=0+7 \
-  /dev/disk/by-partlabel/NIXOS-LUKS   # 路径 A（installer）为 disk-main-root
+  /dev/disk/by-partlabel/NIXOS-LUKS   # 路径 A（安装器生成）为 disk-main-root
 ```
 
 然后在 `hosts/wujie14/disk.nix` 的 LUKS 配置里加：
