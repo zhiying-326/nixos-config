@@ -13,8 +13,10 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-      - name: Evaluate both hosts
+      - name: Evaluate hosts
         run: nix flake check --no-build
+      - name: Evaluate installer fixture
+        run: ./installer/ci-eval.sh
       - name: Check formatting
         run: nix develop -c nixfmt --check $(git ls-files '*.nix')
       - name: Shellcheck installer scripts
