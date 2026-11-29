@@ -34,6 +34,10 @@ step_done() {
   [ "$PROGRESS_MODE" = true ] || return 0
   jq -cn --arg id "$1" '{type:"step",id:$id,state:"done"}'
 }
+step_skip() {
+  [ "$PROGRESS_MODE" = true ] || return 0
+  jq -cn --arg id "$1" --arg label "$2" '{type:"step",id:$id,label:$label,state:"skip"}'
+}
 emit_done() {
   [ "$PROGRESS_MODE" = true ] || return 0
   jq -cn --argjson ok "$1" --arg msg "$2" '{type:"done",ok:$ok,msg:$msg}'
