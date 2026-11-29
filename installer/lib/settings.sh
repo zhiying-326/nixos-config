@@ -59,33 +59,27 @@ validate_answers() {
 #      合并进 boot.initrd.luks.devices，启动时引用不存在的文件）。
 write_settings() {
   local dest=$1 with_keyfile=$2
-  local mesh_ipv4_line="" easytier_line="" keyfile_line=""
+  local mesh_import_line="" mesh_ipv4_line="" keyfile_line=""
   if [ "$MESH" = "true" ]; then
-    mesh_ipv4_line="    meshIpv4 = \"$MESH_IPV4\";"
-    easytier_line="  services.easytier.instances.main.settings.ipv4 = \"$MESH_IPV4\";"
+    mesh_import_line=$'  imports = [ ../../profiles/mesh.nix ];\n\n'
+    mesh_ipv4_line=$'\n'"    meshIpv4 = \"$MESH_IPV4\";"
   fi
   if [ "$with_keyfile" = "yes" ] && [ "$ENCRYPT" = "true" ]; then
-    keyfile_line="    luksKeyFile = \"$LUKS_KEYFILE\";"
+    keyfile_line=$'\n'"    luksKeyFile = \"$LUKS_KEYFILE\";"
   fi
   mkdir -p "$(dirname "$dest")"
   cat >"$dest" <<EOF
 # 由 NixOS 交互式安装器生成（$(date -Is)）。不含密码与 age key 内容。
 # 重新安装会覆盖；日常修改请直接编辑本文件后 nixos-rebuild。
-{ lib, ... }:
+{ ... }:
 {
-  imports = lib.optional $MESH ../../profiles/mesh.nix;
-
-  networking.hostName = "$HOSTNAME";
+${mesh_import_line}  networking.hostName = "$HOSTNAME";
 
   installer = {
     disk = "$DISK";
     encrypt = $ENCRYPT;
-    mesh = $MESH;
-$mesh_ipv4_line
-$keyfile_line
+    mesh = $MESH;$mesh_ipv4_line$keyfile_line
   };
-
-$easytier_line
 }
 EOF
 }

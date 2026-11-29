@@ -19,5 +19,7 @@ jobs:
         run: ./installer/ci-eval.sh
       - name: Check formatting
         run: nix develop -c nixfmt --check $(git ls-files '*.nix')
+      - name: Check dead code
+        run: nix develop -c deadnix --fail $(git ls-files '*.nix')
       - name: Shellcheck installer scripts
         run: nix develop -c shellcheck -x install.sh installer/*.sh installer/lib/*.sh

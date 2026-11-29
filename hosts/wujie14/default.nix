@@ -51,34 +51,43 @@ in
     };
   };
 
-  config = {
-    # 首次安装时使用的 NixOS 版本，升级后不要改。
-    system.stateVersion = "26.05";
+  config = lib.mkMerge [
+    {
+      # 首次安装时使用的 NixOS 版本，升级后不要改。
+      # 2026-11 全盘重装，状态全新，随安装版本升到 26.11。
+      system.stateVersion = "26.11";
 
-    # 生成目录 hosts/<hostname>/ 的 flake attr 就是 hostname；nh os switch
-    # 默认按本机 hostname 选 attr，两者一致。NH_FLAKE 仍显式指向目标机自己的
-    # /etc/nixos，避免 repo 里同名 manual host 干扰已安装系统的切换。
-    home-manager.users.wzy.home.sessionVariables.NH_FLAKE =
-      lib.mkForce "/etc/nixos#${config.networking.hostName}";
+      # 生成目录 hosts/<hostname>/ 的 flake attr 就是 hostname；nh os switch
+      # 默认按本机 hostname 选 attr，两者一致。NH_FLAKE 仍显式指向目标机自己的
+      # /etc/nixos，避免 repo 里同名 manual host 干扰已安装系统的切换。
+      home-manager.users.wzy.home.sessionVariables.NH_FLAKE =
+        lib.mkForce "/etc/nixos#${config.networking.hostName}";
 
-    assertions = [
-      {
-        assertion = lib.hasPrefix "/dev/disk/by-" cfg.disk;
-        message = "installer.disk 必须使用 /dev/disk/by-id/ 或 by-path/ 稳定路径，不要写死 nvmeXnY/sdX。";
-      }
-      {
-        assertion = !cfg.mesh || cfg.meshIpv4 != null;
-        message = "installer.mesh = true 时必须设置 installer.meshIpv4。";
-      }
-      {
-        assertion =
-          cfg.meshIpv4 == null
-          || builtins.match "([0-9]{1,3}\\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])" cfg.meshIpv4 != null;
-        message = "installer.meshIpv4 必须是 CIDR 格式，例如 10.126.126.2/24。";
-      }
-    ];
+      assertions = [
+        {
+          assertion = lib.hasPrefix "/dev/disk/by-" cfg.disk;
+          message = "installer.disk 必须使用 /dev/disk/by-id/ 或 by-path/ 稳定路径，不要写死 nvmeXnY/sdX。";
+        }
+        {
+          assertion = !cfg.mesh || cfg.meshIpv4 != null;
+          message = "installer.mesh = true 时必须设置 installer.meshIpv4。";
+        }
+        {
+          assertion =
+            cfg.meshIpv4 == null
+            || builtins.match "([0-9]{1,3}\\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])" cfg.meshIpv4 != null;
+          message = "installer.meshIpv4 必须是 CIDR 格式，例如 10.126.126.2/24。";
+        }
+      ];
 
-    # 目标盘是 btrfs；每月校验数据完整性。
-    services.btrfs.autoScrub.enable = true;
-  };
+      # 目标盘是 btrfs；每月校验数据完整性。
+      services.btrfs.autoScrub.enable = true;
+    }
+    # mesh IPv4 单一事实来源：由 installer.meshIpv4 推导，settings.nix
+    # 不再双写 services.easytier。模块级 mkIf：mesh=false 时整块丢弃，
+    # 不引用未导入的 easytier 选项。
+    (lib.mkIf cfg.mesh {
+      services.easytier.instances.main.settings.ipv4 = cfg.meshIpv4;
+    })
+  ];
 }
