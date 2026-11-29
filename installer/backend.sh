@@ -28,6 +28,7 @@ usage() {
 Usage: installer/backend.sh [--config FILE] [options]
   --config FILE     JSON answers (see installer/example-config.json; no passwords)
   --dry-run         generate config and print the disko script only; no disk changes
+                    (with --progress: JSONL events, preflight -> eval -> disko dry-run)
   --progress        emit JSONL progress events on stdout (for the Loom frontend)
   --yes-erase       explicitly confirm wiping (equiv. config.confirm="ERASE")
   --disk PATH       /dev/disk/by-id/... (overrides config)
@@ -40,6 +41,8 @@ Query subcommands (no install, no root/preflight; for frontends like Loom):
   backend.sh list-disks --json        candidate disks as JSON [{path,size,model,serial,tran}]
                                       (tran = interface, e.g. nvme/sata/usb; may be "")
   backend.sh validate --config FILE   {ok, errors:[{field,msg}]} via the install validators
+  backend.sh preflight --json         environment report {checks:[{id,label,ok,detail,fatal}]}
+                                      (reports only; exit 0 even when checks fail)
 Passwords: INSTALLER_LUKS_PASSWORD / INSTALLER_WZY_PASSWORD / INSTALLER_ROOT_PASSWORD;
 if unset and a TTY+gum is available, prompt interactively. Never written to files/logs/argv.
 EOF
@@ -125,9 +128,25 @@ cmd_validate() {
   jq -n --argjson errors "$_VALIDATE_ERRORS" '{ok: ($errors | length == 0), errors: $errors}'
 }
 
+# 环境报告（不安装、不需 root/live）：preflight_report 每行一个检查 JSON，
+# 这里组装成 {"checks":[...]}。检查失败不改退出码，结果都在 JSON 里。
+cmd_preflight() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) ;;
+      -h | --help) usage; return 0 ;;
+      *) die "unknown argument: $1 (see --help)" ;;
+    esac
+    shift
+  done
+  require_cmds jq
+  preflight_report | jq -s '{checks: .}'
+}
+
 case "${1:-}" in
   list-disks) shift; trap - ERR; cmd_list_disks "$@"; exit $? ;;
   validate) shift; trap - ERR; cmd_validate "$@"; exit $? ;;
+  preflight) shift; trap - ERR; cmd_preflight "$@"; exit $? ;;
 esac
 
 CONFIG_FILE="" YES_ERASE=false confirm=""
