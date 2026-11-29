@@ -1,4 +1,4 @@
-//! Wizard state machine (M1): a linear, conditional question flow that mirrors
+//! Wizard state machine: a linear, conditional question flow that mirrors
 //! the gum `tui.sh`, then hands the terminal to the backend for the install.
 //!
 //! Screens: Disk -> Encrypt -> Hostname -> Mesh -> [AgeKey -> MeshIpv4] ->
@@ -6,19 +6,23 @@
 //!
 //! The frontend does format-level validation (hostname/CIDR shape, non-empty,
 //! password match); the backend `validate` is authoritative for environment
-//! checks (disk mounted/live/size, age key validity) and runs on entering Summary.
+//! checks (disk mounted/live/size, age key validity) and runs on entering
+//! Summary. M3 adds: stage breadcrumbs, password strength scoring, a dry-run
+//! mode, and a background `preflight` environment panel on Summary.
 
 use std::path::PathBuf;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use ratatui::crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use tui_input::Input;
 use tui_input::backend::crossterm::to_input_request;
 use zeroize::Zeroizing;
 
 use crate::backend::{
-    self, Disk, InstallConfig, InstallMsg, Passwords, ProgressEvent, ValidationReport,
+    self, Disk, EnvCheck, InstallConfig, InstallMsg, Passwords, ProgressEvent, ValidationReport,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,6 +45,104 @@ pub enum Screen {
 pub enum PassPhase {
     First,
     Repeat,
+}
+
+/// Coarse wizard stage for the header breadcrumb (M3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    Disk,
+    Options,
+    Identity,
+    Security,
+    Review,
+}
+
+impl Stage {
+    pub const ALL: [Stage; 5] = [
+        Stage::Disk,
+        Stage::Options,
+        Stage::Identity,
+        Stage::Security,
+        Stage::Review,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Stage::Disk => "Disk",
+            Stage::Options => "Options",
+            Stage::Identity => "Identity",
+            Stage::Security => "Security",
+            Stage::Review => "Review",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|&s| s == self).unwrap_or(0)
+    }
+}
+
+/// Screen -> breadcrumb stage; Installing/Done have no stage (status line).
+pub fn stage_of(screen: Screen) -> Option<Stage> {
+    match screen {
+        Screen::Disk => Some(Stage::Disk),
+        Screen::Encrypt | Screen::Mesh => Some(Stage::Options),
+        Screen::Hostname | Screen::AgeKey | Screen::MeshIpv4 => Some(Stage::Identity),
+        Screen::LuksPass | Screen::WzyPass | Screen::RootPass => Some(Stage::Security),
+        Screen::Summary => Some(Stage::Review),
+        Screen::Installing | Screen::Done => None,
+    }
+}
+
+/// Password strength bucket for the meter (never shown/logged: the password).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Strength {
+    Weak,
+    Fair,
+    Strong,
+}
+
+impl Strength {
+    pub fn label(self) -> &'static str {
+        match self {
+            Strength::Weak => "weak",
+            Strength::Fair => "fair",
+            Strength::Strong => "strong",
+        }
+    }
+}
+
+/// Score one point each for: length >= 8, length >= 12, mixed case, a digit,
+/// a symbol (max 5). 0-1 = weak, 2-3 = fair, 4-5 = strong.
+pub fn password_strength(s: &str) -> Strength {
+    let len = s.chars().count();
+    let mut score = 0;
+    if len >= 8 {
+        score += 1;
+    }
+    if len >= 12 {
+        score += 1;
+    }
+    let lower = s.chars().any(|c| c.is_ascii_lowercase());
+    let upper = s.chars().any(|c| c.is_ascii_uppercase());
+    if lower && upper {
+        score += 1;
+    }
+    if s.chars().any(|c| c.is_ascii_digit()) {
+        score += 1;
+    }
+    if s.chars().any(|c| !c.is_ascii_alphanumeric()) {
+        score += 1;
+    }
+    match score {
+        0..=1 => Strength::Weak,
+        2..=3 => Strength::Fair,
+        _ => Strength::Strong,
+    }
+}
+
+/// Live repeat-phase hint: the repeat input must stay a prefix of the first.
+pub fn repeat_matches(first: &str, repeat: &str) -> bool {
+    first.starts_with(repeat)
 }
 
 /// Everything the user has answered. Passwords live only in memory (zeroized).
@@ -89,6 +191,10 @@ pub struct StepView {
     pub id: String,
     pub label: String,
     pub status: StepStatus,
+    /// When the backend reported `start` (for per-step durations).
+    pub started_at: Option<Instant>,
+    /// How long the step took once it finished (done/skip/fail).
+    pub took: Option<Duration>,
 }
 
 pub struct App {
@@ -108,10 +214,22 @@ pub struct App {
     pub pass_phase: PassPhase,
     pub error: Option<String>,
     pub validation: Option<ValidationReport>,
+    /// M3: evaluate-only mode (backend `--dry-run`, no disk changes).
+    pub dry_run: bool,
+    /// M3: environment panel state (preflight worker, drained like install).
+    pub env_checks: Option<Vec<EnvCheck>>,
+    pub env_error: Option<String>,
+    pub env_rx: Option<Receiver<Result<Vec<EnvCheck>, String>>>,
     pub steps: Vec<StepView>,
     pub install_log: Vec<String>,
     pub install_rx: Option<Receiver<InstallMsg>>,
     pub install_ok: Option<bool>,
+    /// M3: install clock for the elapsed mm:ss panel title.
+    pub install_started: Option<Instant>,
+    /// M3: ASCII spinner frame counter, advanced by `tick()`.
+    pub spinner_frame: usize,
+    /// M3: log scroll offset (lines above the tail) after a failed install.
+    pub log_scroll: usize,
 }
 
 impl App {
@@ -137,10 +255,17 @@ impl App {
             pass_phase: PassPhase::First,
             error: None,
             validation: None,
+            dry_run: false,
+            env_checks: None,
+            env_error: None,
+            env_rx: None,
             steps: Vec::new(),
             install_log: Vec::new(),
             install_rx: None,
             install_ok: None,
+            install_started: None,
+            spinner_frame: 0,
+            log_scroll: 0,
         }
     }
 
@@ -208,16 +333,94 @@ impl App {
             }
             Screen::Summary => {
                 self.erase_input.reset();
-                self.validation = match backend::validate(&self.backend, &self.build_config()) {
-                    Ok(r) => Some(r),
-                    Err(e) => {
-                        self.error = Some(format!("validate failed: {e:#}"));
-                        None
-                    }
-                };
+                self.refresh_checks();
             }
             _ => {}
         }
+    }
+
+    /// (Re)run authoritative validation + spawn the background preflight
+    /// worker. Used on entering Summary and on the `r` re-check key.
+    fn refresh_checks(&mut self) {
+        self.validation = match backend::validate(&self.backend, &self.build_config()) {
+            Ok(r) => Some(r),
+            Err(e) => {
+                self.error = Some(format!("validate failed: {e:#}"));
+                None
+            }
+        };
+        self.env_checks = None;
+        self.env_error = None;
+        let backend = self.backend.clone();
+        let (tx, rx) = mpsc::channel();
+        self.env_rx = Some(rx);
+        thread::spawn(move || {
+            let result = backend::preflight(&backend).map_err(|e| format!("{e:#}"));
+            let _ = tx.send(result);
+        });
+    }
+
+    /// Drain the env-check worker result (non-blocking), like install msgs.
+    pub fn drain_env(&mut self) {
+        let Some(rx) = &self.env_rx else { return };
+        match rx.try_recv() {
+            Ok(Ok(checks)) => {
+                self.env_checks = Some(checks);
+                self.env_rx = None;
+            }
+            Ok(Err(e)) => {
+                self.env_error = Some(e);
+                self.env_rx = None;
+            }
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => {
+                self.env_error = Some("environment check worker stopped unexpectedly".into());
+                self.env_rx = None;
+            }
+        }
+    }
+
+    /// Why the install must not start yet (None = environment is ready).
+    /// Fatal preflight failures and a failed/missing preflight block; the
+    /// memory warning (fatal=false) does not.
+    pub fn env_block_reason(&self) -> Option<String> {
+        if self.env_rx.is_some() {
+            return Some("environment checks still running — wait a moment".into());
+        }
+        if let Some(e) = &self.env_error {
+            return Some(format!("environment check failed: {e}"));
+        }
+        match &self.env_checks {
+            Some(checks) => checks
+                .iter()
+                .find(|c| c.fatal && !c.ok)
+                .map(|c| format!("environment not ready: {} ({})", c.label, c.detail)),
+            None => Some("environment checks unavailable — press r to retry".into()),
+        }
+    }
+
+    /// Advance time-based animation once per main-loop iteration, even when
+    /// no key events arrive. Elapsed times are derived from Instants at render.
+    pub fn tick(&mut self) {
+        self.spinner_frame = self.spinner_frame.wrapping_add(1);
+    }
+
+    /// Current breadcrumb stage (None on Installing/Done).
+    pub fn stage(&self) -> Option<Stage> {
+        stage_of(self.screen)
+    }
+
+    /// Elapsed install time for the panel title.
+    pub fn install_elapsed(&self) -> Option<Duration> {
+        self.install_started.map(|t| t.elapsed())
+    }
+
+    /// Label of the failed step, for the red failure banner.
+    pub fn failed_step(&self) -> Option<&str> {
+        self.steps
+            .iter()
+            .find(|s| s.status == StepStatus::Failed)
+            .map(|s| s.label.as_str())
     }
 
     pub fn build_config(&self) -> InstallConfig {
@@ -242,6 +445,7 @@ impl App {
     }
 
     /// Canonical install step checklist (mirrors backend run_install phases).
+    /// Dry-run keeps only the five evaluate-only steps (protocol v1.1).
     fn init_steps(&self) -> Vec<StepView> {
         let mut ids: Vec<(&str, &str)> = vec![
             ("preflight", "Preflight checks"),
@@ -259,11 +463,16 @@ impl App {
         ids.push(("passwords", "Set user passwords"));
         ids.push(("export", "Export config repo"));
         ids.push(("cleanup", "Unmount & finish"));
+        if self.dry_run {
+            ids.truncate(5);
+        }
         ids.into_iter()
             .map(|(id, label)| StepView {
                 id: id.into(),
                 label: label.into(),
                 status: StepStatus::Pending,
+                started_at: None,
+                took: None,
             })
             .collect()
     }
@@ -299,6 +508,16 @@ impl App {
                     step.status = status;
                     if !label.is_empty() {
                         step.label = label;
+                    }
+                    match status {
+                        StepStatus::Running => {
+                            step.started_at = Some(Instant::now());
+                            step.took = None;
+                        }
+                        StepStatus::Done | StepStatus::Skipped | StepStatus::Failed => {
+                            step.took = step.started_at.map(|t| t.elapsed());
+                        }
+                        StepStatus::Pending => {}
                     }
                 }
             }
@@ -363,10 +582,16 @@ impl App {
             Screen::Summary => self.on_summary(key),
             Screen::Installing => {
                 // Ignore keys while the backend runs; once finished (failed),
-                // allow quitting after reviewing the log.
+                // allow scrolling the log and quitting after review.
                 if self.install_rx.is_none() {
                     match key.code {
                         KeyCode::Esc | KeyCode::Char('q') => self.should_quit = true,
+                        KeyCode::Up | KeyCode::Char('k') => {
+                            self.log_scroll = (self.log_scroll + 1).min(self.install_log.len());
+                        }
+                        KeyCode::Down | KeyCode::Char('j') => {
+                            self.log_scroll = self.log_scroll.saturating_sub(1);
+                        }
                         _ => {}
                     }
                 }
@@ -424,7 +649,7 @@ impl App {
         }
     }
 
-    fn on_text(&mut self, key: ratatui::crossterm::event::KeyEvent) {
+    fn on_text(&mut self, key: KeyEvent) {
         // Dispatch by screen to the right input field.
         let screen = self.screen;
         match key.code {
@@ -478,7 +703,7 @@ impl App {
         }
     }
 
-    fn on_password(&mut self, key: ratatui::crossterm::event::KeyEvent) {
+    fn on_password(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Enter => self.advance_password(),
             KeyCode::Esc => {
@@ -533,23 +758,38 @@ impl App {
         }
     }
 
-    fn on_summary(&mut self, key: ratatui::crossterm::event::KeyEvent) {
+    fn on_summary(&mut self, key: KeyEvent) {
         match key.code {
+            // Hotkeys only while the confirm input is empty, so disk basenames
+            // containing 'd'/'r' (e.g. "vda") can still be typed as confirm.
+            KeyCode::Char('d') if self.erase_input.value().is_empty() => {
+                self.dry_run = !self.dry_run;
+            }
+            KeyCode::Char('r') if self.erase_input.value().is_empty() => {
+                self.refresh_checks();
+            }
             KeyCode::Enter => {
-                let ans = self.erase_input.value();
-                let base = self
-                    .answers
-                    .disk
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or("")
-                    .to_string();
-                if ans != "ERASE" && ans != base {
-                    self.error = Some("type ERASE (or the disk name) to confirm".into());
-                    return;
+                if !self.dry_run {
+                    let ans = self.erase_input.value();
+                    let base = self
+                        .answers
+                        .disk
+                        .rsplit('/')
+                        .next()
+                        .unwrap_or("")
+                        .to_string();
+                    if ans != "ERASE" && ans != base {
+                        self.error = Some("type ERASE (or the disk name) to confirm".into());
+                        return;
+                    }
                 }
                 if !self.validation.as_ref().map(|r| r.ok).unwrap_or(false) {
                     self.error = Some("fix the validation errors first (Esc to go back)".into());
+                    return;
+                }
+                // Fatal env failures block both real installs and dry runs.
+                if let Some(reason) = self.env_block_reason() {
+                    self.error = Some(reason);
                     return;
                 }
                 let config = self.build_config();
@@ -560,9 +800,17 @@ impl App {
                 };
                 self.steps = self.init_steps();
                 self.install_log.clear();
-                match backend::spawn_install_progress(&self.backend, &config, &passwords) {
+                self.log_scroll = 0;
+                self.spinner_frame = 0;
+                match backend::spawn_install_progress(
+                    &self.backend,
+                    &config,
+                    &passwords,
+                    self.dry_run,
+                ) {
                     Ok(rx) => {
                         self.install_rx = Some(rx);
+                        self.install_started = Some(Instant::now());
                         self.screen = Screen::Installing;
                     }
                     Err(e) => self.error = Some(format!("failed to start install: {e:#}")),
@@ -580,7 +828,8 @@ impl App {
     fn on_done(&mut self, code: KeyCode) {
         match code {
             KeyCode::Enter => {
-                if self.install_ok == Some(true) {
+                // Dry-run success never reboots: nothing was installed.
+                if self.install_ok == Some(true) && !self.dry_run {
                     // Reboot into the new system (best effort; needs root).
                     let _ = std::process::Command::new("reboot").status();
                 }
@@ -675,5 +924,58 @@ mod tests {
         assert_eq!(default_ipv4("vm"), "10.126.126.2/24");
         assert_eq!(default_ipv4("Arch"), "10.126.126.3/24");
         assert_eq!(default_ipv4("newnode"), "10.126.126.4/24");
+    }
+
+    #[test]
+    fn password_strength_scoring() {
+        assert_eq!(password_strength(""), Strength::Weak);
+        assert_eq!(password_strength("testpw"), Strength::Weak);
+        assert_eq!(password_strength("testpw1"), Strength::Weak); // 7 chars + digit
+        assert_eq!(password_strength("testpw12"), Strength::Fair); // len>=8 + digit
+        assert_eq!(password_strength("Test1234"), Strength::Fair); // + mixed case
+        assert_eq!(password_strength("abcdefghijklmnop"), Strength::Fair); // len>=12 only
+        assert_eq!(password_strength("Str0ng!Passw0rd"), Strength::Strong); // all five
+        assert_eq!(password_strength("Correct-Horse-9"), Strength::Strong);
+    }
+
+    #[test]
+    fn repeat_match_is_prefix() {
+        assert!(repeat_matches("hunter2", ""));
+        assert!(repeat_matches("hunter2", "hunt"));
+        assert!(repeat_matches("hunter2", "hunter2"));
+        assert!(!repeat_matches("hunter2", "hunter3"));
+        assert!(!repeat_matches("hunter2", "hunter22"));
+    }
+
+    #[test]
+    fn stage_mapping() {
+        assert_eq!(stage_of(Screen::Disk), Some(Stage::Disk));
+        assert_eq!(stage_of(Screen::Encrypt), Some(Stage::Options));
+        assert_eq!(stage_of(Screen::Mesh), Some(Stage::Options));
+        assert_eq!(stage_of(Screen::Hostname), Some(Stage::Identity));
+        assert_eq!(stage_of(Screen::AgeKey), Some(Stage::Identity));
+        assert_eq!(stage_of(Screen::MeshIpv4), Some(Stage::Identity));
+        assert_eq!(stage_of(Screen::LuksPass), Some(Stage::Security));
+        assert_eq!(stage_of(Screen::WzyPass), Some(Stage::Security));
+        assert_eq!(stage_of(Screen::RootPass), Some(Stage::Security));
+        assert_eq!(stage_of(Screen::Summary), Some(Stage::Review));
+        assert_eq!(stage_of(Screen::Installing), None);
+        assert_eq!(stage_of(Screen::Done), None);
+        assert_eq!(Stage::Review.index(), 4);
+    }
+
+    #[test]
+    fn dry_run_step_list_is_five() {
+        // Nonexistent backend: App::new degrades to a disk-list error, which
+        // is fine for exercising the pure step-list logic.
+        let mut app = App::new(PathBuf::from("/nonexistent-loom-backend"));
+        app.dry_run = true;
+        let steps = app.init_steps();
+        let ids: Vec<&str> = steps.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["preflight", "validate", "prepare", "facter", "eval"]);
+        app.dry_run = false;
+        assert_eq!(app.init_steps().len(), 11);
+        app.answers.mesh = true;
+        assert_eq!(app.init_steps().len(), 12);
     }
 }

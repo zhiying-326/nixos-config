@@ -1,13 +1,17 @@
-//! Backend protocol client (v0).
+//! Backend protocol client (v1.1).
 //!
 //! A backend is any executable that speaks the Loom protocol:
 //!
 //! ```text
-//! <backend> list-disks --json        -> Vec<Disk>
+//! <backend> list-disks --json        -> Vec<Disk> (tran added in v1.1, defaulted)
+//! <backend> preflight --json         -> environment checks (v1.1, runs without root)
 //! <backend> validate --config FILE   -> ValidationReport
-//! <backend> --config FILE --yes-erase --progress
+//! <backend> --config FILE --yes-erase --progress [--dry-run]
 //!                                    -> install, streaming JSONL events on stdout
 //! ```
+//!
+//! `--dry-run` (v1.1) runs only preflight/validate/prepare/facter/eval and
+//! changes no disks; passwords may still be passed (the backend ignores them).
 //!
 //! Passwords are NEVER part of the config JSON: they travel via
 //! `INSTALLER_*_PASSWORD` environment variables only, and are zeroized on drop.
@@ -48,6 +52,68 @@ pub struct Disk {
     pub size: String,
     pub model: String,
     pub serial: String,
+    /// Transport (v1.1): "nvme", "sata", "usb", …; defaulted so pre-v1.1
+    /// backends (no `tran` field) still parse.
+    #[serde(default)]
+    pub tran: String,
+}
+
+impl Disk {
+    /// Parse the human-readable size ("10 GiB", "512M", "1.8 TiB") into bytes
+    /// for the visual size bar. K/M/G/T mean 1024-based (lsblk convention);
+    /// KB/MB/GB/TB are 1000-based. Returns None for unparseable sizes.
+    pub fn size_bytes(&self) -> Option<u64> {
+        let s = self.size.trim();
+        // Split the leading number from the unit; lsblk writes "512M" with
+        // no space, other tools write "10 GiB".
+        let end = s
+            .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+            .unwrap_or(s.len());
+        let (num_s, unit) = s.split_at(end);
+        let num: f64 = num_s.parse().ok()?;
+        if !num.is_finite() || num < 0.0 {
+            return None;
+        }
+        let mult: f64 = match unit.trim() {
+            "B" | "" => 1.0,
+            "K" | "KiB" => 1024.0,
+            "M" | "MiB" => 1024.0 * 1024.0,
+            "G" | "GiB" => 1024.0 * 1024.0 * 1024.0,
+            "T" | "TiB" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
+            "KB" => 1e3,
+            "MB" => 1e6,
+            "GB" => 1e9,
+            "TB" => 1e12,
+            _ => return None,
+        };
+        Some((num * mult) as u64)
+    }
+}
+
+/// One environment check from `preflight --json` (v1.1).
+///
+/// Ids: root, arch, uefi, live, mnt, network, memory, tools. All checks are
+/// fatal except `memory` (warning only); a fatal failure blocks the install.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EnvCheck {
+    pub id: String,
+    pub label: String,
+    pub ok: bool,
+    #[serde(default)]
+    pub detail: String,
+    /// Missing `fatal` defaults to true: unknown failures must block wiping.
+    #[serde(default = "fatal_default")]
+    pub fatal: bool,
+}
+
+fn fatal_default() -> bool {
+    true
+}
+
+/// Envelope of `preflight --json`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PreflightReport {
+    pub checks: Vec<EnvCheck>,
 }
 
 /// One field-level validation error from `validate`.
@@ -86,6 +152,24 @@ pub fn list_disks(backend: &Path) -> Result<Vec<Disk>> {
         );
     }
     serde_json::from_slice(&out.stdout).context("backend list-disks returned invalid JSON")
+}
+
+/// Environment checks via `preflight --json` (v1.1). Runs without root;
+/// failing checks come back as `ok:false` rather than a non-zero exit.
+pub fn preflight(backend: &Path) -> Result<Vec<EnvCheck>> {
+    let out = Command::new(backend)
+        .args(["preflight", "--json"])
+        .output()
+        .with_context(|| format!("failed to run backend: {}", backend.display()))?;
+    if !out.status.success() {
+        bail!(
+            "backend preflight failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    let report: PreflightReport =
+        serde_json::from_slice(&out.stdout).context("backend preflight returned invalid JSON")?;
+    Ok(report.checks)
 }
 
 /// Authoritative validation via the backend (reuses the install validators).
@@ -137,10 +221,13 @@ pub enum InstallMsg {
 /// Spawn the install in a worker thread, streaming JSONL progress events back
 /// over a channel so the UI keeps rendering while the backend runs. Passwords
 /// go via environment only; stdout is piped (parsed), stderr/stdin discarded.
+/// With `dry_run`, `--dry-run` is appended and the backend only evaluates
+/// (preflight/validate/prepare/facter/eval) — no disk changes.
 pub fn spawn_install_progress(
     backend: &Path,
     config: &InstallConfig,
     pw: &Passwords,
+    dry_run: bool,
 ) -> Result<Receiver<InstallMsg>> {
     let path = write_temp_config(config)?;
     let backend = backend.to_path_buf();
@@ -151,8 +238,11 @@ pub fn spawn_install_progress(
         cmd.arg("--config")
             .arg(&path)
             .arg("--yes-erase")
-            .arg("--progress")
-            .env("INSTALLER_LUKS_PASSWORD", luks.as_str())
+            .arg("--progress");
+        if dry_run {
+            cmd.arg("--dry-run");
+        }
+        cmd.env("INSTALLER_LUKS_PASSWORD", luks.as_str())
             .env("INSTALLER_WZY_PASSWORD", wzy.as_str())
             .env("INSTALLER_ROOT_PASSWORD", root.as_str())
             .stdin(Stdio::null())
@@ -217,5 +307,58 @@ mod tests {
         let r: ValidationReport = serde_json::from_str(json).unwrap();
         assert!(!r.ok);
         assert_eq!(r.errors[0].field, "disk");
+    }
+
+    #[test]
+    fn disk_tran_defaults_for_old_backends() {
+        // Pre-v1.1 backend: no tran field at all.
+        let old = r#"{"path":"/dev/vda","size":"10 GiB","model":"FAKE","serial":"S1"}"#;
+        let d: Disk = serde_json::from_str(old).unwrap();
+        assert_eq!(d.tran, "");
+        // v1.1 backend: tran present.
+        let new =
+            r#"{"path":"/dev/nvme0n1","size":"500 GiB","model":"SSD","serial":"S2","tran":"nvme"}"#;
+        let d: Disk = serde_json::from_str(new).unwrap();
+        assert_eq!(d.tran, "nvme");
+    }
+
+    #[test]
+    fn disk_size_bytes_parses_units() {
+        let d = |size: &str| Disk {
+            path: String::new(),
+            size: size.into(),
+            model: String::new(),
+            serial: String::new(),
+            tran: String::new(),
+        };
+        assert_eq!(d("10 GiB").size_bytes(), Some(10 * 1024 * 1024 * 1024));
+        assert_eq!(d("512M").size_bytes(), Some(512 * 1024 * 1024));
+        assert_eq!(
+            d("1.8 TiB").size_bytes(),
+            Some((1.8 * 1024f64.powi(4)) as u64)
+        );
+        assert_eq!(d("2 TB").size_bytes(), Some(2_000_000_000_000));
+        assert_eq!(d("bogus").size_bytes(), None);
+        assert_eq!(d("10 XiB").size_bytes(), None);
+    }
+
+    #[test]
+    fn env_check_parses_preflight_report() {
+        let json = r#"{"checks":[
+            {"id":"root","label":"Running as root","ok":true,"detail":"uid 0","fatal":true},
+            {"id":"memory","label":"Enough memory","ok":false,"detail":"1.8 GiB","fatal":false}
+        ]}"#;
+        let r: PreflightReport = serde_json::from_str(json).unwrap();
+        assert_eq!(r.checks.len(), 2);
+        assert!(r.checks[0].ok);
+        assert!(r.checks[0].fatal);
+        assert_eq!(r.checks[0].detail, "uid 0");
+        assert!(!r.checks[1].ok);
+        assert!(!r.checks[1].fatal);
+        // Minimal check: detail/fatal defaulted (fatal=true is the safe default).
+        let min: EnvCheck =
+            serde_json::from_str(r#"{"id":"uefi","label":"UEFI","ok":false}"#).unwrap();
+        assert_eq!(min.detail, "");
+        assert!(min.fatal);
     }
 }

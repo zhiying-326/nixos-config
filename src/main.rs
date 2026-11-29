@@ -1,5 +1,6 @@
 mod app;
 mod backend;
+mod theme;
 mod ui;
 
 use std::io::{self, Stdout};
@@ -88,11 +89,15 @@ fn run(terminal: &mut Tui, mut app: App) -> Result<()> {
     loop {
         terminal.draw(|frame| ui::draw(frame, &app))?;
 
+        // Advance spinner/elapsed animation even without key events.
+        app.tick();
         // While installing, drain progress events from the backend worker
         // thread and keep rendering the progress panel (the TUI stays up).
         if app.screen == Screen::Installing {
             app.drain_install();
         }
+        // Env-check worker result (Summary preflight), same pattern.
+        app.drain_env();
 
         if event::poll(Duration::from_millis(250))? {
             let ev = event::read()?;

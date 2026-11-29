@@ -1,21 +1,44 @@
-//! Rendering. Pure function of `&App` — no state lives here.
+//! Rendering (M3). Pure function of `&App` — no state lives here.
 //!
-//! Layout: header (title + step) / body (screen widget) / error line / footer
-//! (key hints). Text fields use tui-input's official scroll + cursor pattern.
+//! Layout: 2-line header (brand + stage breadcrumb) / body (screen widget) /
+//! error line / footer (key hints). All cards use rounded borders and the
+//! indexed-color palette from `theme` (Linux-console safe). Text fields use
+//! tui-input's official scroll + cursor pattern.
 
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style, Stylize};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Gauge, List, ListItem, ListState, Paragraph};
+use ratatui::widgets::{Block, Gauge, Paragraph, Wrap};
 use tui_input::Input;
 
-use crate::app::{App, PassPhase, Screen, StepStatus};
+use crate::app::{
+    App, PassPhase, Screen, Stage, StepStatus, StepView, Strength, password_strength,
+    repeat_matches,
+};
+use crate::backend::{Disk, EnvCheck};
+use crate::theme;
+
+/// Minimum usable terminal; below this only a centered warning is drawn.
+const MIN_WIDTH: u16 = 60;
+const MIN_HEIGHT: u16 = 20;
 
 pub fn draw(frame: &mut Frame, app: &App) {
     let area = frame.area();
+    if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
+        let msg = format!("terminal too small — need at least {MIN_WIDTH}×{MIN_HEIGHT}");
+        let rect = area.centered(
+            Constraint::Length(msg.chars().count() as u16),
+            Constraint::Length(1),
+        );
+        frame.render_widget(
+            Paragraph::new(Span::styled(msg, theme::warn())).alignment(Alignment::Center),
+            rect,
+        );
+        return;
+    }
     let [header, body, err, footer] = Layout::vertical([
-        Constraint::Length(1),
+        Constraint::Length(2),
         Constraint::Min(0),
         Constraint::Length(2),
         Constraint::Length(1),
@@ -29,28 +52,76 @@ pub fn draw(frame: &mut Frame, app: &App) {
 }
 
 fn render_header(frame: &mut Frame, area: Rect, app: &App) {
-    let [left, right] =
-        Layout::horizontal([Constraint::Min(0), Constraint::Length(12)]).areas(area);
+    let [line1, line2] =
+        Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(area);
+
+    // Line 1: brand left, version right.
+    let [brand, version] =
+        Layout::horizontal([Constraint::Min(0), Constraint::Length(8)]).areas(line1);
     frame.render_widget(
-        Paragraph::new(Line::from(vec!["Loom".bold(), " · NixOS installer".dim()])),
-        left,
+        Paragraph::new(Line::from(vec![
+            Span::styled("LOOM", theme::accent_bold()),
+            Span::styled(" · weave your system", theme::hint()),
+        ])),
+        brand,
     );
-    let step = if app.screen == Screen::Done {
-        "done".to_string()
-    } else if app.screen == Screen::Installing {
-        if app.install_ok == Some(false) {
-            "failed".to_string()
-        } else {
-            "installing".to_string()
+    frame.render_widget(
+        Paragraph::new(Span::styled(
+            concat!("v", env!("CARGO_PKG_VERSION")),
+            theme::hint(),
+        ))
+        .alignment(Alignment::Right),
+        version,
+    );
+
+    // Line 2: stage breadcrumb (wizard) or status line (installing/done).
+    let [crumb, step] =
+        Layout::horizontal([Constraint::Min(0), Constraint::Length(8)]).areas(line2);
+    if let Some(current) = app.stage() {
+        let mut spans = Vec::new();
+        for (i, s) in Stage::ALL.iter().enumerate() {
+            if i > 0 {
+                spans.push(Span::styled(" ─ ", theme::hint()));
+            }
+            let style = if s.index() < current.index() {
+                theme::past()
+            } else if *s == current {
+                theme::accent_bold()
+            } else {
+                theme::hint()
+            };
+            spans.push(Span::styled(s.name(), style));
         }
-    } else {
+        frame.render_widget(Paragraph::new(Line::from(spans)), crumb);
         let (n, total) = app.step_number();
-        format!("[{n}/{total}]")
-    };
-    frame.render_widget(
-        Paragraph::new(step.dim()).alignment(Alignment::Right),
-        right,
-    );
+        frame.render_widget(
+            Paragraph::new(Span::styled(format!("[{n}/{total}]"), theme::hint()))
+                .alignment(Alignment::Right),
+            step,
+        );
+    } else {
+        let (text, style) = match app.screen {
+            Screen::Installing => {
+                if app.install_ok == Some(false) {
+                    ("Installation failed".to_string(), theme::danger_bold())
+                } else {
+                    (
+                        format!("Installing {} …", app.answers.hostname),
+                        theme::accent(),
+                    )
+                }
+            }
+            Screen::Done => {
+                if app.dry_run {
+                    ("Dry run complete".to_string(), theme::accent_bold())
+                } else {
+                    ("✓ System woven".to_string(), theme::ok_bold())
+                }
+            }
+            _ => (String::new(), theme::hint()),
+        };
+        frame.render_widget(Paragraph::new(Span::styled(text, style)), crumb);
+    }
 }
 
 fn render_body(frame: &mut Frame, area: Rect, app: &App) {
@@ -61,36 +132,41 @@ fn render_body(frame: &mut Frame, area: Rect, app: &App) {
             area,
             "Enable LUKS full-disk encryption? (recommended)",
             app.answers.encrypt,
+            [
+                "A passphrase is typed at every boot to unlock the disk.",
+                "Recommended — protects your data if the machine is lost.",
+            ],
         ),
         Screen::Mesh => render_toggle(
             frame,
             area,
-            "Install mesh (mihomo + EasyTier)? Requires an age key",
+            "Install mesh (mihomo + EasyTier)?",
             app.answers.mesh,
+            [
+                "Mesh networking between your nodes (mihomo + EasyTier).",
+                "Requires an age key on a USB stick (asked next).",
+            ],
         ),
         Screen::Hostname => render_text(
             frame,
             area,
             "Hostname (also the flake host name)",
+            "letters, digits, hyphen; must start with a letter — e.g. wujie14",
             &app.hostname_input,
-            false,
-            "hostname",
         ),
         Screen::AgeKey => render_text(
             frame,
             area,
             "Path to the age key (USB stick or mount point)",
+            "a file on a mounted USB stick — e.g. /run/media/wzy/KEYS/age.key",
             &app.age_input,
-            false,
-            "age key path",
         ),
         Screen::MeshIpv4 => render_text(
             frame,
             area,
-            "EasyTier static IPv4 (CIDR; wujie14=.1, vm=.2, Arch=.3, new nodes from .4)",
+            "EasyTier static IPv4 (CIDR)",
+            "e.g. 10.126.126.4/24 — wujie14=.1 vm=.2 Arch=.3 new nodes from .4",
             &app.ipv4_input,
-            false,
-            "IPv4 CIDR",
         ),
         Screen::LuksPass => {
             render_password(frame, area, "LUKS passphrase (typed at every boot)", app)
@@ -104,124 +180,262 @@ fn render_body(frame: &mut Frame, area: Rect, app: &App) {
         Screen::RootPass => render_password(frame, area, "root password", app),
         Screen::Summary => render_summary(frame, area, app),
         Screen::Installing => render_install(frame, area, app),
-        Screen::Done => render_done(frame, area),
+        Screen::Done => render_done(frame, area, app),
     }
 }
 
-fn question(area: Rect, text: &str) -> (Rect, Rect) {
-    let [q, rest] = Layout::vertical([Constraint::Length(3), Constraint::Min(0)]).areas(area);
-    let _ = text;
-    (q, rest)
-}
+// --- Disk -----------------------------------------------------------------
 
-fn render_question(frame: &mut Frame, area: Rect, text: &str) {
-    frame.render_widget(
-        Paragraph::new(text)
-            .block(Block::bordered().border_style(Style::default().fg(Color::DarkGray))),
-        area,
-    );
-}
+/// Height of one disk card: border + model line + size bar + path line + border.
+const DISK_CARD_H: u16 = 5;
 
 fn render_disk(frame: &mut Frame, area: Rect, app: &App) {
-    let (q, list_area) = question(area, "");
-    render_question(
-        frame,
+    let [q, cards] = Layout::vertical([Constraint::Length(3), Constraint::Min(0)]).areas(area);
+    frame.render_widget(
+        Paragraph::new("Select the target disk — the WHOLE disk will be erased")
+            .block(theme::card_inner()),
         q,
-        "Select the target disk (the WHOLE disk will be erased)",
     );
 
     if let Some(e) = &app.disk_list_error {
         frame.render_widget(
-            Paragraph::new(format!("failed to list disks: {e}").red()).block(Block::bordered()),
-            list_area,
+            Paragraph::new(Span::styled(
+                format!("failed to list disks: {e}"),
+                theme::danger(),
+            ))
+            .block(theme::card_styled(theme::danger())),
+            cards,
         );
         return;
     }
     if app.disks.is_empty() {
         frame.render_widget(
             Paragraph::new("no usable target disk (live boot disk / zram / dm excluded)")
-                .block(Block::bordered()),
-            list_area,
+                .block(theme::card_inner()),
+            cards,
         );
         return;
     }
 
-    let items: Vec<ListItem> = app
+    // Window the cards around the selection (pure; no scroll state needed).
+    let visible = (cards.height / DISK_CARD_H).max(1) as usize;
+    let start = window_start(app.disk_sel, app.disks.len(), visible);
+    let max_bytes = app
         .disks
         .iter()
-        .map(|d| {
-            ListItem::new(vec![
-                Line::from(format!("{}  {}  ({})", d.model, d.size, d.serial)),
-                Line::from(d.path.clone()).dim(),
-            ])
-        })
-        .collect();
-    let list = List::new(items)
-        .block(Block::bordered())
-        .highlight_style(
-            Style::default()
-                .bg(Color::DarkGray)
-                .add_modifier(Modifier::BOLD),
-        )
-        .highlight_symbol("> ");
-    let mut state = ListState::default().with_selected(Some(app.disk_sel));
-    frame.render_stateful_widget(list, list_area, &mut state);
+        .filter_map(|d| d.size_bytes())
+        .max()
+        .unwrap_or(0);
+    let mut y = cards.y;
+    for (i, d) in app.disks.iter().enumerate().skip(start).take(visible) {
+        let rect = Rect::new(cards.x, y, cards.width, DISK_CARD_H);
+        render_disk_card(frame, rect, d, i == app.disk_sel, max_bytes);
+        y += DISK_CARD_H;
+    }
 }
 
-fn render_toggle(frame: &mut Frame, area: Rect, text: &str, value: bool) {
-    let (q, rest) = question(area, "");
-    render_question(frame, q, text);
-    let [choice, _] = Layout::vertical([Constraint::Length(3), Constraint::Min(0)]).areas(rest);
-    let yes = if value {
-        " yes ".bold().on_dark_gray()
+fn window_start(sel: usize, len: usize, visible: usize) -> usize {
+    if len <= visible {
+        return 0;
+    }
+    sel.saturating_sub(visible / 2).min(len - visible)
+}
+
+fn render_disk_card(frame: &mut Frame, area: Rect, d: &Disk, selected: bool, max_bytes: u64) {
+    let border = if selected {
+        theme::accent()
     } else {
-        " yes ".dim()
+        theme::hint()
     };
-    let no = if value {
-        " no ".dim()
+    let block = theme::card().border_style(border);
+    let marker = if selected {
+        Span::styled("▶ ", theme::accent_bold())
     } else {
-        " no ".bold().on_dark_gray()
+        Span::styled("○ ", theme::hint())
     };
+    let bold_white = Style::default()
+        .fg(Color::White)
+        .add_modifier(Modifier::BOLD);
+    let mut line1 = vec![marker, Span::styled(d.model.clone(), bold_white)];
+    match d.tran.to_ascii_lowercase().as_str() {
+        "nvme" => line1.push(Span::styled(" [NVMe]", theme::accent())),
+        "sata" => line1.push(Span::styled(" [SATA]", Style::default().fg(theme::INFO))),
+        "usb" => line1.push(Span::styled(" [USB]", theme::warn())),
+        "" => {}
+        other => line1.push(Span::styled(
+            format!(" [{}]", other.to_ascii_uppercase()),
+            theme::hint(),
+        )),
+    }
+    line1.push(Span::styled(format!("  {}", d.size), bold_white));
+
+    let bar = size_bar(d, max_bytes, selected);
+
+    let mut line3 = vec![Span::styled(
+        format!("{} · {}", d.path, d.serial),
+        theme::hint(),
+    )];
+    if d.tran.eq_ignore_ascii_case("usb") {
+        line3.push(Span::styled("  removable — double-check", theme::warn()));
+    }
     frame.render_widget(
-        Paragraph::new(Line::from(vec![yes, "   ".into(), no]))
-            .block(Block::bordered().border_style(Style::default().fg(Color::DarkGray))),
-        choice,
+        Paragraph::new(vec![Line::from(line1), bar, Line::from(line3)]).block(block),
+        area,
     );
 }
 
-fn render_text(
-    frame: &mut Frame,
-    area: Rect,
-    text: &str,
-    input: &Input,
-    masked: bool,
-    title: &str,
-) {
-    let (q, rest) = question(area, "");
-    render_question(frame, q, text);
-    let [input_area, _] = Layout::vertical([Constraint::Length(3), Constraint::Min(0)]).areas(rest);
-    render_input(frame, input_area, input, masked, title);
+/// Visual size comparison: a 20-cell bar relative to the largest disk.
+fn size_bar(d: &Disk, max_bytes: u64, selected: bool) -> Line<'static> {
+    const W: usize = 20;
+    match (d.size_bytes(), max_bytes) {
+        (Some(b), m) if m > 0 => {
+            let filled = (((b as f64 / m as f64) * W as f64).round() as usize).clamp(1, W);
+            let fill_style = if selected {
+                theme::accent()
+            } else {
+                Style::default().fg(Color::Gray)
+            };
+            Line::from(vec![
+                Span::styled("█".repeat(filled), fill_style),
+                Span::styled("░".repeat(W - filled), theme::hint()),
+            ])
+        }
+        _ => Line::from(Span::styled("size unknown", theme::hint())),
+    }
 }
 
-fn render_password(frame: &mut Frame, area: Rect, text: &str, app: &App) {
-    let (q, rest) = question(area, "");
-    let suffix = if app.pass_phase == PassPhase::Repeat {
-        " (repeat)"
+// --- Toggles ---------------------------------------------------------------
+
+fn render_toggle(frame: &mut Frame, area: Rect, title: &str, value: bool, explain: [&str; 2]) {
+    let [q, choice, desc, _] = Layout::vertical([
+        Constraint::Length(3),
+        Constraint::Length(1),
+        Constraint::Length(2),
+        Constraint::Min(0),
+    ])
+    .areas(area);
+    frame.render_widget(Paragraph::new(title).block(theme::card_inner()), q);
+    let (yes, no) = if value {
+        (
+            Span::styled("[ yes ]", theme::segment_on()),
+            Span::styled("[ no ]", theme::segment_off()),
+        )
     } else {
-        ""
+        (
+            Span::styled("[ yes ]", theme::segment_off()),
+            Span::styled("[ no ]", theme::segment_on()),
+        )
     };
-    render_question(frame, q, &format!("{text}{suffix}"));
-    let [input_area, _] = Layout::vertical([Constraint::Length(3), Constraint::Min(0)]).areas(rest);
+    frame.render_widget(
+        Paragraph::new(Line::from(vec![yes, Span::raw("   "), no])),
+        choice,
+    );
+    frame.render_widget(
+        Paragraph::new(vec![
+            Line::from(Span::styled(explain[0], theme::hint())),
+            Line::from(Span::styled(explain[1], theme::hint())),
+        ]),
+        desc,
+    );
+}
+
+// --- Text inputs -----------------------------------------------------------
+
+fn render_text(frame: &mut Frame, area: Rect, title: &str, hint: &str, input: &Input) {
+    let [input_area, hint_area, _] = Layout::vertical([
+        Constraint::Length(3),
+        Constraint::Length(2),
+        Constraint::Min(0),
+    ])
+    .areas(area);
+    render_input(
+        frame,
+        input_area,
+        input,
+        false,
+        Span::styled(format!(" {title} "), theme::hint()),
+        theme::card(),
+    );
+    frame.render_widget(
+        Paragraph::new(Span::styled(hint, theme::hint())).wrap(Wrap { trim: true }),
+        hint_area,
+    );
+}
+
+// --- Passwords -------------------------------------------------------------
+
+fn render_password(frame: &mut Frame, area: Rect, title: &str, app: &App) {
+    let phase = match app.pass_phase {
+        PassPhase::First => "enter (1/2)",
+        PassPhase::Repeat => "repeat (2/2)",
+    };
+    let [input_area, meter, match_area, _] = Layout::vertical([
+        Constraint::Length(3),
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Min(0),
+    ])
+    .areas(area);
     let active = if app.pass_phase == PassPhase::First {
         &app.pass_first
     } else {
         &app.pass_repeat
     };
-    render_input(frame, input_area, active, true, "password");
+    render_input(
+        frame,
+        input_area,
+        active,
+        true,
+        Span::styled(format!(" {title} — {phase} "), theme::hint()),
+        theme::card(),
+    );
+    let first = app.pass_first.value();
+    frame.render_widget(Paragraph::new(strength_line(first)), meter);
+    if app.pass_phase == PassPhase::Repeat {
+        let repeat = app.pass_repeat.value();
+        let line = if repeat.is_empty() {
+            Line::from(Span::styled("type it again to confirm", theme::hint()))
+        } else if repeat_matches(first, repeat) {
+            Line::from(Span::styled("✓ matches", theme::ok()))
+        } else {
+            Line::from(Span::styled("✗ differs so far", theme::danger()))
+        };
+        frame.render_widget(Paragraph::new(line), match_area);
+    }
+}
+
+/// Small colored strength bar (red/yellow/green) + label; never the password.
+fn strength_line(first: &str) -> Line<'static> {
+    const W: usize = 10;
+    if first.is_empty() {
+        return Line::from(vec![
+            Span::styled("strength ", theme::hint()),
+            Span::styled("░".repeat(W), theme::hint()),
+        ]);
+    }
+    let strength = password_strength(first);
+    let (filled, style) = match strength {
+        Strength::Weak => (3, theme::danger()),
+        Strength::Fair => (6, theme::warn()),
+        Strength::Strong => (W, theme::ok()),
+    };
+    Line::from(vec![
+        Span::styled("strength ", theme::hint()),
+        Span::styled("█".repeat(filled), style),
+        Span::styled("░".repeat(W - filled), theme::hint()),
+        Span::styled(format!(" {}", strength.label()), style),
+    ])
 }
 
 /// tui-input's official rendering: horizontal scroll + explicit cursor.
-fn render_input(frame: &mut Frame, area: Rect, input: &Input, masked: bool, title: &str) {
+fn render_input(
+    frame: &mut Frame,
+    area: Rect,
+    input: &Input,
+    masked: bool,
+    title: Span<'static>,
+    block: Block<'static>,
+) {
     let width = area.width.max(3) - 3;
     let scroll = input.visual_scroll(width as usize);
     let value = if masked {
@@ -231,7 +445,7 @@ fn render_input(frame: &mut Frame, area: Rect, input: &Input, masked: bool, titl
     };
     let para = Paragraph::new(value)
         .scroll((0, scroll as u16))
-        .block(Block::bordered().title(title));
+        .block(block.title(title));
     frame.render_widget(para, area);
     let cursor = if masked {
         input.value().chars().count()
@@ -242,125 +456,344 @@ fn render_input(frame: &mut Frame, area: Rect, input: &Input, masked: bool, titl
     frame.set_cursor_position((area.x + x as u16, area.y + 1));
 }
 
+// --- Summary ---------------------------------------------------------------
+
 fn render_summary(frame: &mut Frame, area: Rect, app: &App) {
     let a = &app.answers;
+    let env_h = match &app.env_checks {
+        Some(checks) => checks.len() as u16 + 2,
+        None => 3,
+    };
+    let confirm_h = if app.dry_run { 1 } else { 3 };
+    let [review, env, dry, confirm] = Layout::vertical([
+        Constraint::Min(8),
+        Constraint::Length(env_h),
+        Constraint::Length(1),
+        Constraint::Length(confirm_h),
+    ])
+    .areas(area);
+
+    // Review card: one line per section, then validation status.
     let profile = if a.mesh { "desktop + mesh" } else { "desktop" };
+    let value = Style::default().fg(Color::White);
+    let section = |label: &str, text: String| {
+        Line::from(vec![
+            Span::styled(format!("{label:<10}"), theme::hint()),
+            Span::styled(text, value),
+        ])
+    };
     let mut lines = vec![
-        Line::from(format!("Target disk: {}", a.disk)),
-        Line::from(format!("LUKS encryption: {}", a.encrypt)),
-        Line::from(format!("Hostname: {}", a.hostname)),
-        Line::from(format!("Profile: {profile}")),
+        section(
+            "Target",
+            format!("{} · LUKS {}", a.disk, if a.encrypt { "on" } else { "off" }),
+        ),
+        section("System", format!("{} · {}", a.hostname, profile)),
+        section(
+            "Mesh",
+            if a.mesh {
+                format!("{} · age key {}", a.mesh_ipv4, a.age_key)
+            } else {
+                "off".into()
+            },
+        ),
+        Line::from(vec![
+            Span::styled(format!("{:<10}", "Security"), theme::hint()),
+            Span::styled("passwords set ", value),
+            Span::styled("✓", theme::ok()),
+        ]),
+        Line::from(""),
     ];
-    if a.mesh {
-        lines.push(Line::from(format!("mesh IPv4: {}", a.mesh_ipv4)));
-        lines.push(Line::from(format!("age key: {}", a.age_key)));
-    }
-    lines.push(Line::from(""));
     if let Some(report) = &app.validation {
         if report.ok {
-            lines.push(Line::from("validation: ok".green()));
+            lines.push(Line::from(Span::styled("validation: ok ✓", theme::ok())));
         } else {
-            lines.push(Line::from(
-                "validation errors (Esc to go back and fix):".red(),
-            ));
+            lines.push(Line::from(Span::styled(
+                "validation errors (Esc to go back and fix):",
+                theme::danger(),
+            )));
             for e in &report.errors {
-                lines.push(Line::from(format!("  [{}] {}", e.field, e.msg).red()));
+                lines.push(Line::from(Span::styled(
+                    format!("  [{}] {}", e.field, e.msg),
+                    theme::danger(),
+                )));
             }
         }
     }
-
-    let [info, confirm] = Layout::vertical([Constraint::Min(0), Constraint::Length(3)]).areas(area);
     frame.render_widget(
-        Paragraph::new(lines).block(Block::bordered().title("Summary — review before wiping")),
-        info,
+        Paragraph::new(lines).block(theme::card_inner().title(Span::styled(
+            " Summary — review before wiping ",
+            theme::hint(),
+        ))),
+        review,
     );
-    render_input(
-        frame,
-        confirm,
-        &app.erase_input,
-        false,
-        "type ERASE to confirm",
+
+    // Environment panel (background preflight worker).
+    let env_lines: Vec<Line> = if let Some(checks) = &app.env_checks {
+        checks.iter().map(env_line).collect()
+    } else if let Some(e) = &app.env_error {
+        vec![Line::from(Span::styled(
+            format!("environment check failed: {e}"),
+            theme::danger(),
+        ))]
+    } else {
+        vec![Line::from(Span::styled(
+            "environment: checking…",
+            theme::hint(),
+        ))]
+    };
+    frame.render_widget(
+        Paragraph::new(env_lines)
+            .block(theme::card_inner().title(Span::styled(" Environment ", theme::hint()))),
+        env,
     );
+
+    // Dry-run toggle row.
+    let dry_line = if app.dry_run {
+        Line::from(Span::styled(
+            "Dry run: ON — evaluate only, no disk changes",
+            theme::accent_bold(),
+        ))
+    } else {
+        Line::from(Span::styled(
+            "Dry run: OFF — press d for an evaluate-only pass",
+            theme::hint(),
+        ))
+    };
+    frame.render_widget(Paragraph::new(dry_line), dry);
+
+    // Confirm: red danger input, or a plain hint when dry-running.
+    if app.dry_run {
+        frame.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                "Enter starts the dry run — no ERASE confirmation needed",
+                theme::hint(),
+            ))),
+            confirm,
+        );
+    } else {
+        let base = a.disk.rsplit('/').next().unwrap_or("");
+        render_input(
+            frame,
+            confirm,
+            &app.erase_input,
+            false,
+            Span::styled(
+                format!(" type ERASE (or {base}) to confirm "),
+                theme::danger_bold(),
+            ),
+            theme::card_styled(theme::danger()),
+        );
+    }
 }
 
+fn env_line(c: &EnvCheck) -> Line<'static> {
+    let (sym, style) = if c.ok {
+        ("✓", theme::ok())
+    } else if c.fatal {
+        ("✗", theme::danger())
+    } else {
+        ("✗", theme::warn())
+    };
+    let label_style = if c.ok {
+        Style::default().fg(Color::Gray)
+    } else {
+        style
+    };
+    let mut spans = vec![
+        Span::styled(format!("{sym} "), style),
+        Span::styled(c.label.clone(), label_style),
+    ];
+    if !c.detail.is_empty() {
+        spans.push(Span::styled(format!(" — {}", c.detail), theme::hint()));
+    }
+    Line::from(spans)
+}
+
+// --- Installing ------------------------------------------------------------
+
 fn render_install(frame: &mut Frame, area: Rect, app: &App) {
-    let resolved = app
-        .steps
-        .iter()
-        .filter(|s| matches!(s.status, StepStatus::Done | StepStatus::Skipped))
-        .count();
-    let total = app.steps.len().max(1);
-    let [steps_area, gauge_area, log_area] = Layout::vertical([
+    let failed = app.install_ok == Some(false);
+    let [banner, steps_area, gauge_area, log_area] = Layout::vertical([
+        Constraint::Length(if failed { 1 } else { 0 }),
         Constraint::Length(app.steps.len() as u16 + 2),
         Constraint::Length(1),
         Constraint::Min(0),
     ])
     .areas(area);
 
+    if failed {
+        let text = match app.failed_step() {
+            Some(label) => format!("Installation failed at {label}"),
+            None => "Installation failed".to_string(),
+        };
+        frame.render_widget(
+            Paragraph::new(Span::styled(text, theme::danger_bold())),
+            banner,
+        );
+    }
+
     let lines: Vec<Line> = app
         .steps
         .iter()
-        .map(|s| {
-            let (sym, style) = match s.status {
-                StepStatus::Done => ("✓", Style::default().green()),
-                StepStatus::Running => ("▶", Style::default().yellow()),
-                StepStatus::Skipped => ("–", Style::default().dark_gray()),
-                StepStatus::Failed => ("✗", Style::default().red()),
-                StepStatus::Pending => ("○", Style::default().dark_gray()),
-            };
-            Line::from(vec![
-                Span::styled(format!("{sym} "), style),
-                Span::styled(s.label.clone(), style),
-            ])
-        })
+        .map(|s| step_line(s, app.spinner_frame))
         .collect();
+    let elapsed = app
+        .install_elapsed()
+        .map(fmt_elapsed)
+        .unwrap_or_else(|| "00:00".into());
+    let title = format!(" Installing {} · {elapsed} ", app.answers.hostname);
+    let title_style = if failed {
+        theme::danger()
+    } else {
+        theme::accent()
+    };
     frame.render_widget(
-        Paragraph::new(lines)
-            .block(Block::bordered().title(format!(" Installing {} ", app.answers.hostname))),
+        Paragraph::new(lines).block(theme::card_inner().title(Span::styled(title, title_style))),
         steps_area,
     );
 
+    let resolved = app
+        .steps
+        .iter()
+        .filter(|s| matches!(s.status, StepStatus::Done | StepStatus::Skipped))
+        .count();
+    let total = app.steps.len().max(1);
+    let ratio = resolved as f64 / total as f64;
+    let percent = (ratio * 100.0).round() as u32;
     let gauge = Gauge::default()
-        .ratio(resolved as f64 / total as f64)
-        .gauge_style(Style::default().fg(Color::Green))
-        .label(format!("{resolved}/{total}"));
+        .ratio(ratio)
+        .gauge_style(if ratio >= 1.0 {
+            theme::ok()
+        } else {
+            theme::accent()
+        })
+        .label(format!("{percent}% · {resolved}/{total}"));
     frame.render_widget(gauge, gauge_area);
 
+    // Log tail auto-scrolls; after failure log_scroll moves the window up.
     let height = log_area.height.saturating_sub(2) as usize;
-    let start = app.install_log.len().saturating_sub(height);
+    let tail = app.install_log.len().saturating_sub(height);
+    let start = tail.saturating_sub(app.log_scroll);
     let log_lines: Vec<Line> = app.install_log[start..]
         .iter()
-        .map(|l| Line::from(l.clone().dim()))
+        .map(|l| log_line(l))
         .collect();
+    let log_title = if failed {
+        " Log — ↑/↓ scroll "
+    } else {
+        " Log "
+    };
     frame.render_widget(
-        Paragraph::new(log_lines).block(Block::bordered().title(" Log ")),
+        Paragraph::new(log_lines)
+            .block(theme::card_inner().title(Span::styled(log_title, theme::hint()))),
         log_area,
     );
 }
 
-fn render_done(frame: &mut Frame, area: Rect) {
-    // Only reached on success; failures stay on the progress panel for review.
-    let card = area.centered(Constraint::Length(60), Constraint::Length(5));
-    frame.render_widget(
-        Paragraph::new(vec![
-            Line::from(""),
-            Line::from(Span::styled(
-                "Installation complete. Reboot into the new system?",
-                Style::default().green(),
-            )),
-            Line::from(""),
-            Line::from("Enter: reboot    Esc/q: quit".dim()),
-        ])
-        .alignment(Alignment::Center)
-        .block(Block::bordered().title(" Loom ")),
-        card,
-    );
+fn step_line(s: &StepView, spinner_frame: usize) -> Line<'static> {
+    match s.status {
+        StepStatus::Running => Line::from(vec![
+            Span::styled(
+                format!("{} ", theme::SPINNER[spinner_frame % theme::SPINNER.len()]),
+                theme::warn(),
+            ),
+            Span::styled(s.label.clone(), theme::warn()),
+        ]),
+        StepStatus::Done => {
+            let mut spans = vec![
+                Span::styled("✓ ", theme::ok()),
+                Span::styled(s.label.clone(), theme::ok()),
+            ];
+            if let Some(d) = s.took {
+                spans.push(Span::styled(
+                    format!(" ({})", fmt_duration(d)),
+                    theme::past(),
+                ));
+            }
+            Line::from(spans)
+        }
+        StepStatus::Skipped => Line::from(Span::styled(format!("– {}", s.label), theme::hint())),
+        StepStatus::Failed => Line::from(Span::styled(format!("✗ {}", s.label), theme::danger())),
+        StepStatus::Pending => Line::from(Span::styled(format!("○ {}", s.label), theme::hint())),
+    }
 }
+
+fn log_line(l: &str) -> Line<'static> {
+    let style = if l.contains("ERROR") {
+        theme::danger()
+    } else if l.to_ascii_lowercase().contains("warn") {
+        theme::warn()
+    } else {
+        theme::hint()
+    };
+    Line::from(Span::styled(l.to_string(), style))
+}
+
+fn fmt_elapsed(d: std::time::Duration) -> String {
+    let s = d.as_secs();
+    format!("{:02}:{:02}", s / 60, s % 60)
+}
+
+fn fmt_duration(d: std::time::Duration) -> String {
+    let s = d.as_secs();
+    if s < 60 {
+        format!("{s}s")
+    } else {
+        format!("{}m{:02}s", s / 60, s % 60)
+    }
+}
+
+// --- Done ------------------------------------------------------------------
+
+fn render_done(frame: &mut Frame, area: Rect, app: &App) {
+    // Only reached on success; failures stay on the progress panel for review.
+    if app.dry_run {
+        let card = area.centered(Constraint::Length(60), Constraint::Length(6));
+        frame.render_widget(
+            Paragraph::new(vec![
+                Line::from(""),
+                Line::from(Span::styled(
+                    "Dry run complete — no disk changes were made.",
+                    theme::accent_bold(),
+                )),
+                Line::from(""),
+                Line::from(Span::styled("Esc/q: quit", theme::hint())),
+            ])
+            .alignment(Alignment::Center)
+            .block(theme::card_styled(theme::accent())),
+            card,
+        );
+    } else {
+        let card = area.centered(Constraint::Length(60), Constraint::Length(11));
+        let step = Style::default().fg(Color::Gray);
+        frame.render_widget(
+            Paragraph::new(vec![
+                Line::from(""),
+                Line::from(Span::styled("✓ System woven.", theme::ok_bold())),
+                Line::from(Span::styled(
+                    app.answers.hostname.clone(),
+                    theme::accent_soft(),
+                )),
+                Line::from(""),
+                Line::from(Span::styled("1. reboot", step)),
+                Line::from(Span::styled("2. remove the install USB", step)),
+                Line::from(Span::styled("3. log in as wzy", step)),
+                Line::from(""),
+                Line::from(Span::styled("Enter: reboot · Esc/q: quit", theme::hint())),
+            ])
+            .alignment(Alignment::Center)
+            .block(theme::card_styled(theme::ok()).title(Span::styled(" Loom ", theme::ok()))),
+            card,
+        );
+    }
+}
+
+// --- Error + footer ----------------------------------------------------------
 
 fn render_error(frame: &mut Frame, area: Rect, app: &App) {
     if let Some(e) = &app.error {
         frame.render_widget(
-            Paragraph::new(e.as_str().red()).alignment(Alignment::Center),
+            Paragraph::new(Span::styled(e.as_str(), theme::danger())).alignment(Alignment::Center),
             area,
         );
     }
@@ -368,7 +801,7 @@ fn render_error(frame: &mut Frame, area: Rect, app: &App) {
 
 fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
     let hint = match app.screen {
-        Screen::Disk => "↑/↓ select · Enter confirm · Esc quit",
+        Screen::Disk => "↑/↓ (j/k) select · Enter confirm · Esc quit",
         Screen::Encrypt | Screen::Mesh => "←/→/space toggle · y/n · Enter next · Esc back",
         Screen::Hostname | Screen::AgeKey | Screen::MeshIpv4 => {
             "type value · Enter next · Esc back"
@@ -376,19 +809,35 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         Screen::LuksPass | Screen::WzyPass | Screen::RootPass => {
             "type password · Enter next · Esc back"
         }
-        Screen::Summary => "type ERASE · Enter install · Esc back",
+        Screen::Summary => {
+            if app.dry_run {
+                "d dry-run off · r re-check · Enter start dry run · Esc back"
+            } else {
+                "d dry-run · r re-check · type ERASE · Enter install · Esc back"
+            }
+        }
         Screen::Installing => {
             if app.install_ok == Some(false) {
-                "installation failed — review the log · Esc/q quit"
+                "↑/↓ (j/k) scroll log · Esc/q quit"
             } else {
                 "installing… please wait (quit disabled until finished)"
             }
         }
-        Screen::Done => "Enter reboot · Esc/q quit",
+        Screen::Done => {
+            if app.dry_run {
+                "Esc/q quit"
+            } else {
+                "Enter reboot · Esc/q quit"
+            }
+        }
     };
+    let mut spans = vec![Span::styled(hint, theme::hint())];
+    // Ctrl-C quit is disabled mid-install (the backend child must finish).
+    if !(app.screen == Screen::Installing && app.install_rx.is_some()) {
+        spans.push(Span::styled("   Ctrl-C quit", theme::hint()));
+    }
     frame.render_widget(
-        Paragraph::new(Line::from(vec![hint.dim(), "   Ctrl-C quit".dim()]))
-            .alignment(Alignment::Center),
+        Paragraph::new(Line::from(spans)).alignment(Alignment::Center),
         area,
     );
 }
