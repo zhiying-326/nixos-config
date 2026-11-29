@@ -35,6 +35,9 @@ Usage: installer/backend.sh [--config FILE] [options]
   --mesh BOOL       true/false, default false
   --mesh-ipv4 CIDR  required when mesh=true
   --age-key PATH    required when mesh=true
+Query subcommands (no install, no root/preflight; for frontends like Loom):
+  backend.sh list-disks --json        candidate disks as JSON [{path,size,model,serial}]
+  backend.sh validate --config FILE   {ok, errors:[{field,msg}]} via the install validators
 Passwords: INSTALLER_LUKS_PASSWORD / INSTALLER_WZY_PASSWORD / INSTALLER_ROOT_PASSWORD;
 if unset and a TTY+gum is available, prompt interactively. Never written to files/logs/argv.
 EOF
@@ -47,6 +50,83 @@ norm_bool() {
     *) die "boolean must be true/false: $1" ;;
   esac
 }
+
+# ---- 查询子命令（不安装、不需 root/preflight；供 Loom 等前端调用）----
+# 复用 lib 里的安装期校验函数，保证与真实安装同一套权威判断。
+
+cmd_list_disks() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) ;;
+      -h | --help) usage; return 0 ;;
+      *) die "unknown argument: $1 (see --help)" ;;
+    esac
+    shift
+  done
+  require_cmds lsblk jq findmnt
+  local live
+  live=$(live_disk)
+  # list_disks 输出 TSV（稳定路径 容量 型号 序列号 接口）；转 JSON，舍弃接口字段。
+  # 跳过盘的 warn 走 stderr，stdout 保持纯净 JSON。
+  list_disks "$live" \
+    | jq -R -s 'split("\n") | map(select(length > 0) | split("\t")
+        | {path: .[0], size: .[1], model: .[2], serial: .[3]})'
+}
+
+_VALIDATE_ERRORS="[]"
+_add_err() {
+  _VALIDATE_ERRORS=$(jq --arg f "$1" --arg m "$2" '. + [{field: $f, msg: $m}]' <<<"$_VALIDATE_ERRORS")
+}
+
+cmd_validate() {
+  local config="" msg
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --config) config=${2:?--config needs a file}; shift ;;
+      -h | --help) usage; return 0 ;;
+      *) die "unknown argument: $1 (see --help)" ;;
+    esac
+    shift
+  done
+  [ -n "$config" ] || die "validate needs --config FILE"
+  # 配置不可读/非 JSON 对象也返回结构化结果，前端总能拿到 JSON。
+  if [ ! -r "$config" ] || ! jq -e 'type == "object"' "$config" >/dev/null 2>&1; then
+    jq -n '{ok: false, errors: [{field: "config", msg: "cannot read config or not a JSON object"}]}'
+    return 0
+  fi
+  require_cmds lsblk jq findmnt
+  DISK=$(jq -r '.disk // empty' "$config")
+  HOSTNAME=$(jq -r '.hostname // "wujie14"' "$config")
+  ENCRYPT=$(jq -r 'if has("encrypt") then .encrypt else true end' "$config")
+  MESH=$(jq -r 'if has("mesh") then .mesh else false end' "$config")
+  MESH_IPV4=$(jq -r '.meshIpv4 // empty' "$config")
+  AGE_KEY=$(jq -r '.ageKey // empty' "$config")
+
+  _VALIDATE_ERRORS="[]"
+  hostname_valid "$HOSTNAME" \
+    || _add_err hostname "invalid hostname (start with a letter; letters, digits, hyphen)"
+  case "$ENCRYPT" in true | false) ;; *) _add_err encrypt "must be true/false" ;; esac
+  case "$MESH" in true | false) ;; *) _add_err mesh "must be true/false" ;; esac
+  # validate_disk 失败时 die 到 stderr；在子 shell 里捕获为首个 disk 错误。
+  if msg=$(validate_disk 2>&1); then :; else _add_err disk "${msg#error: }"; fi
+
+  if [ "$MESH" = "true" ]; then
+    require_cmds age age-keygen nix
+    if [ -z "$MESH_IPV4" ]; then
+      _add_err meshIpv4 "mesh requires an EasyTier static IPv4 (CIDR)"
+    elif ! ipv4_valid "$MESH_IPV4"; then
+      _add_err meshIpv4 "invalid IPv4 (need a usable host address in CIDR form)"
+    fi
+    if msg=$(check_age_key 2>&1); then :; else _add_err ageKey "${msg#error: }"; fi
+  fi
+
+  jq -n --argjson errors "$_VALIDATE_ERRORS" '{ok: ($errors | length == 0), errors: $errors}'
+}
+
+case "${1:-}" in
+  list-disks) shift; trap - ERR; cmd_list_disks "$@"; exit $? ;;
+  validate) shift; trap - ERR; cmd_validate "$@"; exit $? ;;
+esac
 
 CONFIG_FILE="" YES_ERASE=false confirm=""
 f_disk="" f_hostname="" f_encrypt="" f_mesh="" f_ipv4="" f_age=""

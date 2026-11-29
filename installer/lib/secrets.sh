@@ -1,8 +1,9 @@
 # shellcheck shell=bash
 # age key 校验与复制。key 内容绝不进入日志、Nix store 或仓库副本。
 
-# 校验：可读、是有效 age 私钥、公钥在 agenix recipients 里、能解开现有 secrets。
-validate_age_key() {
+# 纯校验（无副作用）：可读、是有效 age 私钥、公钥在 agenix recipients 里、能解开现有 secrets。
+# 供安装期 validate_answers 与查询子命令 `backend.sh validate` 复用，避免逻辑漂移。
+check_age_key() {
   [ -n "$AGE_KEY" ] || die "mesh requires an age key (--age-key / TUI path)"
   [ -r "$AGE_KEY" ] || die "age key missing or unreadable: $AGE_KEY"
 
@@ -21,10 +22,17 @@ validate_age_key() {
     age -d -i "$AGE_KEY" "$SRC_DIR/secrets/$s" >/dev/null 2>&1 \
       || die "age key cannot decrypt secrets/$s (key/secrets mismatch)"
   done
+}
+
+# 校验并把 key 缓存到 /run（仅安装阶段调用；validate 查询用 check_age_key，不缓存）。
+validate_age_key() {
+  check_age_key
 
   # 在清盘前把 key 缓存到 /run（tmpfs，0600）：验证发生在 disko 之前，
   # 这样即使 key 源在目标盘上、或在漫长的 nixos-install 前被拔掉/断开，
   # 也不会出现“盘已清空但 key 读不到”的情况。
+  local pub
+  pub=$(age-keygen -y "$AGE_KEY" 2>/dev/null)
   install -d -m 700 -o root -g root "$RUN_DIR"
   install -m 600 -o root -g root "$AGE_KEY" "$AGE_KEYFILE"
   AGE_KEY="$AGE_KEYFILE"
