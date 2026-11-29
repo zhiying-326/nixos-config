@@ -47,6 +47,8 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    curl -fsSL https://zhiying-326.github.io/nix | sudo bash
    ```
 
+   想用 Loom ratatui 前端（安装进度面板）代替 gum：末尾加 `-s -- --loom`。
+
 3. gum TUI 依次选择：语言（默认 English，控制台无中文字体）→ 目标盘
    （选 2.05T Topmore，by-id；会显示现有分区）→ LUKS（默认开）+ 密码 → hostname
    → 是否 mesh → wzy/root 密码 → 汇总 → 输入 `ERASE` 确认清盘。

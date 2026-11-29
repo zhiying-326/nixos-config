@@ -6,6 +6,7 @@
 #   https://raw.githubusercontent.com/zhiying-326/nixos-config/main/install.sh
 # 可选环境变量：INSTALLER_REF（tag/分支/commit SHA，默认 main）、INSTALLER_REPO、
 # INSTALLER_SRC（仅限 /tmp、/var/tmp 或 /run/nixos-installer-*）。
+# 可选标志：--loom 用 Loom ratatui 前端（仓库自带静态二进制）替代 gum。
 #
 # 重要：整个脚本包在 main() 里。curl|bash 时 bash 从管道增量读取脚本；若在顶层
 # exec </dev/tty，会把"读取脚本本身"的 stdin 也切到键盘，bash 转而去键盘读剩余
@@ -89,14 +90,28 @@ download-attempts = 3"
   commit=$("${git_cmd[@]}" -C "$SRC" rev-parse HEAD)
   printf '\n==> config repo %s\n==> ref %s @ %s\n\n' "$REPO_URL" "$REF" "$commit"
 
+  # --loom：用 Loom ratatui 前端（仓库内静态 musl 二进制）替代 gum。
+  LOOM=false
+  args=()
+  for a in "$@"; do
+    if [ "$a" = "--loom" ]; then LOOM=true; else args+=("$a"); fi
+  done
+
   # 无人值守模式（--config）不需要 TTY；TUI 模式必须有终端。
   case " $* " in
     *" --config "*) ;;
-    *) [ -t 0 ] || die "no TTY available (gum needs a terminal); use --config for unattended" ;;
+    *) [ -t 0 ] || die "no TTY available (the TUI needs a terminal); use --config for unattended" ;;
   esac
 
   cd "$SRC"
-  exec nix develop .#installer -c ./installer/tui.sh "$@"
+  if [ "$LOOM" = true ]; then
+    case " ${args[*]} " in
+      *" --config "*) die "--loom is interactive-only (no --config support yet)" ;;
+    esac
+    [ -x ./installer/bin/loom-static ] || die "installer/bin/loom-static missing in ref $REF"
+    exec nix develop .#installer -c ./installer/bin/loom-static --backend ./installer/backend.sh
+  fi
+  exec nix develop .#installer -c ./installer/tui.sh "${args[@]}"
 }
 
 main "$@"
