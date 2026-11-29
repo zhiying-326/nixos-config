@@ -47,7 +47,13 @@ nix develop -c cargo run                 # 默认后端 ~/nixos-config/installer
 nix build .#loom-static                  # 全静态 musl 二进制，任意 live ISO 直接跑
 ```
 
-live ISO 上：`nix develop .#installer-lean -c loom-static --backend …/backend.sh`
+live ISO 上最简入口（nixos-config 仓库携带本项目的静态二进制，前后端同 commit）：
+
+```bash
+curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom
+```
+
+手动跑：`nix develop .#installer-lean -c loom-static --backend …/backend.sh`
 （低内存 live 环境用精简 shell，避免撑爆 /nix/store tmpfs）。
 
 ## 路线
