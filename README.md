@@ -190,6 +190,28 @@ nix develop .#installer -c ./installer/backend.sh \
 > `installer/example-config.json` 的 `disk` 是占位符，必须用 `--disk` 覆盖或先编辑；
 > 没有显式 `--yes-erase`（或 config 里的 `"confirm": "ERASE"`）会拒绝清盘。
 
+### 后端查询子命令（Loom 前端协议 v1.1）
+
+`backend.sh` 为 Loom 等前端提供三个查询子命令：不安装、不需 root/live 环境，
+只报告结果；stdout 是纯 JSON（警告走 stderr），检查失败不改退出码（结果在 JSON 里）：
+
+```bash
+./installer/backend.sh list-disks --json
+# [{path,size,model,serial,tran}]：候选整盘（排除 live 启动盘，by-id/by-path 稳定路径）；
+# tran 是接口（nvme/sata/usb/...），可为 ""
+
+./installer/backend.sh validate --config installer/example-config.json
+# {ok, errors:[{field,msg}]}：复用安装期校验器，一次收集多个字段错误
+
+./installer/backend.sh preflight --json
+# {checks:[{id,label,ok,detail,fatal}]}：环境面板，固定顺序 8 项
+# root/arch/uefi/live/mnt/network/memory/tools；只报告不阻塞，
+# fatal=true 表示该项会阻塞真实安装；memory 仅警告（fatal=false）
+```
+
+`--dry-run --progress` 以 JSONL 步骤事件跑 preflight → 清盘前 eval + disko dry-run，
+不产生任何磁盘修改（仍需 root/live 环境；可用来预演前端进度面板）。
+
 > 状态：v1 已实现并通过本地 eval/shellcheck/格式化检查；VM 端到端
 > （`backend.sh --config`，desktop + LUKS，mesh=false）已跑通；mesh=true、低内存
 > 与真机全场景仍待验证。
