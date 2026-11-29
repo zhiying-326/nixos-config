@@ -52,9 +52,16 @@ export_home_repo() {
 }
 
 run_install() {
+  step_start preflight "Preflight checks"
   setup_nix_env
   preflight
+  step_done preflight
+
+  step_start validate "Validate answers"
   validate_answers
+  step_done validate
+
+  step_start prepare "Prepare configuration"
   take_lock
   make_workdir
   log "workdir (tmpfs): $WORKDIR"
@@ -65,11 +72,17 @@ run_install() {
 
   # 安装副本：带 luksKeyFile，供 disko 格式化时读取密码。
   write_settings "$host_dir/settings.nix" yes
+  step_done prepare
+
+  step_start facter "Detect hardware (nixos-facter)"
   run nixos-facter -o "$host_dir/hardware-report.json"
+  step_done facter
 
   # 清盘之前先完整求值目标系统：配置有错就在这一步失败，磁盘尚未动。
+  step_start eval "Pre-wipe evaluation"
   log "pre-wipe eval check (nixosConfigurations.$HOSTNAME)"
   run nix eval --raw "$WORKDIR#nixosConfigurations.$HOSTNAME.config.system.build.toplevel.drvPath"
+  step_done eval
 
   if [ "$DRY_RUN" = "true" ]; then
     local cmd
@@ -80,9 +93,11 @@ run_install() {
     log "dry-run: full script written to $LOG; no disk changes made."
     log "real install next steps: disko destroy,format,mount -> copy to /mnt/etc/nixos"
     log "  -> copy age key (mesh) -> nixos-install -> chpasswd -> export ~/nixos-config -> umount"
+    emit_done true "dry-run complete"
     return 0
   fi
 
+  step_start disko "Partition & format (disko)"
   # LUKS 密码：/run tmpfs 0600，无尾随换行（cryptsetup --key-file 原样读取），
   # EXIT trap 保证删除。密码内容不进日志/命令行/store。
   if [ "$ENCRYPT" = "true" ]; then
@@ -95,31 +110,48 @@ run_install() {
 
   # ERASE 确认已在前端完成，跳过 disko 自己的交互式二次确认。
   run disko --flake "$WORKDIR#$HOSTNAME" --mode destroy,format,mount --yes-wipe-all-disks
+  step_done disko
 
   # 目标系统保留一份配置用于日后 rebuild。重新生成不含 luksKeyFile 的
   # settings.nix：disko 会把 luks.settings 合并进 boot.initrd.luks.devices，
   # 留着 keyFile 会让启动时的 initrd 去找一个不存在的文件。
+  step_start target "Copy config to target"
   run install -d -m 755 /mnt/etc/nixos
   run cp -a "$WORKDIR/." /mnt/etc/nixos/
   write_settings "/mnt/etc/nixos/hosts/$HOSTNAME/settings.nix" no
+  step_done target
 
   if [ "$MESH" = "true" ]; then
+    step_start agekey "Copy age key"
     copy_age_key
+    step_done agekey
   fi
 
+  step_start install "Install system (nixos-install)"
   run nixos-install --flake "/mnt/etc/nixos#$HOSTNAME" --no-root-passwd
+  step_done install
 
   # 密码经 stdin 传给目标系统的 chpasswd，不进命令行/日志。
+  step_start passwords "Set user passwords"
   log "setting wzy / root passwords (nixos-enter + chpasswd)"
-  printf 'wzy:%s\nroot:%s\n' "$WZY_PASS" "$ROOT_PASS" \
-    | nixos-enter --root /mnt -c chpasswd 2>&1 | tee -a "$LOG"
+  if [ "$PROGRESS_MODE" = true ]; then
+    printf 'wzy:%s\nroot:%s\n' "$WZY_PASS" "$ROOT_PASS" \
+      | nixos-enter --root /mnt -c chpasswd >>"$LOG" 2>&1
+  else
+    printf 'wzy:%s\nroot:%s\n' "$WZY_PASS" "$ROOT_PASS" \
+      | nixos-enter --root /mnt -c chpasswd 2>&1 | tee -a "$LOG"
+  fi
+  step_done passwords
 
   # 默认把 repo + hosts/<hostname> 放进目标 home；可用
   # INSTALLER_EXPORT_HOME=0 关闭（仅在 root shell/CI 里设置）。
   if [ "${INSTALLER_EXPORT_HOME:-1}" != "0" ]; then
+    step_start export "Export config repo"
     export_home_repo
+    step_done export
   fi
 
+  step_start cleanup "Unmount & finish"
   run sync
   run umount -R /mnt
   if [ "$ENCRYPT" = "true" ]; then
@@ -127,7 +159,9 @@ run_install() {
       warn "failed to close cryptroot (may still be in use); reboot will clean up"
     fi
   fi
+  step_done cleanup
 
+  emit_done true ""
   log "installation complete: hostname=$HOSTNAME, LUKS=$ENCRYPT, mesh=$MESH"
   log "target system config kept in /etc/nixos/hosts/$HOSTNAME (flake attr: $HOSTNAME);"
   log "future upgrades: sudo nixos-rebuild switch --flake /etc/nixos#$HOSTNAME"
