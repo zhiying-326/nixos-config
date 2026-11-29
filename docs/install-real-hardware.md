@@ -254,7 +254,7 @@ git add -A && git commit -m "hosts: regenerate <hostname> via installer" && git 
 
 路径 B 才需要自己取仓库：`git clone <仓库地址> ~/nixos-config`。
 日常升级用 `nh os switch`（等价 `sudo nixos-rebuild switch --flake /etc/nixos#<attr>`，
-路径 A attr 为 `<hostname>`，路径 B 为 `wujie14`）。
+路径 A attr 为 `<hostname>`，路径 B 为 `wujie14`；转入 repo 工作流后见第 9 节第 7 项）。
 
 ## 6.（可选）TPM2 自动解锁
 
@@ -382,6 +382,24 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
 6. **VSCode**：`vscode` 已装（含 nixd 供 nix-ide 扩展）。启动后开
    **Settings Sync**（左下账户图标 → 打开设置同步 → 用 GitHub 登录），
    拉取设置/扩展/键位；nix-ide 扩展直接用系统 nixd，无需额外装。
+
+7. **转入 repo 工作流（可选，建议放在最后）**：安装器默认把 `NH_FLAKE`
+   钉在 `/etc/nixos#<hostname>`，日常改配置要先 rsync 同步过去。等上面的
+   gh/SSH 推送密钥配好、生成的 host 已 commit/push（见首启一节）后，
+   可照 `hosts/wujie14/default.nix` 把本机 `hosts/<hostname>/default.nix`
+   里的 `NH_FLAKE` 改为指向仓库：
+
+   ```nix
+   home-manager.users.wzy.home.sessionVariables.NH_FLAKE =
+     lib.mkForce "${config.users.users.wzy.home}/nixos-config#${config.networking.hostName}";
+   ```
+
+   这一次仍按旧流程生效：`sudo rsync -a --delete --exclude='.git'
+   --exclude='.direnv' --exclude='result*' ~/nixos-config/ /etc/nixos/`
+   后 `nh os switch`，再开新终端。此后直接改仓库 → `nh os switch` →
+   commit/push，不再 rsync；新文件须先 `git add` 才被 git flake 看见，
+   `/etc/nixos` 留作已知良好备份。安装器模板（`hosts/installer`）不改，
+   新装机仍默认 `/etc/nixos`。
 
 ## 清盘范围与双系统
 
