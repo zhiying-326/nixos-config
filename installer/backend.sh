@@ -28,6 +28,7 @@ usage() {
 Usage: installer/backend.sh [--config FILE] [options]
   --config FILE     JSON answers (see installer/example-config.json; no passwords)
   --dry-run         generate config and print the disko script only; no disk changes
+  --progress        emit JSONL progress events on stdout (for the Loom frontend)
   --yes-erase       explicitly confirm wiping (equiv. config.confirm="ERASE")
   --disk PATH       /dev/disk/by-id/... (overrides config)
   --hostname NAME   default wujie14
@@ -134,6 +135,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --config) CONFIG_FILE=${2:?--config 需要文件}; shift ;;
     --dry-run) DRY_RUN=true ;;
+    --progress) PROGRESS_MODE=true ;;
     --yes-erase) YES_ERASE=true ;;
     --disk) f_disk=${2:?}; shift ;;
     --hostname) f_hostname=${2:?}; shift ;;
@@ -180,21 +182,21 @@ if [ "$DRY_RUN" = "true" ]; then
   : "${LUKS_PASS:=dry-run}" "${WZY_PASS:=dry-run}" "${ROOT_PASS:=dry-run}"
 else
   if [ "$ENCRYPT" = "true" ] && [ -z "$LUKS_PASS" ]; then
-    if [ -t 0 ] && command -v gum >/dev/null 2>&1; then
+    if [ "$PROGRESS_MODE" != true ] && [ -t 0 ] && command -v gum >/dev/null 2>&1; then
       LUKS_PASS=$(prompt_secret_twice "LUKS passphrase")
     else
       die "missing LUKS password: set INSTALLER_LUKS_PASSWORD or run in a TTY"
     fi
   fi
   if [ -z "$WZY_PASS" ]; then
-    if [ -t 0 ] && command -v gum >/dev/null 2>&1; then
+    if [ "$PROGRESS_MODE" != true ] && [ -t 0 ] && command -v gum >/dev/null 2>&1; then
       WZY_PASS=$(prompt_secret_twice "wzy user password")
     else
       die "missing wzy password: set INSTALLER_WZY_PASSWORD or run in a TTY"
     fi
   fi
   if [ -z "$ROOT_PASS" ]; then
-    if [ -t 0 ] && command -v gum >/dev/null 2>&1; then
+    if [ "$PROGRESS_MODE" != true ] && [ -t 0 ] && command -v gum >/dev/null 2>&1; then
       ROOT_PASS=$(prompt_secret_twice "root password")
     else
       die "missing root password: set INSTALLER_ROOT_PASSWORD or run in a TTY"

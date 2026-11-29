@@ -22,11 +22,40 @@ LUKS_PASS="${LUKS_PASS:-}"
 WZY_PASS="${WZY_PASS:-}"
 ROOT_PASS="${ROOT_PASS:-}"
 
-log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$LOG"; }
+# 进度模式：backend.sh --progress 置 true，stdout 只输出 JSONL 事件供前端渲染。
+PROGRESS_MODE="${PROGRESS_MODE:-false}"
+
+# JSONL 步骤事件（仅进度模式输出到 stdout；普通模式静默，gum 流程不受影响）。
+step_start() {
+  [ "$PROGRESS_MODE" = true ] || return 0
+  jq -cn --arg id "$1" --arg label "$2" '{type:"step",id:$id,label:$label,state:"start"}'
+}
+step_done() {
+  [ "$PROGRESS_MODE" = true ] || return 0
+  jq -cn --arg id "$1" '{type:"step",id:$id,state:"done"}'
+}
+emit_done() {
+  [ "$PROGRESS_MODE" = true ] || return 0
+  jq -cn --argjson ok "$1" --arg msg "$2" '{type:"done",ok:$ok,msg:$msg}'
+}
+
+log() {
+  local line
+  line="[$(date +%H:%M:%S)] $*"
+  printf '%s\n' "$line" >>"$LOG"
+  if [ "$PROGRESS_MODE" = true ]; then
+    jq -cn --arg line "$line" '{type:"log",line:$line}'
+  else
+    printf '%s\n' "$line"
+  fi
+}
 warn() { printf 'warning: %s\n' "$*" >&2; }
 die() {
   printf 'error: %s\n' "$*" >&2
   printf 'error: %s\n' "$*" >>"$LOG"
+  if [ "$PROGRESS_MODE" = true ]; then
+    jq -cn --arg msg "$*" '{type:"done",ok:false,msg:$msg}'
+  fi
   exit 1
 }
 
@@ -34,7 +63,11 @@ die() {
 # 注意：绝不要把密码作为参数传给 run（会进日志）。
 run() {
   log "\$ $*"
-  "$@" 2>&1 | tee -a "$LOG"
+  if [ "$PROGRESS_MODE" = true ]; then
+    "$@" >>"$LOG" 2>&1
+  else
+    "$@" 2>&1 | tee -a "$LOG"
+  fi
 }
 
 cleanup() {
@@ -45,6 +78,9 @@ cleanup() {
 
 on_error() {
   local rc=$?
+  if [ "$PROGRESS_MODE" = true ]; then
+    jq -cn --arg msg "installation failed (exit $rc); log: $LOG" '{type:"done",ok:false,msg:$msg}'
+  fi
   {
     printf '\nInstallation failed (exit code %s). Log: %s\n' "$rc" "$LOG"
     printf 'Scene preserved: /mnt not auto-umounted, workdir %s kept.\n' "${WORKDIR:-<not created>}"
