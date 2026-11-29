@@ -31,15 +31,19 @@ nixos-config/installer/backend.sh（NixOS 后端，bash）
 
 密码只走 `INSTALLER_*_PASSWORD` 环境变量（`Zeroizing<String>`），配置 JSON 不含密码。
 
-## 后端协议（v1.1）
+## 后端协议（v1.2）
 
 | 命令 | 输出 |
 |---|---|
 | `backend.sh list-disks --json` | `[{path,size,model,serial,tran}]`（tran 为 v1.1 新增，缺省 `""` 兼容旧后端） |
 | `backend.sh preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}`；id = root/arch/uefi/live/mnt/network/memory/tools，除 memory（仅警告）外均 fatal |
 | `backend.sh validate --config FILE` | `{ok, errors:[{field,msg}]}` |
-| `backend.sh --config FILE --yes-erase --progress` | 执行安装，stdout 流式 JSONL：`{type:step,id,label,state}` / `{type:log,line}` / `{type:done,ok,msg}`；step state = start/done/skip/fail |
+| `backend.sh --config FILE --yes-erase --progress` | 执行安装，stdout 流式 JSONL：`{type:step,id,label,state}` / `{type:log,line}` / `{type:progress,id,done,total}`（v1.2）/ `{type:done,ok,msg}`；step state = start/done/skip/fail |
 | 同上 + `--dry-run` | 只跑 preflight/validate/prepare/facter/eval 五步，done msg `dry-run complete`，不动磁盘 |
+
+v1.2：运行中的步骤内持续发 `progress` 事件（done/total = 当前批次已复制路径数 /
+需拉取路径总数，total=0 表示不确定）；`log` 同时流式转发命令实时输出
+（如 `copying path '/nix/store/…-name-version' to 'local'…`，保留 500 行环形缓冲）。
 
 安装期间 TUI 不退出：工作线程读 JSONL，UI 渲染步骤清单 + 进度条 + 日志。
 失败时停留在进度面板供排查（✗ 步骤 + 错误日志 + 日志滚动），成功后才进 Done（reboot 提示）。
@@ -75,6 +79,11 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom
       （fatal 阻止安装）、dry-run 模式（`d` 切换，免 ERASE，只评估不动盘）、
       安装面板 ASCII spinner + 已用时间 + 单步耗时 + 失败横幅/日志滚动、
       Done 绿卡（reboot/拔盘/登录三步）、最小终端尺寸守卫（60×20）
+- [x] **M3.1** 安装进度连续化（协议 v1.2）：`progress` 事件驱动进度条在 install
+      步骤内连续推进（总比例 = 已完成步骤 + 当前步骤批次分数，标签
+      `65% · 7/11 · 3/8`）；日志高亮 `/nix/store` 包名（hash/前缀弱化、
+      name-version 加粗），install 步骤下方显示正在复制的包名；
+      冒烟断言步间分数百分比帧 + 包名日志
 
 ## 开发 / 验证
 

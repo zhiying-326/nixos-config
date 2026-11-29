@@ -22,7 +22,7 @@
           default = self.packages.${system}.loom;
           loom = pkgs.rustPlatform.buildRustPackage {
             pname = "loom";
-            version = "0.1.0";
+            version = "0.3.0";
             src = ./.;
             cargoLock.lockFile = ./Cargo.lock;
           };
@@ -31,7 +31,7 @@
           # 拷到任意 x86_64 Linux（含任意 live ISO）即可运行。
           loom-static = pkgs.pkgsStatic.rustPlatform.buildRustPackage {
             pname = "loom-static";
-            version = "0.2.0";
+            version = "0.3.0";
             src = ./.;
             cargoLock.lockFile = ./Cargo.lock;
           };
