@@ -105,13 +105,15 @@ docs/installer-design.md       # 交互式安装器设计 + 实现记录（v1 �
 
 - 首次进入仓库执行 `direnv allow`，之后自动加载 devShell：`nixd`、`nixfmt`、
   `statix`、`deadnix`、`nh`、`nix-output-monitor`、`agenix`。
-- 切换：`nh os switch`（`NH_FLAKE` 已在 `default.nix` 指向 `~/nixos-config`；
-  未生效时可显式 `nh os switch ~/nixos-config`——仅 wujie14/path B），或
-  `sudo nixos-rebuild switch --flake .#wujie14`。
+- 切换：`nh os switch`，或 `sudo nixos-rebuild switch --flake .#wujie14`。
   注意 flake host 名不总是等于 hostname：`nh` 默认按本机 hostname 选 attr。
-  path A 装出的机器由生成的 `hosts/<hostname>` 把 `NH_FLAKE` 覆盖为
-  `/etc/nixos#<hostname>`（attr 与 hostname 同名）；repo 里的同名目录要
-  `git add`/commit 后 flake 才看得到。不要用 repo 的 `#wujie14`（磁盘布局不同）。
+  wujie14 已转入 repo 工作流：`hosts/wujie14` 把 `NH_FLAKE` 覆盖为
+  `~/nixos-config#wujie14`（2026-11 重装后该目录就是安装器生成的配置，
+  与实机磁盘布局一致），改动后直接 switch，无需再同步 /etc/nixos；
+  新文件要 `git add` 后 flake 才看得到。path A 新装机器默认仍指
+  `/etc/nixos#<hostname>`（首启生成目录尚未 git add，且 repo 可能未导出）；
+  转入 repo 工作流时照 wujie14 改 `hosts/<hostname>/default.nix` 的
+  `NH_FLAKE` 一行即可，/etc/nixos 留作已知良好备份。
 - 检查：`nix flake check --no-build`；格式化：`nixfmt $(git ls-files '*.nix')`。
 - 系统密钥用 agenix：`cd secrets && sudo "$(command -v agenix)" -e mihomo-config.yaml.age -i /var/lib/age/keys.txt`。
   age 私钥 `/var/lib/age/keys.txt`（0600，root）务必备份；新机器必须恢复它。

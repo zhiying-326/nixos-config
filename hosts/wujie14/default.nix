@@ -57,11 +57,15 @@ in
       # 2026-11 全盘重装，状态全新，随安装版本升到 26.11。
       system.stateVersion = "26.11";
 
-      # 生成目录 hosts/<hostname>/ 的 flake attr 就是 hostname；nh os switch
-      # 默认按本机 hostname 选 attr，两者一致。NH_FLAKE 仍显式指向目标机自己的
-      # /etc/nixos，避免 repo 里同名 manual host 干扰已安装系统的切换。
+      # hosts/wujie14/ 的 flake attr 就是 hostname；nh os switch 默认按本机
+      # hostname 选 attr，两者一致。2026-11 重装后本目录就是安装器生成的配置
+      # （与实机磁盘布局一致），已转入 repo 工作流：NH_FLAKE 直接指向
+      # ~/nixos-config，改动后直接 nh os switch，不再先 rsync 到 /etc/nixos。
+      # 安装器模板（hosts/installer）仍钉 /etc/nixos：新装机生成目录尚未
+      # git add，git flake 看不见；INSTALLER_EXPORT_HOME=0 时 repo 也不存在。
+      # /etc/nixos 保留最后一次同步的副本，作已知良好备份。
       home-manager.users.wzy.home.sessionVariables.NH_FLAKE =
-        lib.mkForce "/etc/nixos#${config.networking.hostName}";
+        lib.mkForce "${config.users.users.wzy.home}/nixos-config#${config.networking.hostName}";
 
       assertions = [
         {
