@@ -40,28 +40,23 @@ JSON
 
 for encrypt in true false; do
   for mesh in true false; do
+    mesh_import_line=""
     mesh_line=""
-    easytier_line=""
     if [ "$mesh" = "true" ]; then
-      mesh_line='    meshIpv4 = "10.126.126.250/24";'
-      easytier_line='  services.easytier.instances.main.settings.ipv4 = "10.126.126.250/24";'
+      mesh_import_line=$'  imports = [ ../../profiles/mesh.nix ];\n\n'
+      mesh_line=$'\n''    meshIpv4 = "10.126.126.250/24";'
     fi
 
     cat >"$REPO/hosts/$HOST/settings.nix" <<EOF
-{ lib, ... }:
+{ ... }:
 {
-  imports = lib.optional $mesh ../../profiles/mesh.nix;
-
-  networking.hostName = "$HOST";
+${mesh_import_line}  networking.hostName = "$HOST";
 
   installer = {
     disk = "/dev/disk/by-id/nvme-CI_FIXTURE";
     encrypt = $encrypt;
-    mesh = $mesh;
-$mesh_line
+    mesh = $mesh;$mesh_line
   };
-
-$easytier_line
 }
 EOF
 

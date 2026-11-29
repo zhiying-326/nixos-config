@@ -8,7 +8,8 @@
     settings = {
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
-      PermitRootLogin = "prohibit-password";
+      # 禁止 root 直接 SSH 登录：日常用 wzy + sudo，运维入口只有一个。
+      PermitRootLogin = "no";
     };
   };
 
@@ -16,9 +17,5 @@
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHKTtMjve0/rTAZDdbWiwkU14oxZoShcp0K0WOK70O0 wzy-mac"
     # Arch 宿主机（EasyTier mesh 运维入口）
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMIiqLkPtt2OtFUwN61/VzHiB36Pk+olIhaE67kyLYga zhiying326@outlook.com"
-  ];
-
-  users.users.root.openssh.authorizedKeys.keys = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBHKTtMjve0/rTAZDdbWiwkU14oxZoShcp0K0WOK70O0 wzy-mac"
   ];
 }
