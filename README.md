@@ -18,27 +18,33 @@ Loom 是 [nixos-config](https://github.com/zhiying-326/nixos-config) 安装器�
 ```text
 Loom（本仓库，ratatui 前端）
   ├─ 问卷渲染 / 即时校验 / 密码掩码 / 进度面板
+  ├─ M3：主题化 UI（阶段面包屑 / 磁盘卡片 / 密码强度计 / 环境面板）+ dry-run
   └─ 通过后端协议调用 ↓
 
 nixos-config/installer/backend.sh（NixOS 后端，bash）
-  ├─ list-disks --json        候选磁盘
+  ├─ list-disks --json        候选磁盘（v1.1 含 tran 传输类型）
+  ├─ preflight --json         环境检查（v1.1，无需 root）
   ├─ validate --config FILE   权威校验（复用安装期校验函数）
-  └─ --config FILE --yes-erase --progress
+  └─ --config FILE --yes-erase --progress [--dry-run]
                               执行安装，stdout 流式 JSONL 进度事件
 ```
 
 密码只走 `INSTALLER_*_PASSWORD` 环境变量（`Zeroizing<String>`），配置 JSON 不含密码。
 
-## 后端协议
+## 后端协议（v1.1）
 
 | 命令 | 输出 |
 |---|---|
-| `backend.sh list-disks --json` | `[{path,size,model,serial}]` |
+| `backend.sh list-disks --json` | `[{path,size,model,serial,tran}]`（tran 为 v1.1 新增，缺省 `""` 兼容旧后端） |
+| `backend.sh preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}`；id = root/arch/uefi/live/mnt/network/memory/tools，除 memory（仅警告）外均 fatal |
 | `backend.sh validate --config FILE` | `{ok, errors:[{field,msg}]}` |
 | `backend.sh --config FILE --yes-erase --progress` | 执行安装，stdout 流式 JSONL：`{type:step,id,label,state}` / `{type:log,line}` / `{type:done,ok,msg}`；step state = start/done/skip/fail |
+| 同上 + `--dry-run` | 只跑 preflight/validate/prepare/facter/eval 五步，done msg `dry-run complete`，不动磁盘 |
 
 安装期间 TUI 不退出：工作线程读 JSONL，UI 渲染步骤清单 + 进度条 + 日志。
-失败时停留在进度面板供排查（✗ 步骤 + 错误日志），成功后才进 Done（reboot 提示）。
+失败时停留在进度面板供排查（✗ 步骤 + 错误日志 + 日志滚动），成功后才进 Done（reboot 提示）。
+Summary 页后台线程跑 preflight（与安装同样的 mpsc 模式）：fatal 失败红色并阻止安装，
+memory 不足仅黄色警告；`r` 重跑校验 + 环境检查，`d` 切换 dry-run（免 ERASE 确认）。
 
 ## 运行
 
@@ -61,6 +67,14 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom
 - [x] **M1** 问卷流程替代 gum（已 VM 端到端验证：loomvm，LUKS+btrfs）
 - [x] **M2** 安装进度面板（JSONL 事件 + 步骤清单 + 进度条 + 日志，与仓库后端协同；
       无头冒烟 + VM 真安装端到端通过：loomvm，LUKS+btrfs，装完可启动）
+- [x] **M3** 体验打磨 + dry-run + 环境面板（协议 v1.1 客户端）：
+      主题化 UI（仅索引色，live ISO Linux console 可渲染）——LOOM 品牌头 +
+      阶段面包屑（Disk─Options─Identity─Security─Review）、磁盘富卡片
+      （型号/传输徽章/相对容量条/USB 警告）、分段式 yes/no 开关、输入提示、
+      密码强度计 + 重复实时匹配提示、Summary 分区回顾 + preflight 环境面板
+      （fatal 阻止安装）、dry-run 模式（`d` 切换，免 ERASE，只评估不动盘）、
+      安装面板 ASCII spinner + 已用时间 + 单步耗时 + 失败横幅/日志滚动、
+      Done 绿卡（reboot/拔盘/登录三步）、最小终端尺寸守卫（60×20）
 
 ## 开发 / 验证
 
@@ -69,6 +83,7 @@ cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
 nix build && nix flake check --no-build
 cargo build && python3 scripts/smoke-drive.py          # 无头全流程冒烟（假后端）
 python3 scripts/smoke-drive.py --fail                  # 失败路径：面板停留 + 错误日志
+python3 scripts/smoke-drive.py --dry-run               # dry-run：免 ERASE，5 步评估
 ```
 
 测试靶：`~/Projects/nixos-minimal`（nixos-config 结构精简版，装得快）+
