@@ -1,56 +1,43 @@
 {
   lib,
   pkgs,
-  modulesPath,
+  config,
   ...
 }:
+let
+  # 从 facter 报告读 CPU 厂商，做机型自适应调优。
+  cpus = config.hardware.facter.report.hardware.cpu or [ ];
+  hasVendor = v: builtins.any (c: (c.vendor_name or "") == v) cpus;
+  isAmd = hasVendor "AuthenticAMD";
+  isIntel = hasVendor "GenuineIntel";
+in
 {
-  imports = [
-    (modulesPath + "/installer/scan/not-detected.nix")
-  ];
+  # 硬件事实由安装器在 live 环境运行 `nixos-facter -o hardware-report.json`
+  # 生成（不提交）。模块是 nixpkgs 内置的 hardware.facter，无需额外 flake input；
+  # 它只产生内核模块/固件/CPU 等配置，不生成 fileSystems，与 disko 不冲突。
+  hardware.facter.reportPath = ./hardware-report.json;
 
-  # ---------------------------------------------------------------------------
-  # 内核
-  # ---------------------------------------------------------------------------
-  # Ryzen 7 8845HS（HawkPoint）用较新的内核支持更好。
+  # 新机器优先用新内核；facter 报告负责具体模块与固件。
   boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_latest;
+  hardware.enableRedistributableFirmware = lib.mkDefault true;
 
-  boot.initrd.availableKernelModules = [
-    "nvme"
-    "xhci_pci"
-    "usbhid"
-    "usb_storage"
-    "sd_mod"
-    "btrfs"
-  ];
-  boot.initrd.kernelModules = [ ];
-  boot.kernelModules = [ "kvm-amd" ];
-  boot.extraModulePackages = [ ];
+  # CPU 自适应：facter 在裸机上已按厂商自动设置 amd_pstate=active（内核 ≥6.3）、
+  # amd/intel microcode，并按 vmx/svm 特征加载 kvm-intel/kvm-amd。这里再显式补
+  # kvm 模块，使调优不依赖 facter 内部的裸机/虚拟化开关（虚拟化环境加载也无害）。
+  boot.kernelModules = lib.optional isAmd "kvm-amd" ++ lib.optional isIntel "kvm-intel";
 
-  boot.kernelParams = [
-    # AMD P-State 主动调频；新款内核通常已是默认，显式写上以防回退。
-    "amd_pstate=active"
-  ];
-
-  # ---------------------------------------------------------------------------
-  # CPU / 固件 / 显卡
-  # ---------------------------------------------------------------------------
-  hardware.cpu.amd.updateMicrocode = true;
-
-  # 无线网卡 AX200、AMD GPU、SOF 声卡 DSP 等需要固件。
-  hardware.enableRedistributableFirmware = true;
+  # sof/alsa 固件自带：新机型声卡 DSP 需要，无明显坏处。
   hardware.firmware = with pkgs; [
     sof-firmware
     alsa-firmware
   ];
 
-  # Radeon 780M：amdgpu + Mesa（RADV/VA-API 都由 Mesa 提供）
-  hardware.graphics.enable = true;
+  hardware.graphics.enable = lib.mkDefault true;
 
-  # ---------------------------------------------------------------------------
-  # 存储控制器（根分区文件系统在 disk.nix 中声明）
-  # ---------------------------------------------------------------------------
-  # Topmore Aquarius 2.05T: NixOS；YMTC PC300 1T: Windows。
-  # 设备编号可能随启动环境互换，配置使用 PARTLABEL/by-id，不要写死 nvmeXnY。
-  # 有线网卡 Motorcomm YT6801 使用主线的 dwmac-motorcomm，无需额外模块。
+  # zram = min(RAM/2, 8 GiB)：memoryPercent=50 给出 RAM/2，memoryMax 封顶 8 GiB
+  # （zram 模块取两者较小值）。无需单独探测内存大小。
+  zramSwap = {
+    memoryPercent = 50;
+    memoryMax = 8 * 1024 * 1024 * 1024;
+  };
 }
