@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Fake Loom backend for headless smoke tests (no disk operations).
-# Speaks protocol v1.1: list-disks (with tran), preflight --json, validate,
+# Speaks protocol v1.2: list-disks (with tran), preflight --json, validate,
 # and install with optional --dry-run (5 evaluate-only steps, no disk changes)
-# or --fail (fail at disko).
+# or --fail (fail at disko). During the install step it streams v1.2 progress
+# events (done 1..8 / total 8) plus copying-path log lines so the smoke test
+# can assert continuous gauge movement and a readable package log.
 # Usage: smoke-fake-backend.sh <list-disks|preflight|validate|--config> ... [--fail] [--dry-run]
 set -euo pipefail
 cmd="${1:-}"
@@ -35,6 +37,19 @@ case "$cmd" in
       printf '{"type":"step","id":"%s","label":"%s","state":"start"}\n' "$s" "$s"
       printf '{"type":"log","line":"[00:00:00] doing %s"}\n' "$s"
       sleep 0.12
+      if [ "$s" = install ]; then
+        # v1.2: continuous intra-step progress + live package log. Eight
+        # paths copied (done 1..8 / total 8), each with a copying-path line.
+        pkgs="hello-2.12.3 coreutils-9.5 bash-5.2p32 glibc-2.40 gcc-13.3.0 vim-9.1 git-2.46.0 curl-8.9.1"
+        i=0
+        for p in $pkgs; do
+          i=$((i + 1))
+          printf '{"type":"progress","id":"install","done":%d,"total":8}\n' "$i"
+          line="[00:00:$(printf '%02d' "$i")] copying path '/nix/store/aaaa-$p' to 'local'..."
+          printf '{"type":"log","line":"%s"}\n' "$line"
+          sleep 0.12
+        done
+      fi
       if [ "$fail" = true ] && [ "$s" = disko ]; then
         printf '{"type":"step","id":"disko","state":"fail"}\n'
         printf '{"type":"done","ok":false,"msg":"fake disko failure"}\n'

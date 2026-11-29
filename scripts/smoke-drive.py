@@ -9,6 +9,10 @@ Drives the full wizard under a PTY against scripts/smoke-fake-backend.sh:
   --dry-run run: Summary 'd' toggle -> Enter starts WITHOUT ERASE ->
                 5 evaluate-only steps -> dry-run Done card -> q
 
+M3.1 (success run): also asserts a gauge frame whose percent lies strictly
+between two step boundaries (intra-step progress events) and a package name
+from the copying-path log.
+
 Asserts milestone strings in the escape-stripped capture + clean exit 0.
 Usage: cargo build && python3 scripts/smoke-drive.py [--fail|--dry-run]
 """
@@ -97,8 +101,8 @@ else:
     # Gauge ratio: any n/11 frame proves live updates (the final 11/11 frame
     # may be skipped when export-skip + Finished land in one drain batch).
     keywords = wizard + ["Installing", "preflight", r"re:\d+/11", "Log",
-                         "doingdisko", "Systemwoven", "removetheinstallUSB",
-                         "loginaswzy"]
+                         "doingdisko", "copyingpath", "Systemwoven",
+                         "removetheinstallUSB", "loginaswzy"]
 
 ok = exit_code == 0
 print("exit:", exit_code)
@@ -114,4 +118,21 @@ if DRY:
     absent = "doingdisko" not in flat
     print("OK  " if absent else "MISS", "no disko in dry run")
     ok = ok and absent
+if not (FAIL or DRY):
+    # M3.1 (a): continuous gauge — a frame whose percent lies strictly
+    # between two step boundaries round(k*100/11) proves intra-step progress
+    # events moved the gauge. While install runs, resolved=7; the label is
+    # "NN% · 7/11 · done/8" (the batch suffix changes the label length, so
+    # the centered label is redrawn in full and captured intact).
+    bounds = {round(k * 100 / 11) for k in range(12)}
+    frames = [int(p) for p in re.findall(r"(\d+)%·7/11(?:·\d+/8)?", flat)]
+    intra = [p for p in frames if p not in bounds]
+    hit = bool(intra)
+    print("OK  " if hit else "MISS",
+          f"fractional gauge frame between step boundaries: {intra}")
+    ok = ok and hit
+    # M3.1 (b): package log — a copying-path package name is readable.
+    hit = "hello-2.12.3" in flat
+    print("OK  " if hit else "MISS", "package name in log (hello-2.12.3)")
+    ok = ok and hit
 sys.exit(0 if ok else 1)
