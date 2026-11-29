@@ -2,15 +2,20 @@
 """Headless end-to-end smoke test for Loom (no real disk operations).
 
 Drives the full wizard under a PTY against scripts/smoke-fake-backend.sh:
-  success run: wizard -> Installing panel (steps/gauge/log) -> Done -> q
-  --fail run:  install fails at disko -> panel stays up with error log -> q
+  success run:  wizard -> Summary (env panel, r re-check) -> ERASE ->
+                Installing panel (steps/gauge/log) -> Done card -> q
+  --fail run:   install fails at disko -> panel stays up, red banner,
+                error log -> q
+  --dry-run run: Summary 'd' toggle -> Enter starts WITHOUT ERASE ->
+                5 evaluate-only steps -> dry-run Done card -> q
 
 Asserts milestone strings in the escape-stripped capture + clean exit 0.
-Usage: cargo build && python3 scripts/smoke-drive.py [--fail]
+Usage: cargo build && python3 scripts/smoke-drive.py [--fail|--dry-run]
 """
 import os, pty, time, fcntl, termios, struct, select, re, sys, tempfile
 
 FAIL = "--fail" in sys.argv
+DRY = "--dry-run" in sys.argv
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get("LOOM_BIN", os.path.join(ROOT, "target/debug/loom"))
 BACKEND = os.path.join(ROOT, "scripts", "smoke-fake-backend.sh")
@@ -44,7 +49,7 @@ def send(keys, wait=0.25):
     os.write(fd, keys.encode())
     drain(wait)
 
-drain(0.8)                      # Disk screen
+drain(0.8)                      # Disk screen (cards + transport badges)
 send("\r")                      # select /dev/vda -> Encrypt
 send("\r")                      # keep encrypt=true -> Hostname
 send("\r")                      # accept wujie14 -> Mesh
@@ -52,11 +57,18 @@ send("\r")                      # keep mesh=false -> LuksPass
 for _ in range(3):              # Luks / Wzy / Root passwords
     send("testpw\r", 0.15)
     send("testpw\r", 0.2)
-send("ERASE\r", 0.5)            # Summary -> install starts
+# Summary: env panel (preflight worker) + validation have landed by now.
+if DRY:
+    send("d", 0.4)              # toggle dry-run ON (no ERASE needed)
+    send("\r", 0.5)             # start the dry run immediately
+else:
+    if not FAIL:
+        send("r", 0.4)          # re-run validate + env checks
+    send("ERASE\r", 0.5)        # Summary -> install starts
 drain(1.0)                      # mid-install frames
 send("q", 0.2)                  # must be IGNORED while installing
 drain(2.5)                      # let the install finish
-send("q", 0.5)                  # Done (success) / failed panel -> quit
+send("q", 0.5)                  # Done card / failed panel -> quit
 drain(0.5)
 try:
     _, status = os.waitpid(pid, os.WNOHANG)
@@ -70,14 +82,23 @@ txt = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]|\x1b[()][0-9A-B]|\x1b[=>]", b"", buf).dec
 flat = re.sub(r"\s+", "", txt)
 exit_code = os.waitstatus_to_exitcode(status)
 
+# M3 UI milestones (whitespace-insensitive; ratatui diff rendering concatenates
+# words after escape stripping, so compare against the flattened capture).
+wizard = ["LOOM", "weaveyoursystem", "FAKE-VIRTIO", "[NVMe]", "removable",
+          "Review", "Environment", "lowmemory", "Dryrun"]
 if FAIL:
-    keywords = ["Installing", "disko", "ERROR", "fake diskofailure",
-                "installationfailed", "reviewthelog"]
+    keywords = wizard + ["Installing", "disko", "ERROR", "fakediskofailure",
+                         "Installationfailedat", "scrolllog"]
+elif DRY:
+    # Gauge ratio n/5 proves the 5-step dry-run checklist ran.
+    keywords = wizard + ["Installing", "evaluateonly", r"re:\d+/5",
+                         "Dryruncomplete", "nodiskchangesweremade"]
 else:
     # Gauge ratio: any n/11 frame proves live updates (the final 11/11 frame
     # may be skipped when export-skip + Finished land in one drain batch).
-    keywords = ["Installing", "preflight", r"re:\d+/11", "Log", "doingdisko",
-                "Installationcomplete", "Rebootintothenewsystem"]
+    keywords = wizard + ["Installing", "preflight", r"re:\d+/11", "Log",
+                         "doingdisko", "Systemwoven", "removetheinstallUSB",
+                         "loginaswzy"]
 
 ok = exit_code == 0
 print("exit:", exit_code)
@@ -88,4 +109,9 @@ for kw in keywords:
         hit = re.sub(r"\s+", "", kw) in flat
     print("OK  " if hit else "MISS", kw)
     ok = ok and hit
+if DRY:
+    # The dry run must never reach the disko step.
+    absent = "doingdisko" not in flat
+    print("OK  " if absent else "MISS", "no disko in dry run")
+    ok = ok and absent
 sys.exit(0 if ok else 1)
