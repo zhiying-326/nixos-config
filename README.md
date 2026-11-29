@@ -118,16 +118,22 @@ docs/installer-design.md       # 交互式安装器设计 + 实现记录（v1 �
 - 系统密钥用 agenix：`cd secrets && sudo "$(command -v agenix)" -e mihomo-config.yaml.age -i /var/lib/age/keys.txt`。
   age 私钥 `/var/lib/age/keys.txt`（0600，root）务必备份；新机器必须恢复它。
 
-## 交互式安装器（curl + gum）
+## 交互式安装器（curl + gum / Loom）
 
-在任意 x86_64 UEFI 机器上，用官方 NixOS live ISO 启动后，一条命令进入 gum TUI
+在任意 x86_64 UEFI 机器上，用官方 NixOS live ISO 启动后，一条命令进入 TUI
 安装这套 desktop（+ 可选 mesh）配置。设计与实现细节见
 [docs/installer-design.md](docs/installer-design.md)；手工安装步骤见
 [docs/install-real-hardware.md](docs/install-real-hardware.md)。
 
 ```bash
-curl -fsSL https://zhiying-326.github.io/nix | sudo bash
+curl -fsSL https://zhiying-326.github.io/nix | sudo bash            # gum 前端
+curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom  # Loom ratatui 前端
 ```
+
+`--loom` 用 [Loom](https://github.com/zhiying-326/Loom)（Rust/ratatui）替代 gum：
+问卷即时校验、密码掩码，安装时渲染**步骤清单 + 进度条 + 滚动日志**（不再交还
+终端干等）。二进制是全静态 musl 构建，随仓库携带（`installer/bin/loom-static`），
+与后端 bash 钉在同一 commit，`INSTALLER_REF` 可整体回退/复现。
 
 > 短链是 GitHub Pages 上的固定转发页（仓库 `zhiying-326/zhiying-326.github.io`
 > 的 `nix` 文件，写一次不再维护），永远拉取主仓库 main 的最新 `install.sh`，
