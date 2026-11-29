@@ -132,7 +132,7 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom  # Loom ra
 
 `--loom` 用 [Loom](https://github.com/zhiying-326/Loom)（Rust/ratatui）替代 gum：
 问卷即时校验、密码掩码，安装时渲染**步骤清单 + 进度条 + 滚动日志**（不再交还
-终端干等）。二进制是全静态 musl 构建，随仓库携带（`installer/bin/loom-static`），
+终端干等）。二进制是全静态 musl 构建，随仓库携带（`installer/bin/loom`），
 与后端 bash 钉在同一 commit，`INSTALLER_REF` 可整体回退/复现。
 
 > 短链是 GitHub Pages 上的固定转发页（仓库 `zhiying-326/zhiying-326.github.io`

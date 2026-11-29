@@ -108,8 +108,8 @@ download-attempts = 3"
     case " ${args[*]} " in
       *" --config "*) die "--loom is interactive-only (no --config support yet)" ;;
     esac
-    [ -x ./installer/bin/loom-static ] || die "installer/bin/loom-static missing in ref $REF"
-    exec nix develop .#installer -c ./installer/bin/loom-static --backend ./installer/backend.sh
+    [ -x ./installer/bin/loom ] || die "installer/bin/loom missing in ref $REF"
+    exec nix develop .#installer -c ./installer/bin/loom --backend ./installer/backend.sh
   fi
   exec nix develop .#installer -c ./installer/tui.sh "${args[@]}"
 }
