@@ -13,3 +13,6 @@ secrets/*.txt
 
 # 安装器生成的 hosts/<hostname>/settings.nix 与 hardware-report.json 是
 # 设备配置，应该提交；模板 hosts/installer 本身不含这两个文件。
+
+# orchestrator worktrees
+.worktrees/
