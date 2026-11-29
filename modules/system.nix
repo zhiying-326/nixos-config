@@ -47,6 +47,7 @@
     "claude-code-bin"
     "obsidian"
     "vscode"
+    "vscode-deepseek" # continue.nix 里包装过的 vscode
   ];
 
   # 国内下载 Node / Rust 工具链使用的镜像（与 Arch 上保持一致）

@@ -347,6 +347,26 @@ DMS 2.1.2 不支持，因此没有写入。
 > 再 `printf '%s' '<登录密码>' | gnome-keyring-daemon --unlock`。
 > 在 home 目录启动 claude 时信任只持续当前会话（设计如此），请在项目目录启动。
 
+## Continue（VS Code 内联补全）
+
+- 只启用 tab 自动补全：模型固定 `deepseek-flash`（DeepSeek FIM
+  `/beta/completions`），不配置 chat/agent 模型。
+- key 复用 gnome-keyring 的 `provider deepseek` 条目。`home/wzy/continue.nix`
+  把 nixpkgs 的 `vscode` 换成启动包装器：启动 `code` 时执行
+  `secret-tool lookup provider deepseek`，命中则注入 `CONTINUE_DEEPSEEK_API_KEY`；
+  Continue 从 `process.env` 解析 `~/.continue/config.yaml` 里的
+  `${{ secrets.CONTINUE_DEEPSEEK_API_KEY }}`。key 不落盘、不进 Nix store。
+  用专用变量名避免与工作区 `.env` 或其它工具的同名变量冲突。
+- 集成终端/task 通过 `terminal.integrated.env.linux` 剔除该变量，避免终端里的
+  子进程继承 key。
+- key 不存在 / keyring 超时：桌面通知，并以
+  `--disable-extension continue.continue` 启动本次 VS Code，避免补全反复 401。
+  录入 key 后需完全退出 VS Code 再启动（已有实例不会重新读 keyring）。
+- Continue 相关 VS Code 设置由激活脚本幂等合并：开启 tab 补全，关闭
+  Next Edit / Quick Fix / 遥测；其他设置不动。
+- 配置种子为 `~/.continue/config.yaml`。改了 `continue.nix` 里的 YAML 后，
+  删掉本地文件再 `nh os switch` 重新播种。
+
 ## 用户级工具
 
 - **DMS 插件**：用 DMS 设置里的插件管理或 `dms plugins install <id>` 手动安装/更新；
@@ -440,7 +460,8 @@ DMS 2.1.2 不支持，因此没有写入。
 - **rime 词库**：`fcitx5-rime` 已合并 rime-ice（雾凇拼音），并通过
   `~/.local/share/fcitx5/rime/default.custom.yaml` 启用；首次登录后由 Rime 部署。
 - **密钥**：AI key 统一存 gnome-keyring（`seahorse` 图形管理），各工具按需取
-  （Claude apiKeyHelper / pi auth.json 的 `!command`）。Nix store 全局可读，
+  （Claude apiKeyHelper / pi auth.json 的 `!command` / Continue 的 code 启动包装器）。
+  Nix store 全局可读，
   不要把密钥写进本仓库；系统服务级密钥（mihomo 订阅）已评估并接受风险。
 
 ## 后续可做
