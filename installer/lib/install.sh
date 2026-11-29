@@ -149,6 +149,8 @@ run_install() {
     step_start export "Export config repo"
     export_home_repo
     step_done export
+  else
+    step_skip export "Export config repo"
   fi
 
   step_start cleanup "Unmount & finish"
