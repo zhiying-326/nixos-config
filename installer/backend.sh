@@ -37,7 +37,8 @@ Usage: installer/backend.sh [--config FILE] [options]
   --mesh-ipv4 CIDR  required when mesh=true
   --age-key PATH    required when mesh=true
 Query subcommands (no install, no root/preflight; for frontends like Loom):
-  backend.sh list-disks --json        candidate disks as JSON [{path,size,model,serial}]
+  backend.sh list-disks --json        candidate disks as JSON [{path,size,model,serial,tran}]
+                                      (tran = interface, e.g. nvme/sata/usb; may be "")
   backend.sh validate --config FILE   {ok, errors:[{field,msg}]} via the install validators
 Passwords: INSTALLER_LUKS_PASSWORD / INSTALLER_WZY_PASSWORD / INSTALLER_ROOT_PASSWORD;
 if unset and a TTY+gum is available, prompt interactively. Never written to files/logs/argv.
@@ -67,11 +68,11 @@ cmd_list_disks() {
   require_cmds lsblk jq findmnt
   local live
   live=$(live_disk)
-  # list_disks 输出 TSV（稳定路径 容量 型号 序列号 接口）；转 JSON，舍弃接口字段。
+  # list_disks 输出 TSV（稳定路径 容量 型号 序列号 接口）；转 JSON，tran 可为 ""。
   # 跳过盘的 warn 走 stderr，stdout 保持纯净 JSON。
   list_disks "$live" \
     | jq -R -s 'split("\n") | map(select(length > 0) | split("\t")
-        | {path: .[0], size: .[1], model: .[2], serial: .[3]})'
+        | {path: .[0], size: .[1], model: .[2], serial: .[3], tran: (.[4] // "")})'
 }
 
 _VALIDATE_ERRORS="[]"
