@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # NixOS 交互式安装器 bootstrap（官方 live ISO 内运行）：
-#   curl -fsSL https://raw.githubusercontent.com/zhiying-326/nixos-config/main/install.sh | sudo bash
+#   curl -fsSL https://zhiying-326.github.io/nix | sudo bash
+# 短链是 GitHub Pages 转发页（zhiying-326.github.io 仓库的 nix 文件），永远取
+# 本文件 main 版；直连长 URL：
+#   https://raw.githubusercontent.com/zhiying-326/nixos-config/main/install.sh
 # 可选环境变量：INSTALLER_REF（tag/分支/commit SHA，默认 main）、INSTALLER_REPO、
 # INSTALLER_SRC（仅限 /tmp、/var/tmp 或 /run/nixos-installer-*）。
 #

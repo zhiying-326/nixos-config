@@ -83,7 +83,7 @@ Windows 在另一块盘上的场景可以支持：安装器只操作选中的目
 官方 NixOS live ISO
         │
         ▼
-curl -fsSL .../install.sh | sudo bash
+curl -fsSL https://zhiying-326.github.io/nix | sudo bash
         │
         ▼
 bootstrap：
@@ -202,7 +202,16 @@ docs/installer-design.md
 
 ### 7.1 入口
 
-推荐入口：
+推荐入口（短链）：
+
+```bash
+curl -fsSL https://zhiying-326.github.io/nix | sudo bash
+```
+
+短链是 GitHub Pages 固定转发页：`zhiying-326/zhiying-326.github.io` 仓库的 `nix`
+文件（`set -o pipefail` + 一行 `curl 主仓库 main/install.sh | bash -s -- "$@"`，
+写一次不再维护），永远取 main 的最新 bootstrap，env/参数原样透传。需要固定
+bootstrap 本身时用长 URL：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/zhiying-326/nixos-config/<ref>/install.sh | sudo bash

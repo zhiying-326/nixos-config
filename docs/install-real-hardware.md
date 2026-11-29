@@ -40,7 +40,7 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 2. 运行：
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/zhiying-326/nixos-config/main/install.sh | sudo bash
+   curl -fsSL https://zhiying-326.github.io/nix | sudo bash
    ```
 
 3. gum TUI 依次选择：语言（默认 English，控制台无中文字体）→ 目标盘

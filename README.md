@@ -124,8 +124,13 @@ docs/installer-design.md       # 交互式安装器设计 + 实现记录（v1 �
 [docs/install-real-hardware.md](docs/install-real-hardware.md)。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zhiying-326/nixos-config/main/install.sh | sudo bash
+curl -fsSL https://zhiying-326.github.io/nix | sudo bash
 ```
+
+> 短链是 GitHub Pages 上的固定转发页（仓库 `zhiying-326/zhiying-326.github.io`
+> 的 `nix` 文件，写一次不再维护），永远拉取主仓库 main 的最新 `install.sh`，
+> 环境变量与参数原样透传。等价长命令：
+> `curl -fsSL https://raw.githubusercontent.com/zhiying-326/nixos-config/main/install.sh | sudo bash`。
 
 - 固定用户 `wzy`；TUI 依次选择：目标整盘（显示现有分区）→ LUKS（默认开）→
   hostname → 是否 mesh → age key 路径 / EasyTier 静态 IPv4（mesh）→ wzy/root 密码 → 汇总。
@@ -156,7 +161,7 @@ curl -fsSL https://raw.githubusercontent.com/zhiying-326/nixos-config/main/insta
 只打印不修改磁盘（dry-run）：
 
 ```bash
-curl -fsSL .../install.sh | sudo bash -s -- --dry-run
+curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --dry-run
 ```
 
 无人值守（CI/测试；config 不含密码，密码只经环境变量）：
@@ -181,10 +186,10 @@ nix develop .#installer -c ./installer/backend.sh \
 > （`backend.sh --config`，desktop + LUKS，mesh=false）已跑通；mesh=true、低内存
 > 与真机全场景仍待验证。
 > 建议用 tag/commit 固定 ref（`INSTALLER_REF` 支持 tag、分支和 commit SHA）：
-> `curl -fsSL .../install.sh | sudo env INSTALLER_REF=v1.0 bash`。
+> `curl -fsSL https://zhiying-326.github.io/nix | sudo env INSTALLER_REF=v1.0 bash`。
 > 注意 `INSTALLER_REF=v1.0 curl ... | sudo bash` 的变量只作用于 curl，
 > 不会传给 sudo bash，实际仍会拉 main。
-> 入口依赖**仓库公开**（匿名 raw 访问）；若改回 private，curl 会 404（某些网络
+> 入口依赖**主仓库与短链仓库都公开**（匿名 raw/Pages 访问）；主仓库若改回 private，curl 会 404（某些网络
 > 还会把 404 拦截成 HTML 页，表现为 `bash: <!DOCTYPE html>`）。
 
 ## 真机验证记录（wujie14）
