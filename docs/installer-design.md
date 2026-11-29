@@ -485,6 +485,28 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 - 不写入 `/tmp` 明文文件；如必须写临时文件，使用 `/run` tmpfs 0600 并立即清理；
 - 安装日志中不能出现密码。
 
+### 9.4 查询子命令（前端协议 v1.1）
+
+`backend.sh` 在脚本前部短路分发三个查询子命令（`trap - ERR`，不安装、
+不需 root/live 环境）；stdout 纯 JSON，警告走 stderr，检查失败不改退出码
+（结果由 JSON 携带）：
+
+| 子命令 | 输出 | 说明 |
+|---|---|---|
+| `list-disks --json` | `[{path,size,model,serial,tran}]` | 复用 `list_disks`（排除 live 启动盘，by-id/by-path 稳定路径）；`tran` 是接口（nvme/sata/usb/...），可为 `""` |
+| `validate --config FILE` | `{ok, errors:[{field,msg}]}` | 复用安装期校验器，一次收集多个字段错误 |
+| `preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}` | 查询版 preflight：`lib/checks.sh` 的 `preflight_report()` 镜像 `preflight()` 的判断，但只报告、绝不 die |
+
+`preflight` 固定顺序输出 8 项：`root` / `arch` / `uefi` / `live` / `mnt` /
+`network` / `memory` / `tools`。`fatal=true` 表示该项会阻塞真实安装；
+`memory` 仅警告（`fatal=false`，低内存 live /nix tmpfs OOM 风险）；
+`tools` 只查基础命令集（mesh 的 age/age-keygen 由 `validate`/安装路径校验）。
+`INSTALLER_ALLOW_INSTALLED=1` 会让 `live` 项通过（detail 注明 override）。
+安装路径的 `preflight()` 与安装行为不受影响。
+
+`--dry-run --progress` 以 JSONL 步骤事件跑 preflight → 清盘前 eval + disko
+dry-run，不产生任何磁盘修改（仍需 root/live 环境）。
+
 ## 10. 安全与错误处理
 
 ### 必须做
@@ -677,3 +699,14 @@ btrfs 四子卷、mesh=false 无 age key。
 - 安装后开发流程记入 `docs/install-real-hardware.md` §9：fnm 装 Node、rustup 装
   Rust（二进制与镜像已由 home-manager/zsh 配好）、mmx-cli（`npm i -g mmx-cli` +
   `mmx auth login`，pi web_search 依赖）、AI 密钥入 keyring。
+
+### 后端查询协议 v1.1（2026-11-29，Loom M3）
+
+- `list-disks --json` 不再丢弃 `list_disks` TSV 的第 5 列：行输出变为
+  `{path,size,model,serial,tran}`（tran 可为 `""`）；排除 live 盘/稳定路径/排序不变。
+- 新增 `preflight --json`：`lib/checks.sh` 的 `preflight_report()` 镜像安装期
+  `preflight()` 的判断但只报告不 die，固定顺序 8 项（见 §9.4）；供前端在
+  安装前展示环境面板。安装路径 `preflight()` 未动。
+- 本机（非 root、非 live）实测：root/live 报 ok:false，uefi 因本机确有
+  `/sys/firmware/efi` 而 ok:true，tools 列出 devShell 外缺失的命令——符合
+  “只报告现实”的契约；`INSTALLER_ALLOW_INSTALLED=1` 时 live 项带 override 说明通过。
