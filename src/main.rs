@@ -15,7 +15,7 @@ use ratatui::crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 
-use crate::app::App;
+use crate::app::{App, Screen};
 
 type Tui = Terminal<CrosstermBackend<Stdout>>;
 
@@ -88,20 +88,10 @@ fn run(terminal: &mut Tui, mut app: App) -> Result<()> {
     loop {
         terminal.draw(|frame| ui::draw(frame, &app))?;
 
-        // Install handoff: leave the TUI, let the backend own the real terminal
-        // (its output scrolls normally), then re-enter the TUI for the result.
-        if let Some(req) = app.install_request.take() {
-            restore_terminal(terminal)?;
-            let ok = match backend::install(&app.backend, &req.config, &req.passwords) {
-                Ok(status) => status.success(),
-                Err(e) => {
-                    eprintln!("install error: {e:#}");
-                    false
-                }
-            };
-            *terminal = init_terminal()?;
-            app.finish_install(ok);
-            continue;
+        // While installing, drain progress events from the backend worker
+        // thread and keep rendering the progress panel (the TUI stays up).
+        if app.screen == Screen::Installing {
+            app.drain_install();
         }
 
         if event::poll(Duration::from_millis(250))? {

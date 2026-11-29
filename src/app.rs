@@ -9,6 +9,7 @@
 //! checks (disk mounted/live/size, age key validity) and runs on entering Summary.
 
 use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
 
 use anyhow::Result;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
@@ -16,7 +17,9 @@ use tui_input::Input;
 use tui_input::backend::crossterm::to_input_request;
 use zeroize::Zeroizing;
 
-use crate::backend::{self, Disk, InstallConfig, Passwords, ValidationReport};
+use crate::backend::{
+    self, Disk, InstallConfig, InstallMsg, Passwords, ProgressEvent, ValidationReport,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -30,6 +33,7 @@ pub enum Screen {
     WzyPass,
     RootPass,
     Summary,
+    Installing,
     Done,
 }
 
@@ -69,10 +73,22 @@ impl Default for Answers {
     }
 }
 
-/// A confirmed install ready to hand to the backend.
-pub struct InstallRequest {
-    pub config: InstallConfig,
-    pub passwords: Passwords,
+/// Status of one install step in the progress checklist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepStatus {
+    Pending,
+    Running,
+    Done,
+    Skipped,
+    Failed,
+}
+
+/// One install step shown in the progress panel.
+#[derive(Debug, Clone)]
+pub struct StepView {
+    pub id: String,
+    pub label: String,
+    pub status: StepStatus,
 }
 
 pub struct App {
@@ -92,7 +108,9 @@ pub struct App {
     pub pass_phase: PassPhase,
     pub error: Option<String>,
     pub validation: Option<ValidationReport>,
-    pub install_request: Option<InstallRequest>,
+    pub steps: Vec<StepView>,
+    pub install_log: Vec<String>,
+    pub install_rx: Option<Receiver<InstallMsg>>,
     pub install_ok: Option<bool>,
 }
 
@@ -119,7 +137,9 @@ impl App {
             pass_phase: PassPhase::First,
             error: None,
             validation: None,
-            install_request: None,
+            steps: Vec::new(),
+            install_log: Vec::new(),
+            install_rx: None,
             install_ok: None,
         }
     }
@@ -221,6 +241,102 @@ impl App {
         }
     }
 
+    /// Canonical install step checklist (mirrors backend run_install phases).
+    fn init_steps(&self) -> Vec<StepView> {
+        let mut ids: Vec<(&str, &str)> = vec![
+            ("preflight", "Preflight checks"),
+            ("validate", "Validate answers"),
+            ("prepare", "Prepare configuration"),
+            ("facter", "Detect hardware"),
+            ("eval", "Pre-wipe evaluation"),
+            ("disko", "Partition & format"),
+            ("target", "Copy config to target"),
+        ];
+        if self.answers.mesh {
+            ids.push(("agekey", "Copy age key"));
+        }
+        ids.push(("install", "Install system"));
+        ids.push(("passwords", "Set user passwords"));
+        ids.push(("export", "Export config repo"));
+        ids.push(("cleanup", "Unmount & finish"));
+        ids.into_iter()
+            .map(|(id, label)| StepView {
+                id: id.into(),
+                label: label.into(),
+                status: StepStatus::Pending,
+            })
+            .collect()
+    }
+
+    /// Drain pending install messages from the worker thread (non-blocking).
+    pub fn drain_install(&mut self) {
+        let msgs: Vec<InstallMsg> = match &self.install_rx {
+            Some(rx) => {
+                let mut v = Vec::new();
+                while let Ok(m) = rx.try_recv() {
+                    v.push(m);
+                }
+                v
+            }
+            None => return,
+        };
+        for m in msgs {
+            self.apply_install_msg(m);
+        }
+    }
+
+    fn apply_install_msg(&mut self, msg: InstallMsg) {
+        match msg {
+            InstallMsg::Event(ProgressEvent::Step { id, label, state }) => {
+                let status = match state.as_str() {
+                    "start" => StepStatus::Running,
+                    "done" => StepStatus::Done,
+                    "skip" => StepStatus::Skipped,
+                    "fail" => StepStatus::Failed,
+                    _ => StepStatus::Pending,
+                };
+                if let Some(step) = self.steps.iter_mut().find(|s| s.id == id) {
+                    step.status = status;
+                    if !label.is_empty() {
+                        step.label = label;
+                    }
+                }
+            }
+            InstallMsg::Event(ProgressEvent::Log { line }) => {
+                self.install_log.push(line);
+                if self.install_log.len() > 500 {
+                    self.install_log.remove(0);
+                }
+            }
+            InstallMsg::Event(ProgressEvent::Done { ok, msg }) => {
+                if !ok && !msg.is_empty() {
+                    self.install_log.push(format!("ERROR: {msg}"));
+                }
+            }
+            InstallMsg::Finished(ok) => {
+                if !ok {
+                    for s in &mut self.steps {
+                        if s.status == StepStatus::Running {
+                            s.status = StepStatus::Failed;
+                        }
+                    }
+                }
+                self.install_rx = None;
+                self.install_ok = Some(ok);
+                // On failure stay on the progress panel so the failed step
+                // and the log remain visible; only success goes to Done.
+                if ok {
+                    self.screen = Screen::Done;
+                }
+            }
+            InstallMsg::Error(e) => {
+                self.install_log.push(format!("ERROR: {e}"));
+                self.install_rx = None;
+                self.install_ok = Some(false);
+            }
+        }
+    }
+
     pub fn handle_event(&mut self, event: Event) -> Result<()> {
         let Event::Key(key) = event else {
             return Ok(());
@@ -228,9 +344,13 @@ impl App {
         if key.kind != KeyEventKind::Press {
             return Ok(());
         }
-        // Ctrl-C always quits, even inside a text field.
+        // Ctrl-C quits, except during an active install (quitting mid-wipe is
+        // unsafe; the backend child must finish). A finished-but-failed
+        // install keeps the panel up for review and may be quit.
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-            self.should_quit = true;
+            if self.screen != Screen::Installing || self.install_rx.is_none() {
+                self.should_quit = true;
+            }
             return Ok(());
         }
         self.error = None;
@@ -241,6 +361,16 @@ impl App {
             Screen::Hostname | Screen::AgeKey | Screen::MeshIpv4 => self.on_text(key),
             Screen::LuksPass | Screen::WzyPass | Screen::RootPass => self.on_password(key),
             Screen::Summary => self.on_summary(key),
+            Screen::Installing => {
+                // Ignore keys while the backend runs; once finished (failed),
+                // allow quitting after reviewing the log.
+                if self.install_rx.is_none() {
+                    match key.code {
+                        KeyCode::Esc | KeyCode::Char('q') => self.should_quit = true,
+                        _ => {}
+                    }
+                }
+            }
             Screen::Done => self.on_done(key.code),
         }
         Ok(())
@@ -428,7 +558,15 @@ impl App {
                     wzy: self.answers.wzy_pass.clone(),
                     root: self.answers.root_pass.clone(),
                 };
-                self.install_request = Some(InstallRequest { config, passwords });
+                self.steps = self.init_steps();
+                self.install_log.clear();
+                match backend::spawn_install_progress(&self.backend, &config, &passwords) {
+                    Ok(rx) => {
+                        self.install_rx = Some(rx);
+                        self.screen = Screen::Installing;
+                    }
+                    Err(e) => self.error = Some(format!("failed to start install: {e:#}")),
+                }
             }
             KeyCode::Esc => self.go_back(),
             _ => {
@@ -451,12 +589,6 @@ impl App {
             KeyCode::Esc | KeyCode::Char('q') => self.should_quit = true,
             _ => {}
         }
-    }
-
-    /// Called by main after the install child exits.
-    pub fn finish_install(&mut self, ok: bool) {
-        self.install_ok = Some(ok);
-        self.screen = Screen::Done;
     }
 }
 

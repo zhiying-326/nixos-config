@@ -5,17 +5,21 @@
 //! ```text
 //! <backend> list-disks --json        -> Vec<Disk>
 //! <backend> validate --config FILE   -> ValidationReport
-//! <backend> --config FILE --yes-erase -> runs the install (stdout inherited)
+//! <backend> --config FILE --yes-erase --progress
+//!                                    -> install, streaming JSONL events on stdout
 //! ```
 //!
 //! Passwords are NEVER part of the config JSON: they travel via
 //! `INSTALLER_*_PASSWORD` environment variables only, and are zeroized on drop.
 //!
-//! The NixOS backend is `nixos-config/installer/backend.sh`. An Arch backend
-//! (M4) implements the same protocol.
+//! The backend is `nixos-config/installer/backend.sh`; new features are
+//! developed front- and back-end together in that repo.
 
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -103,23 +107,80 @@ pub fn validate(backend: &Path, config: &InstallConfig) -> Result<ValidationRepo
     serde_json::from_slice(&out.stdout).context("backend validate returned invalid JSON")
 }
 
-/// Run the install, inheriting stdio so backend output scrolls on the real
-/// terminal. The caller must have restored the terminal (left raw mode /
-/// alternate screen) before calling this. Passwords go via environment only.
-pub fn install(backend: &Path, config: &InstallConfig, pw: &Passwords) -> Result<ExitStatus> {
+/// A progress event emitted by `backend.sh --progress` (JSONL).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum ProgressEvent {
+    Step {
+        id: String,
+        #[serde(default)]
+        label: String,
+        state: String,
+    },
+    Log {
+        line: String,
+    },
+    Done {
+        ok: bool,
+        #[serde(default)]
+        msg: String,
+    },
+}
+
+/// Messages from the install worker thread to the UI loop.
+pub enum InstallMsg {
+    Event(ProgressEvent),
+    Finished(bool),
+    Error(String),
+}
+
+/// Spawn the install in a worker thread, streaming JSONL progress events back
+/// over a channel so the UI keeps rendering while the backend runs. Passwords
+/// go via environment only; stdout is piped (parsed), stderr/stdin discarded.
+pub fn spawn_install_progress(
+    backend: &Path,
+    config: &InstallConfig,
+    pw: &Passwords,
+) -> Result<Receiver<InstallMsg>> {
     let path = write_temp_config(config)?;
-    let mut cmd = Command::new(backend);
-    cmd.arg("--config")
-        .arg(&path)
-        .arg("--yes-erase")
-        .env("INSTALLER_LUKS_PASSWORD", pw.luks.as_str())
-        .env("INSTALLER_WZY_PASSWORD", pw.wzy.as_str())
-        .env("INSTALLER_ROOT_PASSWORD", pw.root.as_str());
-    let status = cmd
-        .status()
-        .with_context(|| format!("failed to spawn backend: {}", backend.display()));
-    let _ = std::fs::remove_file(&path);
-    status
+    let backend = backend.to_path_buf();
+    let (luks, wzy, root) = (pw.luks.clone(), pw.wzy.clone(), pw.root.clone());
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut cmd = Command::new(&backend);
+        cmd.arg("--config")
+            .arg(&path)
+            .arg("--yes-erase")
+            .arg("--progress")
+            .env("INSTALLER_LUKS_PASSWORD", luks.as_str())
+            .env("INSTALLER_WZY_PASSWORD", wzy.as_str())
+            .env("INSTALLER_ROOT_PASSWORD", root.as_str())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = tx.send(InstallMsg::Error(format!("spawn backend: {e}")));
+                let _ = std::fs::remove_file(&path);
+                return;
+            }
+        };
+        if let Some(stdout) = child.stdout.take() {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                if let Ok(ev) = serde_json::from_str::<ProgressEvent>(&line)
+                    && tx.send(InstallMsg::Event(ev)).is_err()
+                {
+                    break;
+                }
+            }
+        }
+        let ok = child.wait().map(|s| s.success()).unwrap_or(false);
+        let _ = std::fs::remove_file(&path);
+        let _ = tx.send(InstallMsg::Finished(ok));
+    });
+    Ok(rx)
 }
 
 fn write_temp_config(config: &InstallConfig) -> Result<PathBuf> {

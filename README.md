@@ -4,7 +4,7 @@
 
 Loom 是 [nixos-config](https://github.com/zhiying-326/nixos-config) 安装器的
 **ratatui 前端**，用来替代 gum TUI。用 Rust 写，练手 ratatui，同时给安装过程
-更好的体验（尤其是未来的安装进度面板）。
+更好的体验（安装进度面板：步骤清单 + 进度条 + 滚动日志，不再交还终端干等）。
 
 ## 定位（明确边界）
 
@@ -23,7 +23,8 @@ Loom（本仓库，ratatui 前端）
 nixos-config/installer/backend.sh（NixOS 后端，bash）
   ├─ list-disks --json        候选磁盘
   ├─ validate --config FILE   权威校验（复用安装期校验函数）
-  └─ --config FILE --yes-erase  执行安装（disko + facter + nixos-install）
+  └─ --config FILE --yes-erase --progress
+                              执行安装，stdout 流式 JSONL 进度事件
 ```
 
 密码只走 `INSTALLER_*_PASSWORD` 环境变量（`Zeroizing<String>`），配置 JSON 不含密码。
@@ -34,7 +35,10 @@ nixos-config/installer/backend.sh（NixOS 后端，bash）
 |---|---|
 | `backend.sh list-disks --json` | `[{path,size,model,serial}]` |
 | `backend.sh validate --config FILE` | `{ok, errors:[{field,msg}]}` |
-| `backend.sh --config FILE --yes-erase` | 执行安装，stdout 交还终端 |
+| `backend.sh --config FILE --yes-erase --progress` | 执行安装，stdout 流式 JSONL：`{type:step,id,label,state}` / `{type:log,line}` / `{type:done,ok,msg}`；step state = start/done/skip/fail |
+
+安装期间 TUI 不退出：工作线程读 JSONL，UI 渲染步骤清单 + 进度条 + 日志。
+失败时停留在进度面板供排查（✗ 步骤 + 错误日志），成功后才进 Done（reboot 提示）。
 
 ## 运行
 
@@ -49,13 +53,16 @@ live ISO 上：`nix develop .#installer-lean -c loom-static --backend …/backen
 ## 路线
 
 - [x] **M1** 问卷流程替代 gum（已 VM 端到端验证：loomvm，LUKS+btrfs）
-- [ ] **M2** 安装进度面板（JSONL 事件 + 步骤清单 + 日志，与仓库后端协同）
+- [x] **M2** 安装进度面板（JSONL 事件 + 步骤清单 + 进度条 + 日志，与仓库后端协同；
+      无头冒烟通过：假后端驱动全问卷，成功/失败两条路径）
 
 ## 开发 / 验证
 
 ```bash
 cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
 nix build && nix flake check --no-build
+cargo build && python3 scripts/smoke-drive.py          # 无头全流程冒烟（假后端）
+python3 scripts/smoke-drive.py --fail                  # 失败路径：面板停留 + 错误日志
 ```
 
 测试靶：`~/Projects/nixos-minimal`（nixos-config 结构精简版，装得快）+

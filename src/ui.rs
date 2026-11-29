@@ -7,10 +7,10 @@ use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, List, ListItem, ListState, Paragraph};
+use ratatui::widgets::{Block, Gauge, List, ListItem, ListState, Paragraph};
 use tui_input::Input;
 
-use crate::app::{App, PassPhase, Screen};
+use crate::app::{App, PassPhase, Screen, StepStatus};
 
 pub fn draw(frame: &mut Frame, app: &App) {
     let area = frame.area();
@@ -37,6 +37,12 @@ fn render_header(frame: &mut Frame, area: Rect, app: &App) {
     );
     let step = if app.screen == Screen::Done {
         "done".to_string()
+    } else if app.screen == Screen::Installing {
+        if app.install_ok == Some(false) {
+            "failed".to_string()
+        } else {
+            "installing".to_string()
+        }
     } else {
         let (n, total) = app.step_number();
         format!("[{n}/{total}]")
@@ -97,7 +103,8 @@ fn render_body(frame: &mut Frame, area: Rect, app: &App) {
         ),
         Screen::RootPass => render_password(frame, area, "root password", app),
         Screen::Summary => render_summary(frame, area, app),
-        Screen::Done => render_done(frame, area, app),
+        Screen::Installing => render_install(frame, area, app),
+        Screen::Done => render_done(frame, area),
     }
 }
 
@@ -276,30 +283,73 @@ fn render_summary(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-fn render_done(frame: &mut Frame, area: Rect, app: &App) {
-    let (text, style) = if app.install_ok == Some(true) {
-        (
-            "Installation complete. Reboot into the new system?",
-            Style::default().green(),
-        )
-    } else {
-        (
-            "Installation failed. See the backend output above; fix and re-run.",
-            Style::default().red(),
-        )
-    };
-    let hint = if app.install_ok == Some(true) {
-        "Enter: reboot    Esc/q: quit"
-    } else {
-        "Esc/q: quit"
-    };
+fn render_install(frame: &mut Frame, area: Rect, app: &App) {
+    let resolved = app
+        .steps
+        .iter()
+        .filter(|s| matches!(s.status, StepStatus::Done | StepStatus::Skipped))
+        .count();
+    let total = app.steps.len().max(1);
+    let [steps_area, gauge_area, log_area] = Layout::vertical([
+        Constraint::Length(app.steps.len() as u16 + 2),
+        Constraint::Length(1),
+        Constraint::Min(0),
+    ])
+    .areas(area);
+
+    let lines: Vec<Line> = app
+        .steps
+        .iter()
+        .map(|s| {
+            let (sym, style) = match s.status {
+                StepStatus::Done => ("✓", Style::default().green()),
+                StepStatus::Running => ("▶", Style::default().yellow()),
+                StepStatus::Skipped => ("–", Style::default().dark_gray()),
+                StepStatus::Failed => ("✗", Style::default().red()),
+                StepStatus::Pending => ("○", Style::default().dark_gray()),
+            };
+            Line::from(vec![
+                Span::styled(format!("{sym} "), style),
+                Span::styled(s.label.clone(), style),
+            ])
+        })
+        .collect();
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(Block::bordered().title(format!(" Installing {} ", app.answers.hostname))),
+        steps_area,
+    );
+
+    let gauge = Gauge::default()
+        .ratio(resolved as f64 / total as f64)
+        .gauge_style(Style::default().fg(Color::Green))
+        .label(format!("{resolved}/{total}"));
+    frame.render_widget(gauge, gauge_area);
+
+    let height = log_area.height.saturating_sub(2) as usize;
+    let start = app.install_log.len().saturating_sub(height);
+    let log_lines: Vec<Line> = app.install_log[start..]
+        .iter()
+        .map(|l| Line::from(l.clone().dim()))
+        .collect();
+    frame.render_widget(
+        Paragraph::new(log_lines).block(Block::bordered().title(" Log ")),
+        log_area,
+    );
+}
+
+fn render_done(frame: &mut Frame, area: Rect) {
+    // Only reached on success; failures stay on the progress panel for review.
     let card = area.centered(Constraint::Length(60), Constraint::Length(5));
     frame.render_widget(
         Paragraph::new(vec![
             Line::from(""),
-            Line::from(Span::styled(text, style)),
+            Line::from(Span::styled(
+                "Installation complete. Reboot into the new system?",
+                Style::default().green(),
+            )),
             Line::from(""),
-            Line::from(hint.dim()),
+            Line::from("Enter: reboot    Esc/q: quit".dim()),
         ])
         .alignment(Alignment::Center)
         .block(Block::bordered().title(" Loom ")),
@@ -327,6 +377,13 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
             "type password · Enter next · Esc back"
         }
         Screen::Summary => "type ERASE · Enter install · Esc back",
+        Screen::Installing => {
+            if app.install_ok == Some(false) {
+                "installation failed — review the log · Esc/q quit"
+            } else {
+                "installing… please wait (quit disabled until finished)"
+            }
+        }
         Screen::Done => "Enter reboot · Esc/q quit",
     };
     frame.render_widget(
