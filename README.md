@@ -54,7 +54,7 @@ live ISO 上：`nix develop .#installer-lean -c loom-static --backend …/backen
 
 - [x] **M1** 问卷流程替代 gum（已 VM 端到端验证：loomvm，LUKS+btrfs）
 - [x] **M2** 安装进度面板（JSONL 事件 + 步骤清单 + 进度条 + 日志，与仓库后端协同；
-      无头冒烟通过：假后端驱动全问卷，成功/失败两条路径）
+      无头冒烟 + VM 真安装端到端通过：loomvm，LUKS+btrfs，装完可启动）
 
 ## 开发 / 验证
 
