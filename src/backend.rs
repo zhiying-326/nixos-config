@@ -1,4 +1,4 @@
-//! Backend protocol client (v1.1).
+//! Backend protocol client (v1.2).
 //!
 //! A backend is any executable that speaks the Loom protocol:
 //!
@@ -9,6 +9,11 @@
 //! <backend> --config FILE --yes-erase --progress [--dry-run]
 //!                                    -> install, streaming JSONL events on stdout
 //! ```
+//!
+//! v1.2 adds `{type:progress,id,done,total}` events inside a running step
+//! (paths copied / paths to fetch for the current batch; total 0 means
+//! indeterminate) and streams live command output as `log` lines, so the
+//! gauge advances continuously and the log shows which package is copying.
 //!
 //! `--dry-run` (v1.1) runs only preflight/validate/prepare/facter/eval and
 //! changes no disks; passwords may still be passed (the backend ignores them).
@@ -204,6 +209,13 @@ pub enum ProgressEvent {
     Log {
         line: String,
     },
+    /// v1.2: intra-step batch progress. `done`/`total` = paths copied so far /
+    /// paths to fetch for the current batch; `total` may be 0 (indeterminate).
+    Progress {
+        id: String,
+        done: u64,
+        total: u64,
+    },
     Done {
         ok: bool,
         #[serde(default)]
@@ -340,6 +352,48 @@ mod tests {
         assert_eq!(d("2 TB").size_bytes(), Some(2_000_000_000_000));
         assert_eq!(d("bogus").size_bytes(), None);
         assert_eq!(d("10 XiB").size_bytes(), None);
+    }
+
+    #[test]
+    fn progress_event_parses_including_indeterminate() {
+        let ev: ProgressEvent =
+            serde_json::from_str(r#"{"type":"progress","id":"install","done":3,"total":8}"#)
+                .unwrap();
+        match ev {
+            ProgressEvent::Progress { id, done, total } => {
+                assert_eq!(id, "install");
+                assert_eq!(done, 3);
+                assert_eq!(total, 8);
+            }
+            other => panic!("expected progress event, got {other:?}"),
+        }
+        // total=0: indeterminate batch (fraction must stay 0 in the UI).
+        let ev: ProgressEvent =
+            serde_json::from_str(r#"{"type":"progress","id":"install","done":0,"total":0}"#)
+                .unwrap();
+        match ev {
+            ProgressEvent::Progress { done, total, .. } => {
+                assert_eq!(done, 0);
+                assert_eq!(total, 0);
+            }
+            other => panic!("expected progress event, got {other:?}"),
+        }
+        // v1.1 events are unchanged.
+        assert!(matches!(
+            serde_json::from_str::<ProgressEvent>(
+                r#"{"type":"step","id":"install","state":"start"}"#
+            )
+            .unwrap(),
+            ProgressEvent::Step { .. }
+        ));
+        assert!(matches!(
+            serde_json::from_str::<ProgressEvent>(r#"{"type":"log","line":"x"}"#).unwrap(),
+            ProgressEvent::Log { .. }
+        ));
+        assert!(matches!(
+            serde_json::from_str::<ProgressEvent>(r#"{"type":"done","ok":true}"#).unwrap(),
+            ProgressEvent::Done { .. }
+        ));
     }
 
     #[test]

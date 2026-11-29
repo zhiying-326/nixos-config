@@ -613,9 +613,19 @@ fn env_line(c: &EnvCheck) -> Line<'static> {
 
 fn render_install(frame: &mut Frame, area: Rect, app: &App) {
     let failed = app.install_ok == Some(false);
+    // M3.1: under the Running install step, show the package being copied.
+    let install_running = app
+        .steps
+        .iter()
+        .any(|s| s.id == "install" && s.status == StepStatus::Running);
+    let current_pkg = if install_running {
+        latest_package(&app.install_log)
+    } else {
+        None
+    };
     let [banner, steps_area, gauge_area, log_area] = Layout::vertical([
         Constraint::Length(if failed { 1 } else { 0 }),
-        Constraint::Length(app.steps.len() as u16 + 2),
+        Constraint::Length(app.steps.len() as u16 + 2 + u16::from(current_pkg.is_some())),
         Constraint::Length(1),
         Constraint::Min(0),
     ])
@@ -632,11 +642,19 @@ fn render_install(frame: &mut Frame, area: Rect, app: &App) {
         );
     }
 
-    let lines: Vec<Line> = app
-        .steps
-        .iter()
-        .map(|s| step_line(s, app.spinner_frame))
-        .collect();
+    let mut lines: Vec<Line> = Vec::new();
+    for s in &app.steps {
+        lines.push(step_line(s, app.spinner_frame));
+        if s.id == "install"
+            && s.status == StepStatus::Running
+            && let Some(pkg) = current_pkg
+        {
+            lines.push(Line::from(Span::styled(
+                format!("    {pkg}"),
+                theme::hint(),
+            )));
+        }
+    }
     let elapsed = app
         .install_elapsed()
         .map(fmt_elapsed)
@@ -652,14 +670,21 @@ fn render_install(frame: &mut Frame, area: Rect, app: &App) {
         steps_area,
     );
 
+    // M3.1: the gauge advances continuously — resolved steps plus the batch
+    // fraction of the running step. The label keeps the step count and appends
+    // the current batch (done/total) while one is determinate.
     let resolved = app
         .steps
         .iter()
         .filter(|s| matches!(s.status, StepStatus::Done | StepStatus::Skipped))
         .count();
     let total = app.steps.len().max(1);
-    let ratio = resolved as f64 / total as f64;
+    let ratio = app.overall_ratio();
     let percent = (ratio * 100.0).round() as u32;
+    let mut label = format!("{percent}% · {resolved}/{total}");
+    if let Some((done, batch)) = app.active_progress() {
+        label.push_str(&format!(" · {done}/{batch}"));
+    }
     let gauge = Gauge::default()
         .ratio(ratio)
         .gauge_style(if ratio >= 1.0 {
@@ -667,7 +692,7 @@ fn render_install(frame: &mut Frame, area: Rect, app: &App) {
         } else {
             theme::accent()
         })
-        .label(format!("{percent}% · {resolved}/{total}"));
+        .label(label);
     frame.render_widget(gauge, gauge_area);
 
     // Log tail auto-scrolls; after failure log_scroll moves the window up.
@@ -719,14 +744,57 @@ fn step_line(s: &StepView, spinner_frame: usize) -> Line<'static> {
 }
 
 fn log_line(l: &str) -> Line<'static> {
-    let style = if l.contains("ERROR") {
-        theme::danger()
-    } else if l.to_ascii_lowercase().contains("warn") {
-        theme::warn()
+    if l.contains("ERROR") {
+        return Line::from(Span::styled(l.to_string(), theme::danger()));
+    }
+    if l.to_ascii_lowercase().contains("warn") {
+        return Line::from(Span::styled(l.to_string(), theme::warn()));
+    }
+    // M3.1: make package names readable — dim the prefix/hash, bold the
+    // name-version of a /nix/store/<hash>-<name> reference.
+    if let Some((start, end)) = store_name_span(l) {
+        let name_style = Style::default()
+            .fg(Color::White)
+            .add_modifier(Modifier::BOLD);
+        return Line::from(vec![
+            Span::styled(l[..start].to_string(), theme::hint()),
+            Span::styled(l[start..end].to_string(), name_style),
+            Span::styled(l[end..].to_string(), theme::hint()),
+        ]);
+    }
+    Line::from(Span::styled(l.to_string(), theme::hint()))
+}
+
+/// Byte span of `<name>-<version>` in a `/nix/store/<hash>-<name>` reference.
+/// The hash is a run of alphanumerics followed by '-'; the name ends at
+/// whitespace or a quote (nix output wraps paths in single quotes).
+fn store_name_span(l: &str) -> Option<(usize, usize)> {
+    const PREFIX: &str = "/nix/store/";
+    let start = l.find(PREFIX)? + PREFIX.len();
+    let rest = &l[start..];
+    let hash_len = rest.bytes().take_while(u8::is_ascii_alphanumeric).count();
+    if hash_len == 0 || rest.as_bytes().get(hash_len) != Some(&b'-') {
+        return None;
+    }
+    let name_start = start + hash_len + 1;
+    let name_len = l[name_start..]
+        .bytes()
+        .take_while(|&b| !(b.is_ascii_whitespace() || b == b'\'' || b == b'"'))
+        .count();
+    if name_len == 0 {
+        None
     } else {
-        theme::hint()
-    };
-    Line::from(Span::styled(l.to_string(), style))
+        Some((name_start, name_start + name_len))
+    }
+}
+
+/// The package most recently mentioned in a `copying path` log line
+/// (scanned from the tail of the ring buffer).
+fn latest_package(log: &[String]) -> Option<&str> {
+    log.iter()
+        .rev()
+        .filter(|l| l.contains("copying path"))
+        .find_map(|l| store_name_span(l).map(|(s, e)| &l[s..e]))
 }
 
 fn fmt_elapsed(d: std::time::Duration) -> String {
@@ -840,4 +908,60 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         Paragraph::new(Line::from(spans)).alignment(Alignment::Center),
         area,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn store_name_span_extracts_name_version() {
+        let l = "[00:00:01] copying path '/nix/store/aaaa-hello-2.12.3' to 'local'...";
+        let (s, e) = store_name_span(l).unwrap();
+        assert_eq!(&l[s..e], "hello-2.12.3");
+        // Real 32-char store hash.
+        let l =
+            "copying path '/nix/store/0123456789abcdef0123456789abcdef-coreutils-9.5' to 'local'";
+        let (s, e) = store_name_span(l).unwrap();
+        assert_eq!(&l[s..e], "coreutils-9.5");
+        // Unquoted, end of line.
+        let l = "fetching /nix/store/abcd-bash-5.2p32";
+        let (s, e) = store_name_span(l).unwrap();
+        assert_eq!(&l[s..e], "bash-5.2p32");
+        // No store path / malformed hash separator.
+        assert!(store_name_span("doing disko").is_none());
+        assert!(store_name_span("/nix/store/").is_none());
+        assert!(store_name_span("/nix/store/-noname").is_none());
+        assert!(store_name_span("/nix/store/aaaa-").is_none());
+    }
+
+    #[test]
+    fn latest_package_picks_last_copying_line() {
+        let log: Vec<String> = vec![
+            "[00:00:00] doing install".into(),
+            "[00:00:01] copying path '/nix/store/aaaa-hello-2.12.3' to 'local'...".into(),
+            "[00:00:02] copying path '/nix/store/aaaa-world-1.0' to 'local'...".into(),
+            "[00:00:03] some other line".into(),
+        ];
+        assert_eq!(latest_package(&log), Some("world-1.0"));
+        assert_eq!(latest_package(&[]), None);
+        // Non-copying store references do not count.
+        let log: Vec<String> = vec!["built /nix/store/aaaa-foo-1.0".into()];
+        assert_eq!(latest_package(&log), None);
+    }
+
+    #[test]
+    fn log_line_keeps_error_warning_colors_and_bold_package() {
+        let err = log_line("ERROR: fake disko failure");
+        assert_eq!(err.spans.len(), 1);
+        assert_eq!(err.spans[0].style, theme::danger());
+        let warn = log_line("[00:00:00] warning: low memory");
+        assert_eq!(warn.spans[0].style, theme::warn());
+        let pkg = log_line("copying path '/nix/store/aaaa-hello-2.12.3' to 'local'...");
+        assert_eq!(pkg.spans.len(), 3);
+        assert_eq!(pkg.spans[0].style, theme::hint());
+        assert_eq!(pkg.spans[1].content, "hello-2.12.3");
+        assert!(pkg.spans[1].style.add_modifier.contains(Modifier::BOLD));
+        assert_eq!(pkg.spans[2].style, theme::hint());
+    }
 }

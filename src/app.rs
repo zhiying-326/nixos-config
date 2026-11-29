@@ -195,6 +195,21 @@ pub struct StepView {
     pub started_at: Option<Instant>,
     /// How long the step took once it finished (done/skip/fail).
     pub took: Option<Duration>,
+    /// M3.1 (protocol v1.2): batch progress from `progress` events —
+    /// (paths copied, paths to fetch). None until the first event; a total
+    /// of 0 means indeterminate. Reset when the step (re)starts.
+    pub progress: Option<(u64, u64)>,
+}
+
+impl StepView {
+    /// Fraction of the current batch completed, clamped to 0..=1.
+    /// Indeterminate (total 0) or unknown progress contributes 0.
+    pub fn fraction(&self) -> f64 {
+        match self.progress {
+            Some((done, total)) if total > 0 => (done as f64 / total as f64).clamp(0.0, 1.0),
+            _ => 0.0,
+        }
+    }
 }
 
 pub struct App {
@@ -423,6 +438,39 @@ impl App {
             .map(|s| s.label.as_str())
     }
 
+    /// M3.1: overall install progress for the gauge — resolved steps
+    /// (Done|Skipped) plus the batch fraction of the currently Running step,
+    /// over the total step count. A finished step counts as resolved, so its
+    /// fraction is no longer added. Clamped to 0..=1; 0 when no steps.
+    pub fn overall_ratio(&self) -> f64 {
+        let total = self.steps.len();
+        if total == 0 {
+            return 0.0;
+        }
+        let resolved = self
+            .steps
+            .iter()
+            .filter(|s| matches!(s.status, StepStatus::Done | StepStatus::Skipped))
+            .count();
+        let active = self
+            .steps
+            .iter()
+            .find(|s| s.status == StepStatus::Running)
+            .map(StepView::fraction)
+            .unwrap_or(0.0);
+        ((resolved as f64 + active) / total as f64).clamp(0.0, 1.0)
+    }
+
+    /// M3.1: determinate batch progress (done, total) of the Running step,
+    /// for the gauge label. None when no step runs or total is 0.
+    pub fn active_progress(&self) -> Option<(u64, u64)> {
+        self.steps
+            .iter()
+            .find(|s| s.status == StepStatus::Running)
+            .and_then(|s| s.progress)
+            .filter(|&(_, total)| total > 0)
+    }
+
     pub fn build_config(&self) -> InstallConfig {
         let a = &self.answers;
         InstallConfig {
@@ -473,6 +521,7 @@ impl App {
                 status: StepStatus::Pending,
                 started_at: None,
                 took: None,
+                progress: None,
             })
             .collect()
     }
@@ -513,6 +562,7 @@ impl App {
                         StepStatus::Running => {
                             step.started_at = Some(Instant::now());
                             step.took = None;
+                            step.progress = None;
                         }
                         StepStatus::Done | StepStatus::Skipped | StepStatus::Failed => {
                             step.took = step.started_at.map(|t| t.elapsed());
@@ -525,6 +575,11 @@ impl App {
                 self.install_log.push(line);
                 if self.install_log.len() > 500 {
                     self.install_log.remove(0);
+                }
+            }
+            InstallMsg::Event(ProgressEvent::Progress { id, done, total }) => {
+                if let Some(step) = self.steps.iter_mut().find(|s| s.id == id) {
+                    step.progress = Some((done, total));
                 }
             }
             InstallMsg::Event(ProgressEvent::Done { ok, msg }) => {
@@ -977,5 +1032,108 @@ mod tests {
         assert_eq!(app.init_steps().len(), 11);
         app.answers.mesh = true;
         assert_eq!(app.init_steps().len(), 12);
+    }
+
+    // --- M3.1: continuous gauge math -------------------------------------
+
+    /// App with the canonical 11-step checklist, no backend needed.
+    fn gauge_app() -> App {
+        let mut app = App::new(PathBuf::from("/nonexistent-loom-backend"));
+        app.steps = app.init_steps();
+        app
+    }
+
+    fn step_msg(id: &str, state: &str) -> InstallMsg {
+        InstallMsg::Event(ProgressEvent::Step {
+            id: id.into(),
+            label: String::new(),
+            state: state.into(),
+        })
+    }
+
+    fn progress_msg(id: &str, done: u64, total: u64) -> InstallMsg {
+        InstallMsg::Event(ProgressEvent::Progress {
+            id: id.into(),
+            done,
+            total,
+        })
+    }
+
+    fn assert_ratio(app: &App, expected: f64) {
+        let r = app.overall_ratio();
+        assert!(
+            (r - expected).abs() < 1e-9,
+            "ratio {r} != expected {expected}"
+        );
+    }
+
+    #[test]
+    fn gauge_math_at_boundaries_and_mid_step() {
+        let mut app = gauge_app();
+        assert_ratio(&app, 0.0);
+        let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
+        // Resolve the first 6 steps -> exactly 6/11.
+        for id in ids.iter().take(6) {
+            app.apply_install_msg(step_msg(id, "start"));
+            app.apply_install_msg(step_msg(id, "done"));
+        }
+        assert_ratio(&app, 6.0 / 11.0);
+        // Step 7 running, 3/10 through its batch -> (6 + 0.3) / 11.
+        app.apply_install_msg(step_msg(&ids[6], "start"));
+        assert_ratio(&app, 6.0 / 11.0); // no progress yet
+        app.apply_install_msg(progress_msg(&ids[6], 3, 10));
+        assert_ratio(&app, 6.3 / 11.0);
+        assert_eq!(app.active_progress(), Some((3, 10)));
+        // Finishing step 7 counts it as resolved; the fraction is not added.
+        app.apply_install_msg(step_msg(&ids[6], "done"));
+        assert_ratio(&app, 7.0 / 11.0);
+        assert_eq!(app.active_progress(), None);
+        // Skipped counts as resolved too.
+        app.apply_install_msg(step_msg(&ids[7], "skip"));
+        assert_ratio(&app, 8.0 / 11.0);
+    }
+
+    #[test]
+    fn gauge_math_indeterminate_and_clamped() {
+        let mut app = gauge_app();
+        let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
+        for id in ids.iter().take(7) {
+            app.apply_install_msg(step_msg(id, "done"));
+        }
+        app.apply_install_msg(step_msg(&ids[7], "start")); // install
+        // total=0 -> indeterminate, fraction 0.
+        app.apply_install_msg(progress_msg(&ids[7], 5, 0));
+        assert_ratio(&app, 7.0 / 11.0);
+        assert_eq!(app.active_progress(), None);
+        // done > total clamps to 1 (never overshoot the step).
+        app.apply_install_msg(progress_msg(&ids[7], 12, 8));
+        assert_ratio(&app, 8.0 / 11.0);
+        // Unknown step ids are ignored.
+        app.apply_install_msg(progress_msg("no-such-step", 1, 2));
+        assert_ratio(&app, 8.0 / 11.0);
+        // Restarting a step clears stale batch progress.
+        app.apply_install_msg(step_msg(&ids[7], "start"));
+        assert_ratio(&app, 7.0 / 11.0);
+    }
+
+    #[test]
+    fn gauge_math_monotonic_within_batch() {
+        let mut app = gauge_app();
+        let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
+        for id in ids.iter().take(7) {
+            app.apply_install_msg(step_msg(id, "done"));
+        }
+        app.apply_install_msg(step_msg(&ids[7], "start")); // install, step 8/11
+        let mut prev = app.overall_ratio();
+        for done in 1..=8 {
+            app.apply_install_msg(progress_msg(&ids[7], done, 8));
+            let r = app.overall_ratio();
+            assert!(r >= prev, "ratio went backwards: {r} < {prev}");
+            prev = r;
+        }
+        // Full batch == the next step boundary, no double counting.
+        assert_ratio(&app, 8.0 / 11.0);
+        app.apply_install_msg(step_msg(&ids[7], "done"));
+        assert_ratio(&app, 8.0 / 11.0);
     }
 }
