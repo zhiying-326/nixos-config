@@ -35,11 +35,16 @@ validate_answers() {
     [ -n "$MESH_IPV4" ] || die "mesh requires an EasyTier static IPv4 (CIDR)"
     ipv4_valid "$MESH_IPV4" || die "invalid mesh IPv4 (need a usable host address in CIDR form): $MESH_IPV4"
     # 约定：wujie14=.1，vm=.2，Arch=.3；新机器应避开，防止 mesh 内冲突。
+    # 同名机器重装（如 wujie14 仍用 .1）不算冲突，不警告。
+    local reserved_owner=""
     case "$MESH_IPV4" in
-      *.1/24 | *.2/24 | *.3/24)
-        warn "mesh IPv4 $MESH_IPV4 may clash with existing nodes (convention: wujie14=.1 / vm=.2 / Arch=.3)"
-        ;;
+      *.1/24) reserved_owner=wujie14 ;;
+      *.2/24) reserved_owner=vm ;;
+      *.3/24) reserved_owner=Arch ;;
     esac
+    if [ -n "$reserved_owner" ] && [ "$HOSTNAME" != "$reserved_owner" ]; then
+      warn "mesh IPv4 $MESH_IPV4 may clash with existing nodes (convention: wujie14=.1 / vm=.2 / Arch=.3)"
+    fi
     validate_age_key
   fi
   if [ "$MESH" = "true" ] && [ "$ENCRYPT" = "false" ]; then

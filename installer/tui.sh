@@ -102,7 +102,14 @@ if [ "$MESH" = "true" ]; then
     warn "$(t 'age key missing/unreadable/not a valid age identity' 'age key 不存在/不可读/不是有效 age 私钥'): $AGE_KEY"
   done
   while :; do
-    MESH_IPV4=$(prompt_text "$(t 'EasyTier static IPv4 (CIDR, avoid .1/.2/.3)' 'EasyTier 静态 IPv4（CIDR，避开 .1/.2/.3）')" "10.126.126.4/24")
+    # 约定：wujie14=.1，vm=.2，Arch=.3；同名重装沿用本机 IP，新机器从 .4 起。
+    ipv4_default="10.126.126.4/24"
+    case "$HOSTNAME" in
+      wujie14) ipv4_default="10.126.126.1/24" ;;
+      vm) ipv4_default="10.126.126.2/24" ;;
+      Arch) ipv4_default="10.126.126.3/24" ;;
+    esac
+    MESH_IPV4=$(prompt_text "$(t 'EasyTier static IPv4 (CIDR; convention: wujie14=.1, vm=.2, Arch=.3, new nodes from .4)' 'EasyTier 静态 IPv4（CIDR；约定 wujie14=.1、vm=.2、Arch=.3，新机器从 .4 起）')" "$ipv4_default")
     if ipv4_valid "$MESH_IPV4"; then break; fi
     warn "$(t 'Invalid IPv4 (need a usable host address in CIDR form)' 'IPv4 不合法（需要可用主机地址的 CIDR）'): $MESH_IPV4"
   done
