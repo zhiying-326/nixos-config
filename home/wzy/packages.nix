@@ -23,7 +23,7 @@
     nautilus
     ffmpegthumbnailer # nautilus 视频缩略图
     obsidian
-    vscode
+    # vscode 由 continue.nix 安装包装版（启动时从 keyring 注入 DeepSeek key）
 
     # 开发工具链
     rustup

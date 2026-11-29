@@ -10,6 +10,7 @@
     ./direnv.nix
     ./claude.nix
     ./pi.nix
+    ./continue.nix
     ./herdr.nix
     ./dms.nix
     ./fcitx5.nix
