@@ -1,15 +1,19 @@
 # 真机安装步骤
 
-> **警告**：以下操作会清空 NixOS 目标盘（本机为 2.05T Topmore Aquarius，当前 Arch）。
-> Windows 在 1T YMTC PC300。设备编号在不同启动环境会互换（本次 live 中
-> Topmore 是 `nvme0n1`，安装后重启变成 `nvme1n1`），**不要按 `nvme0n1`/`nvme1n1`
-> 写死**。执行前先备份 Arch 上的数据。
+> **警告**：以下操作会清空目标盘（本机为 2.05T Topmore Aquarius，当前是
+> NixOS `wujie14`，`/home` 也在这块盘上）。Windows 在 1T YMTC PC300，不受影响。
+> 设备编号在不同启动环境会互换（如安装后 Topmore 是 `nvme1n1`，live 中可能变回
+> `nvme0n1`），**不要按 `nvme0n1`/`nvme1n1` 写死**，安装器用 by-id 选盘。
+> 执行前先备份当前 NixOS 上的数据：`/home/wzy` 个人文件、git 推送 SSH 私钥
+> （`~/.ssh/id_ed25519`）、`~/.mmx` 认证、keyring、`~/nixos-config` 未提交改动等
+> （AI 密钥/mmx/gh 装完可按 §8/§9 重新录入/登录）。
 >
 > 重装本机时还要先备份 age 私钥（现在是 root-only，旧路径
 > `~/.config/age/keys.txt` 已不再使用）：
 >
 > ```bash
 > sudo install -m 600 /var/lib/age/keys.txt /path/to/backup/age-keys.txt
+> age-keygen -y /path/to/backup/age-keys.txt  # 公钥应与 secrets/agenix-rules.nix 一致
 > ```
 
 ## 选择安装路径
@@ -52,9 +56,19 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    `/mnt/etc/nixos` →（mesh）复制 age key → `nixos-install` → `chpasswd` → umount。
 5. 重启，UEFI 启动菜单选 `Linux Boot Manager`/`NixOS`，输 LUKS 密码，登录 `wzy`。
 
+> **重装本机（hostname 仍填 `wujie14`）**：安装器会用生成版（facter 模板 + disko）
+> **替换** `/etc/nixos` 与 `~/nixos-config` 里手写的 `hosts/wujie14`：分区标签从
+> `NIXOS-ESP/NIXOS-LUKS` 变为 `disk-main-ESP/disk-main-root`，手写调优仍在 git
+> 历史里。首启后 `cd ~/nixos-config && git diff` 审查再 commit/push。若曾 enroll
+> TPM2 自动解锁，重装后需重新 enroll（§6，LUKS 容器是新的）。EasyTier IP 保持
+> `10.126.126.1/24`（约定 wujie14=.1）。mesh=true 尚未做过安装器真机端到端，
+> 建议先跑一遍 dry-run（不动磁盘）：
+> `curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --dry-run`。
+
 **mesh 需要 age 私钥**：私钥**不在仓库里**（平时离线备份在 NAS/U盘），安装器也不
-内置——安装时你现场提供备份副本：插 U 盘（自动挂载到 `/run/media/...`）、挂载
-NAS（NFS/SMB）或先 scp 到 live 环境，然后在 TUI 的 “age key 路径” 填该文件路径。
+内置——安装时你现场提供备份副本：插 U 盘（若未自动挂载，手动
+`mkdir -p /tmp/usb && mount /dev/disk/by-id/usb-...-part1 /tmp/usb`，**不要挂到
+/mnt 下**）、挂载 NAS（NFS/SMB）或先 scp 到 live 环境，然后在 TUI 的 “age key 路径” 填该文件路径。
 安装器从该路径读取、校验（公钥匹配 `secrets/agenix-rules.nix` 且能解密现有
 secrets），校验通过后先缓存到 `/run`（0600）再复制到目标
 `/var/lib/age/keys.txt`（0600 root）；即使源 U 盘中途拔掉也不会影响安装。
@@ -229,13 +243,18 @@ systemd-boot 不会自动探测，默认按 **F7** 使用固件启动菜单选�
 1. 输入 LUKS 密码
 2. 在 Dux Greeter（运行在 niri 中）登录：`wzy` + 上一步设置的密码
 
-进入 niri 后，把配置仓库放到用户目录，后续用：
+路径 A 已自动把 repo 复制到 `~/nixos-config`（含生成的 `hosts/<hostname>`），
+首启后审查并提交：
 
 ```bash
-git clone <仓库地址> ~/nixos-config
 cd ~/nixos-config
-sudo nixos-rebuild switch --flake .#wujie14
+git diff    # 确认生成的 host（settings.nix / hardware-report.json 等）
+git add -A && git commit -m "hosts: regenerate <hostname> via installer" && git push
 ```
+
+路径 B 才需要自己取仓库：`git clone <仓库地址> ~/nixos-config`。
+日常升级用 `nh os switch`（等价 `sudo nixos-rebuild switch --flake /etc/nixos#<attr>`，
+路径 A attr 为 `<hostname>`，路径 B 为 `wujie14`）。
 
 ## 6.（可选）TPM2 自动解锁
 
@@ -364,8 +383,8 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    **Settings Sync**（左下账户图标 → 打开设置同步 → 用 GitHub 登录），
    拉取设置/扩展/键位；nix-ide 扩展直接用系统 nixd，无需额外装。
 
-## 回滚到 Arch？
+## 清盘范围与双系统
 
-本方案会清空 Arch。若想保留 Arch，需改成双系统方案（缩小原 Arch 分区—
-本次为 2.05T Topmore 的 p2，设备名可能变化、新增分区、复用 ESP），配置中的
-`disk.nix` 设备路径也要相应调整。
+安装器只清空选中的目标整盘（当前是 2.05T Topmore 上的 NixOS `wujie14`）；
+1T YMTC 上的 Windows 不受影响。想在同盘与其他系统双启动，需缩小分区/复用
+ESP 并相应调整 `disk.nix`——安装器只支持整盘安装。
