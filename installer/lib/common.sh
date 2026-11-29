@@ -25,12 +25,21 @@ ROOT_PASS="${ROOT_PASS:-}"
 # 进度模式：backend.sh --progress 置 true，stdout 只输出 JSONL 事件供前端渲染。
 PROGRESS_MODE="${PROGRESS_MODE:-false}"
 
+# 协议 v1.2：当前运行步骤 id（step_start 记录、step_done 清空），progress 事件用它；
+# nix 下载计数（每次 run 开始清零，批次头重置）；JSON_ESCAPED 是 json_escape 的结果。
+CURRENT_STEP=""
+PROGRESS_DONE=0
+PROGRESS_TOTAL=0
+JSON_ESCAPED=""
+
 # JSONL 步骤事件（仅进度模式输出到 stdout；普通模式静默，gum 流程不受影响）。
 step_start() {
+  CURRENT_STEP="$1"
   [ "$PROGRESS_MODE" = true ] || return 0
   jq -cn --arg id "$1" --arg label "$2" '{type:"step",id:$id,label:$label,state:"start"}'
 }
 step_done() {
+  CURRENT_STEP=""
   [ "$PROGRESS_MODE" = true ] || return 0
   jq -cn --arg id "$1" '{type:"step",id:$id,state:"done"}'
 }
@@ -41,6 +50,53 @@ step_skip() {
 emit_done() {
   [ "$PROGRESS_MODE" = true ] || return 0
   jq -cn --argjson ok "$1" --arg msg "$2" '{type:"done",ok:$ok,msg:$msg}'
+}
+
+# ---- 协议 v1.2：长命令输出实时流式 + nix 下载进度解析 ----
+# nixos-install/disko 会输出数千行：逐行路径绝不 fork jq。
+# 纯 bash 替换做 JSON 字符串转义（反斜杠/双引号/tab；其余控制字符已在
+# run() 的流式管道里去掉），结果写入全局 JSON_ESCAPED，printf 直接拼 JSON。
+json_escape() {
+  local s=$1
+  s=${s//\\/\\\\}
+  s=${s//\"/\\\"}
+  s=${s//$'\t'/\\t}
+  printf -v JSON_ESCAPED '%s' "$s"
+}
+
+# 解析 nix 下载进度（非 TTY 的 plain 行；TTY 动画的 \r 已在上游切成行）：
+#   these N paths will be fetched ...  => total=N, done=0
+#   copying path '...'                 => done+1（total>0 时钳制到 total）
+# total=0（未出现批次头）时前端按不确定进度渲染。id = 当前步骤。
+parse_progress_line() {
+  local line=$1
+  if [[ $line =~ ^these\ ([0-9]+)\ paths\ will\ be\ fetched ]]; then
+    PROGRESS_TOTAL=${BASH_REMATCH[1]}
+    PROGRESS_DONE=0
+  elif [[ $line == "copying path '"* ]]; then
+    PROGRESS_DONE=$((PROGRESS_DONE + 1))
+    if [ "$PROGRESS_TOTAL" -gt 0 ] && [ "$PROGRESS_DONE" -gt "$PROGRESS_TOTAL" ]; then
+      PROGRESS_DONE=$PROGRESS_TOTAL
+    fi
+  else
+    return 0
+  fi
+  json_escape "$CURRENT_STEP"
+  printf '{"type":"progress","id":"%s","done":%d,"total":%d}\n' \
+    "$JSON_ESCAPED" "$PROGRESS_DONE" "$PROGRESS_TOTAL"
+}
+
+# 流式输出的一行：写日志 + 发 log 事件 + 解析进度（用原始行，不带时间戳）。
+# 时间戳用 bash 内建 %(…)T，避免每行 fork date。
+_stream_line() {
+  local line=$1 ts stamped
+  [ -n "$line" ] || return 0
+  printf -v ts '%(%H:%M:%S)T' -1
+  stamped="[$ts] $line"
+  printf '%s\n' "$stamped" >>"$LOG"
+  json_escape "$stamped"
+  printf '{"type":"log","line":"%s"}\n' "$JSON_ESCAPED"
+  parse_progress_line "$line"
 }
 
 log() {
@@ -68,7 +124,14 @@ die() {
 run() {
   log "\$ $*"
   if [ "$PROGRESS_MODE" = true ]; then
-    "$@" >>"$LOG" 2>&1
+    # v1.2：实时流式转发合并的 stdout+stderr。按 \n 与 \r 双切行（nix 进度
+    # 动画用 \r），去掉除 tab 外的控制字符与空行；每行写日志 + 发 log 事件，
+    # 并解析 nix 下载进度。pipefail 传播命令退出码，失败仍触发 ERR trap。
+    local line
+    PROGRESS_DONE=0
+    PROGRESS_TOTAL=0
+    "$@" 2>&1 | tr '\r' '\n' | tr -d '\000-\010\013\014\016-\037\177' \
+      | while IFS= read -r line || [ -n "$line" ]; do _stream_line "$line"; done
   else
     "$@" 2>&1 | tee -a "$LOG"
   fi

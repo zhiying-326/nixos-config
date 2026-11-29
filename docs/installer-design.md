@@ -507,6 +507,28 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 `--dry-run --progress` 以 JSONL 步骤事件跑 preflight → 清盘前 eval + disko
 dry-run，不产生任何磁盘修改（仍需 root/live 环境）。
 
+### 9.5 安装进度事件与实时输出（协议 v1.2）
+
+`--progress` 模式下 `run()` 从“只写日志”改为**实时流式**：命令 stdout+stderr
+合并，按 `\n` 与 `\r` 双切行（nix 在 TTY 用 `\r` 进度动画，非 TTY 输出 plain
+行），去掉除 tab 外的控制字符，丢弃空行。每行：
+
+1. 追加 `[HH:MM:SS] line` 到 `$LOG`；
+2. stdout 发 `{"type":"log","line":"[HH:MM:SS] line"}`；
+3. 对原始行解析 nix 下载进度，发
+   `{"type":"progress","id":"<当前步骤>","done":<int>,"total":<int>}`：
+   - `^these ([0-9]+) paths will be fetched` → `total=N`、`done=0`；
+   - 前缀 `copying path '` → `done+1`（`total>0` 时钳制到 `total`）；
+   - `total=0`（未出现批次头）时前端按不确定进度渲染。
+
+`id` 取自 `CURRENT_STEP`（`step_start` 记录、`step_done` 清空）；计数在每次
+`run()` 开始清零。性能：逐行路径用纯 bash 替换做 JSON 转义（反斜杠/双引号/
+tab）+ printf 直拼，时间戳用 bash 内建 `%(…)T`，**不逐行 fork jq/date**
+（nixos-install 有数千行）；`step_*`/`log()` 等低频事件仍用 jq。退出码经
+pipefail 传播，失败仍触发 ERR trap（`done ok:false`）。普通模式（tee 到
+日志+终端）不变；密码仍绝不进 `run()` 参数或流式输出。回归测试：
+`installer/test-progress.sh`。
+
 ## 10. 安全与错误处理
 
 ### 必须做
@@ -710,3 +732,18 @@ btrfs 四子卷、mesh=false 无 age key。
 - 本机（非 root、非 live）实测：root/live 报 ok:false，uefi 因本机确有
   `/sys/firmware/efi` 而 ok:true，tools 列出 devShell 外缺失的命令——符合
   “只报告现实”的契约；`INSTALLER_ALLOW_INSTALLED=1` 时 live 项带 override 说明通过。
+
+### 安装进度协议 v1.2（2026-11-30，Loom M3.1）
+
+- `run()` 在 `--progress` 模式实时流式输出长命令（见 §9.5）：前端不再看到
+  “$ nixos-install ...”后数分钟沉默；每行一个 `log` 事件，nix 下载行另产
+  `progress` 事件（`these N paths will be fetched` / `copying path '`）。
+- 实测依据：nix 2.34 非 TTY stderr 输出 plain 批次头 + copying 行；TTY 动画
+  的 `\r` 统一切行处理。`id` 为当前步骤（CURRENT_STEP），disko 若输出同类
+  行同样适用。
+- 逐行 JSON 转义为纯 bash（不 fork jq）；5000 行 fixture 实测 ≈0.6s。退出码
+  经 pipefail 传播，ERR trap 行为不变；普通模式行为不变。
+- 新增 `installer/test-progress.sh`：假 nix 输出 fixture 覆盖逐行 log、
+  0/5→5/5 序列、total=0 不确定进度、钳制、步骤 id 跟随、\r/控制字符/转义、
+  失败退出码传播（exit 7 + ERR trap + done ok:false）、普通模式不变。
+- 验证：shellcheck -x、ci-eval、nix flake check --no-build、test-progress 全过。

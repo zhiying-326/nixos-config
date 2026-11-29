@@ -212,6 +212,34 @@ nix develop .#installer -c ./installer/backend.sh \
 `--dry-run --progress` 以 JSONL 步骤事件跑 preflight → 清盘前 eval + disko dry-run，
 不产生任何磁盘修改（仍需 root/live 环境；可用来预演前端进度面板）。
 
+### 安装进度与实时输出（协议 v1.2）
+
+`--progress` 模式下长命令（disko、nixos-install 等）不再只写日志文件：
+stdout+stderr 合并后**逐行实时流式**转发（按 `\n` 与 `\r` 双切行以兼容 nix
+进度动画，丢弃空行与除 tab 外的控制字符）。每行产生一个 log 事件：
+
+```jsonl
+{"type":"log","line":"[HH:MM:SS] <原始行>"}
+```
+
+同时把 `[HH:MM:SS] line` 追加到日志文件；nix 下载行还会解析出进度事件：
+
+```jsonl
+{"type":"progress","id":"install","done":3,"total":5}
+```
+
+解析规则（只有这两类行产生 progress，其余行仅 log）：
+
+- `these N paths will be fetched ...` → `total=N`、`done=0`；
+- `copying path '...'` → `done+1`（`total>0` 时钳制到 `total`）；
+- 未出现批次头时 `total=0`，前端按不确定进度（indeterminate）渲染。
+
+`id` 是当前运行步骤（`step_start` 记录、`step_done` 清空）；disko 若输出
+同类行同样归到 disko 步骤。命令退出码经 pipefail 原样传播，失败仍触发
+ERR trap 并发 `{"type":"done","ok":false,...}`。普通模式（不带 `--progress`）
+行为不变。回归测试：`bash installer/test-progress.sh`（假 nix 输出 fixture，
+无需 root/磁盘）。
+
 > 状态：v1 已实现并通过本地 eval/shellcheck/格式化检查；VM 端到端
 > （`backend.sh --config`，desktop + LUKS，mesh=false）已跑通；mesh=true、低内存
 > 与真机全场景仍待验证。
