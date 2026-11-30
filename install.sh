@@ -143,9 +143,12 @@ download-attempts = 3"
         esac
       done
       # TTY 默认内核字体（CP437）没有 ╭╮╰╯✓ 等字形，圆角边框会显示成方框；
-      # 加载仓库自带控制台字体（spleen 衍生，见 installer/fonts/）。图形终端
-      # （TERM!=linux）或没有 setfont 时跳过，失败只警告不阻断安装。
-      if [ "${TERM:-}" = linux ] && command -v setfont >/dev/null 2>&1; then
+      # 加载仓库自带控制台字体（spleen 衍生，见 installer/fonts/）。按控制终端
+      # 是否真实 VT 判断（不依赖 TERM：openvt 等环境 TERM 可能不是 linux）；
+      # 图形终端/PTY 跳过，失败只警告不阻断安装。
+      on_vt=false
+      case "$(tty 2>/dev/null)" in /dev/tty[0-9]*) on_vt=true ;; esac
+      if [ "$on_vt" = true ] && command -v setfont >/dev/null 2>&1; then
         setfont ./installer/fonts/loom-console.psfu \
           || printf 'warning: setfont failed; rounded borders may render as boxes\n' >&2
       fi
