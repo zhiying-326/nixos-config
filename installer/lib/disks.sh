@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # 磁盘枚举、live 启动盘排除、by-id 解析与目标盘校验。
-# 用户可见文案经 t() 双语（ui.sh 提供）；默认英文。
+# 用户可见文案经 t() 双语（common.sh 提供）；默认英文。
 
 # 桌面闭包解包约 10.4 GiB；低于这个容量会在 nixos-install 阶段失败。
 MIN_DISK_BYTES=$((20 * 1024 * 1024 * 1024))

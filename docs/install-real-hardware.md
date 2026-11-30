@@ -47,7 +47,7 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    curl -fsSL https://zhiying-326.github.io/nix | sudo bash
    ```
 
-   默认即 Loom ratatui 前端（安装进度面板）；想回退旧 gum TUI：末尾加 `-s -- --gum`。
+   默认即 Loom ratatui 前端（安装进度面板），唯一交互前端（gum 已移除）。
 
 3. TUI 依次选择：目标盘（选 2.05T Topmore，by-id；会显示现有分区）→ LUKS（默认开）
    → 是否 mesh → hostname → age key 路径 / EasyTier IP（mesh）→ LUKS/wzy/root 密码
@@ -64,8 +64,7 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 > 历史里。首启后 `cd ~/nixos-config && git diff` 审查再 commit/push。若曾 enroll
 > TPM2 自动解锁，重装后需重新 enroll（§6，LUKS 容器是新的）。EasyTier IP 保持
 > `10.126.126.1/24`（约定 wujie14=.1）。mesh=true 尚未做过安装器真机端到端，
-> 建议先跑一遍 dry-run（不动磁盘）：Loom 汇总屏按 `d` 切换 Dry run 再 Enter；
-> 或用 gum 前端：`curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --gum --dry-run`。
+> 建议先跑一遍 dry-run（不动磁盘）：Loom 汇总屏按 `d` 切换 Dry run 再 Enter。
 
 **mesh 需要 age 私钥**：私钥**不在仓库里**（平时离线备份在 NAS/U盘），安装器也不
 内置——安装时你现场提供备份副本：插 U 盘（若未自动挂载，手动
