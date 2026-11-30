@@ -126,7 +126,6 @@
           # 安装器运行环境：官方 live ISO 上 `nix develop .#installer`。
           installer = pkgs.mkShell {
             packages = [
-              pkgs.gum
               pkgs.disko
               pkgs.nixos-facter
               pkgs.nixos-install-tools

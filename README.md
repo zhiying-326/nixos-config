@@ -60,7 +60,7 @@ niri 的基础配置在 `home/wzy/files/niri/config.kdl`；DMS 生成的
 flake.nix                      # mkHost 通用构造器 + nixos-unstable + home-manager + agenix
 flake.lock                     # 已锁定输入
 install.sh                     # 交互式安装器 curl bootstrap（live ISO 内 sudo bash）
-installer/                     # Loom/gum TUI + 无 TUI 后端 + 共享库（见 docs/installer-design.md）
+installer/                     # Loom TUI + 无 TUI 后端 + 共享库（见 docs/installer-design.md）
 profiles/                      # 可选能力，由 host 显式 import
   desktop.nix                  # niri / Dux Shell / 输入法 / 字体
   mesh.nix                     # mihomo + EasyTier
@@ -126,14 +126,13 @@ docs/installer-design.md       # 交互式安装器设计 + 实现记录（v1 �
 [docs/install-real-hardware.md](docs/install-real-hardware.md)。
 
 ```bash
-curl -fsSL https://zhiying-326.github.io/nix | sudo bash               # Loom ratatui 前端（默认）
-curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --gum   # 回退：旧 gum TUI
+curl -fsSL https://zhiying-326.github.io/nix | sudo bash   # Loom ratatui 前端
 ```
 
 默认前端是 [Loom](https://github.com/zhiying-326/Loom)（Rust/ratatui）：
 问卷即时校验、密码掩码，安装时渲染**步骤清单 + 进度条 + 滚动日志**（不再交还
-终端干等）。`--gum` 回退旧 gum TUI（逃生门，后续版本移除）；`--loom` 保留兼容
-旧命令（no-op）。二进制是全静态 musl 构建，随仓库携带（`installer/bin/loom`），
+终端干等）。gum 前端已移除；`--loom` 保留兼容旧命令（no-op）。
+二进制是全静态 musl 构建，随仓库携带（`installer/bin/loom`），
 与后端 bash 钉在同一 commit，`INSTALLER_REF` 可整体回退/复现。
 在 TTY（`TERM=linux`）上会先 `setfont` 加载随附的 `installer/fonts/loom-console.psfu`
 （spleen 衍生，BSD-2-Clause）：live ISO 默认内核字体只有 CP437，没有圆角边框
@@ -160,7 +159,7 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --gum   # 回退�
   可关闭该复制。提交后的 `hosts/*` 就是设备清单，也会被 CI 一起 eval。
   若安装时用 tag/commit 固定 ref，home repo 可能是 detached HEAD，首启后先
   `git switch -c install-<hostname>` 再提交。
-- 密码只经 TUI（Loom 掩码输入 / gum --password）收集到内存：不写文件/日志/命令行/Nix store；
+- 密码只经 Loom 掩码输入收集到内存：不写文件/日志/命令行/Nix store；
   LUKS 密码经 `/run` tmpfs 0600 文件传给 disko，装完即删；wzy/root 密码经
   `nixos-enter + chpasswd` 的 stdin 设置。
 - mesh 需要 age key：安装前校验公钥匹配 `secrets/agenix-rules.nix` 且能解密现有

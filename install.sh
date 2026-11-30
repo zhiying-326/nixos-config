@@ -6,13 +6,13 @@
 #   https://raw.githubusercontent.com/zhiying-326/nixos-config/main/install.sh
 # 可选环境变量：INSTALLER_REF（tag/分支/commit SHA，默认 main）、INSTALLER_REPO、
 # INSTALLER_SRC（仅限 /tmp、/var/tmp 或 /run/nixos-installer-*）。
-# 可选标志：默认 Loom ratatui 前端（仓库自带静态二进制）；--gum 回退旧 gum TUI
-# （逃生门，后续版本移除）；--loom 保留兼容（no-op）。
+# 可选标志：Loom ratatui 前端（仓库自带静态二进制）是唯一交互前端；
+# --loom 保留兼容（no-op）；gum 前端已移除（--gum 报错）。
 #
 # 重要：整个脚本包在 main() 里。curl|bash 时 bash 从管道增量读取脚本；若在顶层
 # exec </dev/tty，会把"读取脚本本身"的 stdin 也切到键盘，bash 转而去键盘读剩余
 # 脚本内容而卡死（无 UI）。包成函数后，bash 先把整个函数体从管道解析完再执行，
-# 此时 exec </dev/tty 只影响交互子进程（Loom/gum），不再影响脚本读取。
+# 此时 exec </dev/tty 只影响交互子进程（Loom），不再影响脚本读取。
 
 main() {
   set -Eeuo pipefail
@@ -26,13 +26,13 @@ main() {
   usage() {
     cat <<'EOF'
 Usage: curl -fsSL https://zhiying-326.github.io/nix | sudo bash [-s -- FLAGS]
-  (no flag)      Loom ratatui frontend (default; static binary bundled in the repo)
-  --gum          fall back to the legacy gum TUI (escape hatch, to be removed)
-  --loom         no-op: Loom is the default now (kept for compatibility)
+  (no flag)      Loom ratatui frontend (the only interactive frontend)
+  --loom         no-op: kept for compatibility with old commands
   --config FILE  unattended install (backend.sh; see installer/example-config.json)
-  --dry-run      evaluate only, no disk changes (backend/--config or --gum;
-                 in Loom press 'd' on the confirm screen instead)
+  --dry-run      with --config: evaluate only, no disk changes.
+                 In Loom press 'd' on the confirm screen instead.
   -h, --help     show this help
+The legacy gum TUI (--gum) has been removed.
 Env: INSTALLER_REF / INSTALLER_REPO / INSTALLER_SRC (see script header)
 EOF
   }
@@ -108,12 +108,11 @@ download-attempts = 3"
   commit=$("${git_cmd[@]}" -C "$SRC" rev-parse HEAD)
   printf '\n==> config repo %s\n==> ref %s @ %s\n\n' "$REPO_URL" "$REF" "$commit"
 
-  # 前端选择：默认 Loom；--gum 回退旧 gum TUI；--loom 已是默认，保留兼容（no-op）。
-  GUM=false
+  # 前端：Loom 是唯一交互前端（gum 已移除）；--loom 保留兼容（no-op）。
   args=()
   for a in "$@"; do
     case "$a" in
-      --gum) GUM=true ;;
+      --gum) die "the gum frontend has been removed; Loom is the only interactive frontend (unattended: --config)" ;;
       --loom) printf 'note: Loom is the default frontend now; --loom is a no-op\n' >&2 ;;
       *) args+=("$a") ;;
     esac
@@ -130,34 +129,28 @@ download-attempts = 3"
   case " ${args[*]} " in
     *" --config "*) exec nix develop .#installer -c ./installer/backend.sh "${args[@]}" ;;
   esac
-  if [ "$GUM" != true ]; then
-    if [ -x ./installer/bin/loom ]; then
-      # Loom CLI 只认 --backend；dry-run 是 UI 汇总屏的 'd' 开关。显式拒绝
-      # --dry-run，避免用户以为在评估模式而实际真装。
-      for a in "${args[@]}"; do
-        case "$a" in
-          --dry-run)
-            die "--dry-run is not a Loom CLI flag; press 'd' on Loom's confirm screen for an evaluate-only pass, or use --gum --dry-run"
-            ;;
-          *) die "unknown argument: $a (see --help)" ;;
-        esac
-      done
-      # TTY 默认内核字体（CP437）没有 ╭╮╰╯✓ 等字形，圆角边框会显示成方框；
-      # 加载仓库自带控制台字体（spleen 衍生，见 installer/fonts/）。按控制终端
-      # 是否真实 VT 判断（不依赖 TERM：openvt 等环境 TERM 可能不是 linux）；
-      # 图形终端/PTY 跳过，失败只警告不阻断安装。
-      on_vt=false
-      case "$(tty 2>/dev/null)" in /dev/tty[0-9]*) on_vt=true ;; esac
-      if [ "$on_vt" = true ] && command -v setfont >/dev/null 2>&1; then
-        setfont ./installer/fonts/loom-console.psfu \
-          || printf 'warning: setfont failed; rounded borders may render as boxes\n' >&2
-      fi
-      exec nix develop .#installer -c ./installer/bin/loom --backend ./installer/backend.sh
-    fi
-    # 旧 ref（INSTALLER_REF）还没有 Loom 二进制时自动回退 gum，整体回退路径仍可用。
-    printf 'warning: installer/bin/loom missing in ref %s; falling back to gum TUI\n' "$REF" >&2
+  # Loom CLI 只认 --backend；dry-run 是 UI 汇总屏的 'd' 开关。显式拒绝
+  # --dry-run，避免用户以为在评估模式而实际真装。
+  for a in "${args[@]}"; do
+    case "$a" in
+      --dry-run)
+        die "--dry-run is not a Loom CLI flag; press 'd' on Loom's confirm screen for an evaluate-only pass"
+        ;;
+      *) die "unknown argument: $a (see --help)" ;;
+    esac
+  done
+  [ -x ./installer/bin/loom ] || die "installer/bin/loom missing in ref $REF; use a newer ref (gum fallback removed)"
+  # TTY 默认内核字体（CP437）没有 ╭╮╰╯✓ 等字形，圆角边框会显示成方框；
+  # 加载仓库自带控制台字体（spleen 衍生，见 installer/fonts/）。按控制终端
+  # 是否真实 VT 判断（不依赖 TERM：openvt 等环境 TERM 可能不是 linux）；
+  # 图形终端/PTY 跳过，失败只警告不阻断安装。
+  on_vt=false
+  case "$(tty 2>/dev/null)" in /dev/tty[0-9]*) on_vt=true ;; esac
+  if [ "$on_vt" = true ] && command -v setfont >/dev/null 2>&1; then
+    setfont ./installer/fonts/loom-console.psfu \
+      || printf 'warning: setfont failed; rounded borders may render as boxes\n' >&2
   fi
-  exec nix develop .#installer -c ./installer/tui.sh "${args[@]}"
+  exec nix develop .#installer -c ./installer/bin/loom --backend ./installer/backend.sh
 }
 
 main "$@"

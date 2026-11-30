@@ -1,5 +1,12 @@
 # shellcheck shell=bash
-# 共享基础设施：日志、错误处理、锁、工作目录。由 tui.sh / backend.sh source。
+# 共享基础设施：日志、错误处理、锁、工作目录、i18n。由 backend.sh source
+# （交互前端 Loom 独立实现 UI，不 source 本库）。
+
+# i18n：UI_LANG=en|zh，t() 按语言取串。默认英文：live ISO 裸控制台无 CJK 字形。
+UI_LANG="${UI_LANG:-en}"
+t() {
+  if [ "$UI_LANG" = zh ]; then printf '%s' "$2"; else printf '%s' "$1"; fi
+}
 # 入口脚本负责 set -Eeuo pipefail 并调用 setup_traps。
 
 LOG="${INSTALLER_LOG:-/tmp/nixos-installer.log}"
@@ -33,7 +40,7 @@ PF_D=0 PF_T=0   # fetch: paths acquired (download / local copy) / paths to fetch
 PB_D=0 PB_T=0   # build: derivations building / derivations to build
 JSON_ESCAPED=""
 
-# JSONL 步骤事件（仅进度模式输出到 stdout；普通模式静默，gum 流程不受影响）。
+# JSONL 步骤事件（仅进度模式输出到 stdout；普通模式静默）。
 step_start() {
   CURRENT_STEP="$1"
   [ "$PROGRESS_MODE" = true ] || return 0

@@ -1,5 +1,24 @@
 # shellcheck shell=bash
-# age key 校验与复制。key 内容绝不进入日志、Nix store 或仓库副本。
+# age key 校验与复制 + TTY 密码提示。key/密码内容绝不进入日志、Nix store 或仓库副本。
+
+# TTY 交互密码（backend 单独运行、无前端时的回退）：bash 原生 read -s 双输入。
+# 提示走 stderr，密码经 stdout 回传供调用方捕获；空/不一致重试。
+prompt_secret_twice() {
+  local label=$1 p1 p2
+  while :; do
+    printf '%s: ' "$label" >&2
+    IFS= read -rs p1 </dev/tty || die "cannot read password from /dev/tty"
+    printf '\n' >&2
+    printf '%s (repeat): ' "$label" >&2
+    IFS= read -rs p2 </dev/tty || die "cannot read password from /dev/tty"
+    printf '\n' >&2
+    if [ -n "$p1" ] && [ "$p1" = "$p2" ]; then
+      printf '%s' "$p1"
+      return 0
+    fi
+    printf 'password empty or mismatch; try again\n' >&2
+  done
+}
 
 # 纯校验（无副作用）：可读、是有效 age 私钥、公钥在 agenix recipients 里、能解开现有 secrets。
 # 供安装期 validate_answers 与查询子命令 `backend.sh validate` 复用，避免逻辑漂移。

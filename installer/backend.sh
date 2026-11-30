@@ -17,8 +17,6 @@ source "$SCRIPT_DIR/lib/disks.sh"
 source "$SCRIPT_DIR/lib/secrets.sh"
 # shellcheck source=lib/settings.sh
 source "$SCRIPT_DIR/lib/settings.sh"
-# shellcheck source=lib/ui.sh
-source "$SCRIPT_DIR/lib/ui.sh"
 # shellcheck source=lib/install.sh
 source "$SCRIPT_DIR/lib/install.sh"
 setup_traps
@@ -44,7 +42,7 @@ Query subcommands (no install, no root/preflight; for frontends like Loom):
   backend.sh preflight --json         environment report {checks:[{id,label,ok,detail,fatal}]}
                                       (reports only; exit 0 even when checks fail)
 Passwords: INSTALLER_LUKS_PASSWORD / INSTALLER_WZY_PASSWORD / INSTALLER_ROOT_PASSWORD;
-if unset and a TTY+gum is available, prompt interactively. Never written to files/logs/argv.
+if unset and a TTY is available, prompt interactively (read -s). Never written to files/logs/argv.
 EOF
 }
 
@@ -202,21 +200,21 @@ if [ "$DRY_RUN" = "true" ]; then
   : "${LUKS_PASS:=dry-run}" "${WZY_PASS:=dry-run}" "${ROOT_PASS:=dry-run}"
 else
   if [ "$ENCRYPT" = "true" ] && [ -z "$LUKS_PASS" ]; then
-    if [ "$PROGRESS_MODE" != true ] && [ -t 0 ] && command -v gum >/dev/null 2>&1; then
+    if [ "$PROGRESS_MODE" != true ] && [ -t 0 ]; then
       LUKS_PASS=$(prompt_secret_twice "LUKS passphrase")
     else
       die "missing LUKS password: set INSTALLER_LUKS_PASSWORD or run in a TTY"
     fi
   fi
   if [ -z "$WZY_PASS" ]; then
-    if [ "$PROGRESS_MODE" != true ] && [ -t 0 ] && command -v gum >/dev/null 2>&1; then
+    if [ "$PROGRESS_MODE" != true ] && [ -t 0 ]; then
       WZY_PASS=$(prompt_secret_twice "wzy user password")
     else
       die "missing wzy password: set INSTALLER_WZY_PASSWORD or run in a TTY"
     fi
   fi
   if [ -z "$ROOT_PASS" ]; then
-    if [ "$PROGRESS_MODE" != true ] && [ -t 0 ] && command -v gum >/dev/null 2>&1; then
+    if [ "$PROGRESS_MODE" != true ] && [ -t 0 ]; then
       ROOT_PASS=$(prompt_secret_twice "root password")
     else
       die "missing root password: set INSTALLER_ROOT_PASSWORD or run in a TTY"

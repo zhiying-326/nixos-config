@@ -12,10 +12,10 @@
 > 安装后还会把 repo 复制到目标 `~/nixos-config` 并覆盖同名 host 目录。
 > 下文部分早期名称/路径按 v1 记录，以 §15 和当前代码为准。
 >
-> **前端默认切换（2026-11-30）**：Loom（ratatui）成为默认交互前端，gum TUI
-> 降为 `--gum` 回退（逃生门，后续版本移除）；`--loom` 保留兼容（no-op），
-> `--config` 无人值守直连 backend.sh。下文早期 gum 流程描述按 v1 记录，
-> 现行行为以 install.sh 与 §15 为准。
+> **前端切换（2026-11-30）**：Loom（ratatui）是唯一交互前端；gum TUI 已移除
+> （tui.sh/ui.sh/--gum；backend 单独运行的密码提示改 bash read -s）；
+> `--loom` 保留兼容（no-op），`--config` 无人值守直连 backend.sh。
+> 下文早期 gum 流程描述按 v1 记录，现行行为以 install.sh 与 §15 为准。
 
 ## 1. 背景
 
@@ -796,5 +796,19 @@ btrfs 四子卷、mesh=false 无 age key。
 - 验证：shellcheck -x 全过；新增 installer/test-frontend.sh 12 用例（默认
   Loom/--gum/--loom no-op/--config 直连/旧 ref 回退/--dry-run 拒绝等，假 nix
   桩测分派，不需 root/网络）。
+
+### gum 退役完成（2026-11-30）
+
+- 前提：第一步（Loom 默认 + --gum 逃生门）过 VM 全量回归——默认 Loom 真安装
+  （desktop+LUKS，18m43s，gauge/滚动日志正常）+ 启动验证（LUKS 解锁、wzy 登录、
+  hostname/disko 分区布局、/etc/nixos 与 ~/nixos-config 导出均正确）；dry-run、
+  --config 直连、--loom no-op、TTY setfont 渲染（像素级）均过。
+- 移除：installer/tui.sh、installer/lib/ui.sh、devShell 的 pkgs.gum、install.sh
+  的 --gum（改显式报错）与缺二进制时的 gum 回退（改显式报错提示升级 ref）。
+- 拆分：t() i18n → lib/common.sh（disks.sh 续用）；prompt_secret_twice →
+  lib/secrets.sh，改 bash 原生 read -s 双输入（提示 stderr、密码 stdout、
+  空/不一致重试），backend 单独 TTY 密码回退不再依赖 gum。
+- 验证：shellcheck -x 全过；test-frontend 9 用例；ci-eval 4 组合；devShell
+  无 gum；VM 复测默认 Loom dry-run + --gum 报错。
 - 下一步（VM 再回归一轮后）：移除 tui.sh/ui.sh 与 devShell 的 gum，backend
   单独运行的密码提示改 bash 原生 `read -rs`，docs 收敛单路径。
