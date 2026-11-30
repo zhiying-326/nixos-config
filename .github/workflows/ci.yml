@@ -17,3 +17,9 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      - name: Headless TUI smoke (success / dry-run / fail)
+        run: |
+          cargo build
+          python3 scripts/smoke-drive.py
+          python3 scripts/smoke-drive.py --dry-run
+          python3 scripts/smoke-drive.py --fail

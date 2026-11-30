@@ -66,11 +66,12 @@ nix build .#loom-static                  # 全静态 musl 二进制，任意 liv
 live ISO 上最简入口（nixos-config 仓库携带本项目的静态二进制，前后端同 commit）：
 
 ```bash
-curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom
+curl -fsSL https://zhiying-326.github.io/nix | sudo bash
 ```
 
-手动跑：`nix develop .#installer-lean -c loom --backend …/backend.sh`
-（低内存 live 环境用精简 shell，避免撑爆 /nix/store tmpfs）。
+手动跑：`nix develop .#installer -c loom --backend …/backend.sh`
+（低内存 live 环境先 `mount -o remount,size=10G /nix/.rw-store` + zram swap；
+installer shell 自 2026-11-30 起不再含 gum）。
 
 ## 路线
 
@@ -93,8 +94,8 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom
 - [x] **M3.2** TTY 视觉对齐图形终端参考图 + 键位收尾：圆角边框在真实 live TTY
       落地——nixos-config 随附 `installer/fonts/loom-console.psfu`（spleen BDF
       衍生，`installer/fonts/make-font.py` 生成；内核 CP437 与 kbd/terminus
-      全部控制台字体均无 ╭╮╰╯/✓✗ 字形），`install.sh --loom` 在 TERM=linux
-      时 setfont 加载；底部键bar 改为浅色条 + 加粗蓝键帽 + 黑字（console
+      全部控制台字体均无 ╭╮╰╯/✓✗ 字形），`install.sh`（Loom 现为默认且唯一前端）
+      检测到真实 VT 时 setfont 加载（不依赖 TERM）；底部键bar 改为浅色条 + 加粗蓝键帽 + 黑字（console
       属性字节背景仅 3 bit，暗灰条会 wrap 成黑）；退出键 **Ctrl+Q**（Ctrl+C
       不绑定），Esc 统一返回（首屏 no-op）；loom-test VM 真 TTY 截图验证
       （字形/圆角/键bar/Ctrl+Q 退出）
