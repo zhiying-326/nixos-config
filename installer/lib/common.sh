@@ -26,12 +26,11 @@ ROOT_PASS="${ROOT_PASS:-}"
 PROGRESS_MODE="${PROGRESS_MODE:-false}"
 
 # 协议 v1.3：当前运行步骤 id（step_start 记录、step_done 清空），progress 事件用它；
-# nix 三阶段计数（fetch 下载 / build 构建 / copy 复制到目标，每次 run 开始清零）；
+# nix 两阶段计数（fetch 获取预构建包 / build 本地构建，每次 run 开始清零）；
 # JSON_ESCAPED 是 json_escape 的结果。
 CURRENT_STEP=""
-PF_D=0 PF_T=0   # fetch: paths copied from substituter / paths to fetch
+PF_D=0 PF_T=0   # fetch: paths acquired (download / local copy) / paths to fetch
 PB_D=0 PB_T=0   # build: derivations building / derivations to build
-PC_D=0 PC_T=0   # copy:  paths copied to target / paths to copy
 JSON_ESCAPED=""
 
 # JSONL 步骤事件（仅进度模式输出到 stdout；普通模式静默，gum 流程不受影响）。
@@ -69,15 +68,12 @@ json_escape() {
 # 解析 nix 三阶段进度（非 TTY 的 plain 行；TTY 动画的 \r 已在上游切成行）：
 #   fetch: these N paths will be fetched / this path will be fetched => PF_T 累加
 #          copying path '...' from 'http...'                        => PF_D+1
+#          copying path '...' to '...'                               => PF_D+1
+#          （本地 store→目标复制：nix 把它计入 fetch 批次头总数，故同算 fetch）
 #   build: these N derivations will be built / this derivation ...   => PB_T 累加
 #          building '/nix/store/....drv'...                          => PB_D+1
-#   copy:  copying N paths...                                        => PC_T 累加
-#          copying path '...' to '...'                               => PC_D+1
-#          （nixos-install --store 目标流无 copy 批次头 => total=0；这些本地
-#           store→目标复制计入 fetch 批次头总数，前端把不确定 copy 折进 fetch
-#           分数，label 同时显示 fetch/build/copy 三批）
 # 批次头累加（nixos-install 内部多批次），done 钳制到 total，保证单调不回退。
-# v1.3 事件带 phase 字段；前端按阶段加权混合（旧 v1.2 无 phase 事件仍兼容）。
+# v1.3 事件带 phase 字段（fetch|build）；前端按阶段加权混合（旧 v1.2 无 phase 事件仍兼容）。
 parse_progress_line() {
   local line=$1 phase="" d t
   if [[ $line =~ ^these\ ([0-9]+)\ paths\ will\ be\ fetched ]]; then
@@ -88,26 +84,23 @@ parse_progress_line() {
     PB_T=$((PB_T + BASH_REMATCH[1])); phase=build
   elif [[ $line == "this derivation will be built"* ]]; then
     PB_T=$((PB_T + 1)); phase=build
-  elif [[ $line =~ ^copying\ ([0-9]+)\ paths?\.\.\. ]]; then
-    PC_T=$((PC_T + BASH_REMATCH[1])); phase=copy
   elif [[ $line == "copying path '"*" from 'http"* ]]; then
     PF_D=$((PF_D + 1)); phase=fetch
   elif [[ $line == "building '"* ]]; then
     PB_D=$((PB_D + 1)); phase=build
   elif [[ $line == "copying path '"*" to '"* ]]; then
-    PC_D=$((PC_D + 1)); phase=copy
+    PF_D=$((PF_D + 1)); phase=fetch
   else
     return 0
   fi
   case $phase in
     fetch) d=$PF_D t=$PF_T ;;
     build) d=$PB_D t=$PB_T ;;
-    copy)  d=$PC_D t=$PC_T ;;
   esac
   if [ "$t" -gt 0 ] && [ "$d" -gt "$t" ]; then
     d=$t
     case $phase in
-      fetch) PF_D=$d ;; build) PB_D=$d ;; copy) PC_D=$d ;;
+      fetch) PF_D=$d ;; build) PB_D=$d ;;
     esac
   fi
   json_escape "$CURRENT_STEP"
@@ -159,7 +152,7 @@ run() {
     # stdbuf -oL 强制 tr 行缓冲：否则 tr 对管道输出做块缓冲，数千行会憋到
     # 命令结束才一次性涌出（VM 真安装实测：gauge 卡死、日志空白）。
     local line
-    PF_D=0 PF_T=0 PB_D=0 PB_T=0 PC_D=0 PC_T=0
+    PF_D=0 PF_T=0 PB_D=0 PB_T=0
     "$@" 2>&1 | stdbuf -oL tr '\r' '\n' | stdbuf -oL tr -d '\000-\010\013\014\016-\037\177' \
       | while IFS= read -r line || [ -n "$line" ]; do _stream_line "$line"; done
   else

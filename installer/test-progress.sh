@@ -183,28 +183,24 @@ out="$TMP/g.jsonl"
 { step_start install "Install system"; run fake_two_batches; step_done install; } >"$out"
 assert_eq '0 2 1 2 2 2 2 5 3 5 4 5 5 5' "$(jq -r 'select(.type=="progress") | "\(.done) \(.total)"' "$out" | tr '\n' ' ' | sed 's/ $//')" "G: cumulative batches, monotonic done"
 
-# ---- H：v1.3 build/copy 阶段——批次头、building 行、copying N paths、单数头 ----
+# ---- H：v1.3 build 阶段 + 单数头 + 本地复制 to 行入 fetch ----
 fake_build_copy() {
   printf '%s\n' 'these 2 derivations will be built:'
   printf '%s\n' "building '/nix/store/a1111111111111111111111111111111-foo-1.0.drv'..."
   printf '%s\n' "building '/nix/store/a2222222222222222222222222222222-bar-2.0.drv'..."
-  printf '%s\n' 'copying 2 paths...'
-  printf '%s\n' "copying path '/nix/store/a1111111111111111111111111111111-foo-1.0' to 'local'..."
-  printf '%s\n' "copying path '/nix/store/a2222222222222222222222222222222-bar-2.0' to 'local'..."
   printf '%s\n' 'this derivation will be built:'
   printf '%s\n' "building '/nix/store/a3333333333333333333333333333333-baz-3.0.drv'..."
   printf '%s\n' 'this path will be fetched (1 KiB download, 1 KiB unpacked):'
   printf '%s\n' "copying path '/nix/store/a4444444444444444444444444444444-qux-4.0' from 'https://cache.nixos.org'..."
-  printf '%s\n' 'copying 1 path...'
   printf '%s\n' "copying path '/nix/store/a5555555555555555555555555555555-quux-5.0' to 'local'..."
 }
 out="$TMP/h.jsonl"
 { step_start install "Install system"; run fake_build_copy; step_done install; } >"$out"
-assert_eq 'build 0 2 build 1 2 build 2 2 copy 0 2 copy 1 2 copy 2 2 build 2 3 build 3 3 fetch 0 1 fetch 1 1 copy 2 3 copy 3 3' \
+assert_eq 'build 0 2 build 1 2 build 2 2 build 2 3 build 3 3 fetch 0 1 fetch 1 1 fetch 1 1' \
   "$(jq -r 'select(.type=="progress") | "\(.phase) \(.done) \(.total)"' "$out" | tr '\n' ' ' | sed 's/ $//')" \
-  "H: build/copy phases, singular headers, cumulative totals"
+  "H: build phase, singular headers, local copy counts into fetch (clamped)"
 
-# ---- I：现代 nixos-install（nix build --store 目标）：to 行无批次头 => copy total=0 ----
+# ---- I：现代 nixos-install（nix build --store 目标）：to 行计入 fetch 批次 ----
 fake_local_copy() {
   printf '%s\n' 'these 2 paths will be fetched (1 KiB download, 1 KiB unpacked):'
   printf '%s\n' "copying path '/nix/store/b1111111111111111111111111111111-foo-1.0' from 'https://cache.nixos.org'..."
@@ -215,9 +211,9 @@ fake_local_copy() {
 }
 out="$TMP/i.jsonl"
 { step_start install "Install system"; run fake_local_copy; step_done install; } >"$out"
-assert_eq 'fetch 0 2 fetch 1 2 copy 1 0 copy 2 0 build 0 1 build 1 1' \
+assert_eq 'fetch 0 2 fetch 1 2 fetch 2 2 fetch 2 2 build 0 1 build 1 1' \
   "$(jq -r 'select(.type=="progress") | "\(.phase) \(.done) \(.total)"' "$out" | tr '\n' ' ' | sed 's/ $//')" \
-  "I: local-store copies without batch header stay indeterminate (total=0)"
+  "I: local-store copies count into fetch batch (clamped to header total)"
 
 printf 'test-progress: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1
