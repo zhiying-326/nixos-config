@@ -208,11 +208,12 @@ pub struct StepView {
 }
 
 /// v1.3 intra-step phase counters: (done, total) per phase.
+/// fetch = prebuilt paths acquired (network download + local-store copy,
+/// nix counts both in the fetch batch header); build = local compilation.
 #[derive(Debug, Clone, Default)]
 pub struct Phases {
     pub fetch: (u64, u64),
     pub build: (u64, u64),
-    pub copy: (u64, u64),
 }
 
 fn ratio_of((done, total): (u64, u64)) -> f64 {
@@ -223,39 +224,27 @@ fn ratio_of((done, total): (u64, u64)) -> f64 {
     }
 }
 
-/// v1.3: blend install phases into one fraction — fetch 45%, build 35%,
-/// copy 20%. A phase that never appears counts as complete once a later
-/// phase starts, and its weight is redistributed so the bar keeps moving:
-/// no-build: fetch 55% / copy 45%; no determinate copy batch (modern
-/// nixos-install builds with --store target: local-store copies arrive as
-/// `to …` lines without a batch header, total=0): fetch 45% / build 55%.
+/// v1.3: blend the two install phases — fetch 45%, build 55%. nix emits
+/// the build header BEFORE the fetch header: while build is running and
+/// fetch hasn't appeared, fetch's weight stays reserved (fetch_f=0) — a
+/// pre-completed fallback would inflate the monotonic floor and swallow
+/// the fetch ramp. Nothing-to-build flow: fetch alone carries the step
+/// once its batch completes.
 fn phase_fraction(p: &Phases) -> f64 {
     let b_seen = p.build.1 > 0 || p.build.0 > 0;
-    let c_seen = p.copy.1 > 0;
-    // nix emits the build header BEFORE the fetch header: while build is
-    // running and fetch hasn't appeared, reserve fetch's weight (fetch_f=0)
-    // instead of pre-completing it — a pre-completed fallback would inflate
-    // the monotonic floor and swallow the fetch ramp. The fallback only
-    // kicks in once build is complete (or copy started, i.e. fetch is over).
     let b_done = p.build.1 > 0 && p.build.0 >= p.build.1;
-    // Local-store copies (`to …` lines, no batch header => copy total=0)
-    // are part of the fetch header's total: fold them into fetch's fraction
-    // while the label shows them as copy activity.
-    let local = if p.copy.1 == 0 { p.copy.0 } else { 0 };
-    let fetch_f = if p.fetch.1 > 0 {
-        ratio_of((p.fetch.0 + local, p.fetch.1))
-    } else if c_seen || b_done {
-        1.0
+    let f_seen = p.fetch.1 > 0 || p.fetch.0 > 0;
+    let fetch_f = if f_seen {
+        ratio_of(p.fetch)
+    } else if b_done {
+        1.0 // nothing to fetch: build alone carries the step
     } else {
         0.0
     };
-    let copy_f = ratio_of(p.copy);
-    if b_seen && c_seen {
-        0.45 * fetch_f + 0.35 * ratio_of(p.build) + 0.20 * copy_f
-    } else if b_seen {
+    if b_seen {
         0.45 * fetch_f + 0.55 * ratio_of(p.build)
-    } else if c_seen {
-        0.55 * fetch_f + 0.45 * copy_f
+    } else if p.fetch.1 > 0 && p.fetch.0 >= p.fetch.1 {
+        1.0 // nothing to build: fetch alone carries the step
     } else {
         0.45 * fetch_f
     }
@@ -552,7 +541,7 @@ impl App {
         };
         if let Some(p) = &s.phases {
             let mut v = Vec::new();
-            for (ph, (d, t)) in [("fetch", p.fetch), ("build", p.build), ("copy", p.copy)] {
+            for (ph, (d, t)) in [("fetch", p.fetch), ("build", p.build)] {
                 if d > 0 || t > 0 {
                     v.push((ph, d, t));
                 }
@@ -565,10 +554,10 @@ impl App {
             .unwrap_or_default()
     }
 
-    /// Gauge label suffix: all unfinished batches side by side
-    /// (` · fetch 400/565 · build 51/329 · copy 12/?`). Completed determinate
-    /// phases drop out to keep the label narrow on small terminals; an
-    /// indeterminate total (local-store copies, no batch header) shows `?`.
+    /// Gauge label suffix: unfinished batches side by side
+    /// (` · fetch 400/565 · build 51/329`). Completed phases drop out to keep
+    /// the label narrow on small terminals; an indeterminate total (copies
+    /// arriving before the fetch header) shows `?`.
     pub fn batch_suffix(&self) -> String {
         let mut out = String::new();
         for (ph, d, t) in self.active_batches() {
@@ -702,12 +691,11 @@ impl App {
             }) => {
                 if let Some(step) = self.steps.iter_mut().find(|s| s.id == id) {
                     match phase.as_deref() {
-                        Some(ph @ ("fetch" | "build" | "copy")) => {
+                        Some(ph @ ("fetch" | "build")) => {
                             let p = step.phases.get_or_insert_with(Phases::default);
                             match ph {
                                 "fetch" => p.fetch = (done, total),
-                                "build" => p.build = (done, total),
-                                _ => p.copy = (done, total),
+                                _ => p.build = (done, total),
                             }
                         }
                         _ => step.progress = Some((done, total)),
@@ -1287,40 +1275,31 @@ mod tests {
     }
 
     #[test]
-    fn gauge_phases_build_and_copy_move_the_bar() {
+    fn gauge_phases_build_moves_the_bar() {
         let mut app = gauge_app();
         let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
         for id in ids.iter().take(7) {
             app.apply_install_msg(step_msg(id, "done"));
         }
         app.apply_install_msg(step_msg(&ids[7], "start"));
-        // fetch 8/8 -> 45% of install weight.
+        // fetch ramp with build header already seen: both batches show.
+        app.apply_install_msg(phased_msg(&ids[7], "build", 0, 4));
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 4, 8));
+        assert_ratio(&app, (25.0 + 66.0 * 0.45 * 0.5) / W99);
+        assert_eq!(app.batch_suffix(), " · fetch 4/8 · build 0/4");
+        // fetch 8/8 -> 45% of install weight; completed fetch drops out.
         app.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 8));
         assert_ratio(&app, (25.0 + 66.0 * 0.45) / W99);
-        assert_eq!(app.active_batches(), vec![("fetch", 8, 8)]);
+        assert_eq!(app.active_batches(), vec![("fetch", 8, 8), ("build", 0, 4)]);
         // build 1/4 -> the bar moves during the build (the old 73% stall).
-        // No determinate copy batch yet: fetch 45% / build 55%.
         app.apply_install_msg(phased_msg(&ids[7], "build", 1, 4));
         let r = app.overall_ratio();
         assert!(r > (25.0 + 66.0 * 0.45) / W99);
         assert_ratio(&app, (25.0 + 66.0 * (0.45 + 0.55 * 0.25)) / W99);
-        assert_eq!(app.active_batches(), vec![("fetch", 8, 8), ("build", 1, 4)]);
-        // Completed fetch drops out of the label; build shows alone.
         assert_eq!(app.batch_suffix(), " · build 1/4");
-        // build complete -> install fully resolved even before copy events.
+        // build complete -> install fully resolved; no suffix left.
         app.apply_install_msg(phased_msg(&ids[7], "build", 4, 4));
         assert_ratio(&app, 91.0 / W99);
-        // A determinate copy batch re-blends 45/35/20; the monotonic floor
-        // holds the bar at the resolved boundary (no regression).
-        app.apply_install_msg(phased_msg(&ids[7], "copy", 1, 5));
-        assert_ratio(&app, 91.0 / W99);
-        app.apply_install_msg(phased_msg(&ids[7], "copy", 5, 5));
-        assert_ratio(&app, 91.0 / W99);
-        assert_eq!(
-            app.active_batches(),
-            vec![("fetch", 8, 8), ("build", 4, 4), ("copy", 5, 5)]
-        );
-        // All phases complete -> no suffix.
         assert_eq!(app.batch_suffix(), "");
     }
 
@@ -1334,7 +1313,6 @@ mod tests {
             app.apply_install_msg(step_msg(id, "done"));
         }
         app.apply_install_msg(step_msg(&ids[7], "start"));
-        app.apply_install_msg(phased_msg(&ids[7], "copy", 2, 0));
         app.apply_install_msg(phased_msg(&ids[7], "build", 0, 329));
         assert_ratio(&app, 25.0 / W99); // fetch weight reserved, not pre-completed
         app.apply_install_msg(phased_msg(&ids[7], "build", 100, 329));
@@ -1342,21 +1320,12 @@ mod tests {
         assert_ratio(&app, (25.0 + 66.0 * 0.55 * (100.0 / 329.0)) / W99);
         // fetch header arrives: continuous at the switch, then ramp adds 45%.
         app.apply_install_msg(phased_msg(&ids[7], "fetch", 0, 565));
-        // Local copies (copy 2/?) fold into fetch's fraction; all three
-        // unfinished batches show side by side.
-        assert!(app.overall_ratio() >= mid);
-        assert_ratio(
-            &app,
-            (25.0 + 66.0 * (0.45 * (2.0 / 565.0) + 0.55 * (100.0 / 329.0))) / W99,
-        );
-        assert_eq!(
-            app.batch_suffix(),
-            " · fetch 0/565 · build 100/329 · copy 2/?"
-        );
+        assert_ratio(&app, mid);
+        assert_eq!(app.batch_suffix(), " · fetch 0/565 · build 100/329");
         app.apply_install_msg(phased_msg(&ids[7], "fetch", 282, 565));
         assert_ratio(
             &app,
-            (25.0 + 66.0 * (0.45 * (284.0 / 565.0) + 0.55 * (100.0 / 329.0))) / W99,
+            (25.0 + 66.0 * (0.45 * (282.0 / 565.0) + 0.55 * (100.0 / 329.0))) / W99,
         );
         app.apply_install_msg(phased_msg(&ids[7], "fetch", 565, 565));
         app.apply_install_msg(phased_msg(&ids[7], "build", 329, 329));
@@ -1374,24 +1343,23 @@ mod tests {
     }
 
     #[test]
-    fn gauge_indeterminate_copy_does_not_stall_after_build() {
-        // Modern nixos-install: local-store copies arrive as copy events
-        // with total=0 (no batch header). Build must carry 55% and reach
-        // the resolved boundary without a determinate copy batch.
+    fn gauge_local_copies_before_fetch_header() {
+        // Local-store copies can arrive before the fetch header: fetch
+        // done>0/total=0 renders `?`, then the header lands and the ramp
+        // completes; build carries 55% throughout.
         let mut app = gauge_app();
         let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
         for id in ids.iter().take(7) {
             app.apply_install_msg(step_msg(id, "done"));
         }
         app.apply_install_msg(step_msg(&ids[7], "start"));
-        app.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 8));
-        app.apply_install_msg(phased_msg(&ids[7], "copy", 3, 0)); // indeterminate
-        app.apply_install_msg(phased_msg(&ids[7], "build", 2, 4));
-        assert_ratio(&app, (25.0 + 66.0 * (0.45 + 0.55 * 0.5)) / W99);
-        assert_eq!(
-            app.active_batches(),
-            vec![("fetch", 8, 8), ("build", 2, 4), ("copy", 3, 0)]
-        );
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 3, 0));
+        app.apply_install_msg(phased_msg(&ids[7], "build", 0, 4));
+        assert_ratio(&app, 25.0 / W99);
+        assert_eq!(app.batch_suffix(), " · fetch 3/? · build 0/4");
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 3, 5));
+        assert_ratio(&app, (25.0 + 66.0 * 0.45 * (3.0 / 5.0)) / W99);
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 5, 5));
         app.apply_install_msg(phased_msg(&ids[7], "build", 4, 4));
         assert_ratio(&app, 91.0 / W99);
     }
@@ -1404,14 +1372,11 @@ mod tests {
             app.apply_install_msg(step_msg(id, "done"));
         }
         app.apply_install_msg(step_msg(&ids[7], "start"));
+        // Nothing to build: fetch ramps at 45%, then carries the whole step
+        // once its batch completes.
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 4, 8));
+        assert_ratio(&app, (25.0 + 66.0 * 0.45 * 0.5) / W99);
         app.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 8));
-        let after_fetch = app.overall_ratio();
-        // Nothing to build: copy start redistributes build's share.
-        app.apply_install_msg(phased_msg(&ids[7], "copy", 1, 5));
-        let r = app.overall_ratio();
-        assert!(r > after_fetch, "bar must move when copy starts");
-        assert_ratio(&app, (25.0 + 66.0 * (0.55 + 0.45 * 0.2)) / W99);
-        app.apply_install_msg(phased_msg(&ids[7], "copy", 5, 5));
         assert_ratio(&app, 91.0 / W99);
         // A second fetch batch growing the total must not move the bar back.
         let mut app2 = gauge_app();

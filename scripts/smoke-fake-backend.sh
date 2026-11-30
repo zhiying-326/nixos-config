@@ -38,8 +38,8 @@ case "$cmd" in
       printf '{"type":"log","line":"[00:00:00] doing %s"}\n' "$s"
       sleep 0.12
       if [ "$s" = install ]; then
-        # v1.3: three phases with per-phase counters + live package log.
-        # fetch 8 paths, build 4 derivations, copy 5 paths to the target.
+        # v1.3: two phases with per-phase counters + live package log.
+        # fetch 8 paths (download + local copy), build 4 derivations.
         pkgs="hello-2.12.3 coreutils-9.5 bash-5.2p32 glibc-2.40 gcc-13.3.0 vim-9.1 git-2.46.0 curl-8.9.1"
         i=0
         for p in $pkgs; do
@@ -54,13 +54,6 @@ case "$cmd" in
           i=$((i + 1))
           printf '{"type":"progress","id":"install","phase":"build","done":%d,"total":4}\n' "$i"
           printf '{"type":"log","line":"[00:01:00] building '\''/nix/store/bbbb-$d.drv'\''..."}\n'
-          sleep 0.12
-        done
-        i=0
-        for p in hello-2.12.3 coreutils-9.5 bash-5.2p32 glibc-2.40 gcc-13.3.0; do
-          i=$((i + 1))
-          printf '{"type":"progress","id":"install","phase":"copy","done":%d,"total":5}\n' "$i"
-          printf '{"type":"log","line":"[00:02:00] copying path '\''/nix/store/aaaa-$p'\'' to '\''local'\''..."}\n'
           sleep 0.12
         done
       fi
