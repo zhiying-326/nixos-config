@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 协议 v1.2 回归测试：run() 实时流式输出 + nix 下载进度解析。
+# 协议 v1.3 回归测试：run() 实时流式输出 + nix 三阶段（fetch/build/copy）进度解析。
 # 不需要 root/磁盘/nix：假命令输出本机实测采样的 nix 2.34 非 TTY 输出。
 # 运行：bash installer/test-progress.sh（需要 jq，devShell/本机均有）。
 # shellcheck source-path=SCRIPTDIR
@@ -35,7 +35,7 @@ fake_nix() {
     '  /nix/store/cccccccccccccccccccccccccccccccc-path-4' \
     '  /nix/store/dddddddddddddddddddddddddddddddd-path-5'
   printf '%s\n' \
-    "copying path '/nix/store/5yk9i4x442q0gi3xhjwlkmzq30m8dxmr-xgcc-16.2.0-libgcc' to 'local'..." \
+    "copying path '/nix/store/5yk9i4x442q0gi3xhjwlkmzq30m8dxmr-xgcc-16.2.0-libgcc' from 'https://mirrors.ustc.edu.cn/nix-channels/store'..." \
     "copying path '/nix/store/dcg4mi1h810kl0q5skk995b8nb2idg1g-hello-2.12.3' from 'https://mirrors.ustc.edu.cn/nix-channels/store'..." \
     "copying path '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57' from 'https://mirrors.ustc.edu.cn/nix-channels/store'..." \
     "copying path '/nix/store/cccccccccccccccccccccccccccccccc-path-4' from 'https://cache.nixos.org'..." \
@@ -60,13 +60,13 @@ assert_eq 14 "$(jq -s '[.[] | select(.type=="log")] | length' "$out")" "A: one l
 assert_eq 14 "$(jq -r 'select(.type=="log") | .line' "$out" | grep -cE '^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\] ')" "A: [HH:MM:SS] timestamps"
 if jq -r 'select(.type=="log") | .line' "$out" | grep -qF "\$ fake_nix"; then ok; else fail "A: command echo logged"; fi
 
-expected_progress='{"type":"progress","id":"install","done":0,"total":5}
-{"type":"progress","id":"install","done":1,"total":5}
-{"type":"progress","id":"install","done":2,"total":5}
-{"type":"progress","id":"install","done":3,"total":5}
-{"type":"progress","id":"install","done":4,"total":5}
-{"type":"progress","id":"install","done":5,"total":5}'
-assert_eq "$expected_progress" "$(jq -c 'select(.type=="progress") | {type,id,done,total}' "$out")" "A: progress sequence 0/5..5/5"
+expected_progress='{"type":"progress","id":"install","phase":"fetch","done":0,"total":5}
+{"type":"progress","id":"install","phase":"fetch","done":1,"total":5}
+{"type":"progress","id":"install","phase":"fetch","done":2,"total":5}
+{"type":"progress","id":"install","phase":"fetch","done":3,"total":5}
+{"type":"progress","id":"install","phase":"fetch","done":4,"total":5}
+{"type":"progress","id":"install","phase":"fetch","done":5,"total":5}'
+assert_eq "$expected_progress" "$(jq -c 'select(.type=="progress") | {type,id,phase,done,total}' "$out")" "A: fetch sequence 0/5..5/5"
 
 # log 事件内容与原始行逐字一致（去掉时间戳前缀后 diff）
 fake_nix >"$TMP/a.expected"
@@ -118,14 +118,14 @@ out="$TMP/c.jsonl"
   run fake_over
   step_done eval
 } >"$out"
-expected_progress='{"type":"progress","id":"disko","done":1,"total":0}
-{"type":"progress","id":"disko","done":2,"total":0}
-{"type":"progress","id":"eval","done":0,"total":2}
-{"type":"progress","id":"eval","done":1,"total":2}
-{"type":"progress","id":"eval","done":2,"total":2}
-{"type":"progress","id":"eval","done":2,"total":2}
-{"type":"progress","id":"eval","done":2,"total":2}'
-assert_eq "$expected_progress" "$(jq -c 'select(.type=="progress") | {type,id,done,total}' "$out")" "C: indeterminate/clamp/step id"
+expected_progress='{"type":"progress","id":"disko","phase":"fetch","done":1,"total":0}
+{"type":"progress","id":"disko","phase":"fetch","done":2,"total":0}
+{"type":"progress","id":"eval","phase":"fetch","done":0,"total":2}
+{"type":"progress","id":"eval","phase":"fetch","done":1,"total":2}
+{"type":"progress","id":"eval","phase":"fetch","done":2,"total":2}
+{"type":"progress","id":"eval","phase":"fetch","done":2,"total":2}
+{"type":"progress","id":"eval","phase":"fetch","done":2,"total":2}'
+assert_eq "$expected_progress" "$(jq -c 'select(.type=="progress") | {type,id,phase,done,total}' "$out")" "C: indeterminate/clamp/step id"
 
 # ---- D：失败命令——退出码经 pipefail 传播，ERR trap 仍触发 ----
 fake_fail() {
@@ -182,6 +182,42 @@ fake_two_batches() {
 out="$TMP/g.jsonl"
 { step_start install "Install system"; run fake_two_batches; step_done install; } >"$out"
 assert_eq '0 2 1 2 2 2 2 5 3 5 4 5 5 5' "$(jq -r 'select(.type=="progress") | "\(.done) \(.total)"' "$out" | tr '\n' ' ' | sed 's/ $//')" "G: cumulative batches, monotonic done"
+
+# ---- H：v1.3 build/copy 阶段——批次头、building 行、copying N paths、单数头 ----
+fake_build_copy() {
+  printf '%s\n' 'these 2 derivations will be built:'
+  printf '%s\n' "building '/nix/store/a1111111111111111111111111111111-foo-1.0.drv'..."
+  printf '%s\n' "building '/nix/store/a2222222222222222222222222222222-bar-2.0.drv'..."
+  printf '%s\n' 'copying 2 paths...'
+  printf '%s\n' "copying path '/nix/store/a1111111111111111111111111111111-foo-1.0' to 'local'..."
+  printf '%s\n' "copying path '/nix/store/a2222222222222222222222222222222-bar-2.0' to 'local'..."
+  printf '%s\n' 'this derivation will be built:'
+  printf '%s\n' "building '/nix/store/a3333333333333333333333333333333-baz-3.0.drv'..."
+  printf '%s\n' 'this path will be fetched (1 KiB download, 1 KiB unpacked):'
+  printf '%s\n' "copying path '/nix/store/a4444444444444444444444444444444-qux-4.0' from 'https://cache.nixos.org'..."
+  printf '%s\n' 'copying 1 path...'
+  printf '%s\n' "copying path '/nix/store/a5555555555555555555555555555555-quux-5.0' to 'local'..."
+}
+out="$TMP/h.jsonl"
+{ step_start install "Install system"; run fake_build_copy; step_done install; } >"$out"
+assert_eq 'build 0 2 build 1 2 build 2 2 copy 0 2 copy 1 2 copy 2 2 build 2 3 build 3 3 fetch 0 1 fetch 1 1 copy 2 3 copy 3 3' \
+  "$(jq -r 'select(.type=="progress") | "\(.phase) \(.done) \(.total)"' "$out" | tr '\n' ' ' | sed 's/ $//')" \
+  "H: build/copy phases, singular headers, cumulative totals"
+
+# ---- I：现代 nixos-install（nix build --store 目标）：无 copy 批次头时 to 行计入 fetch ----
+fake_local_copy() {
+  printf '%s\n' 'these 2 paths will be fetched (1 KiB download, 1 KiB unpacked):'
+  printf '%s\n' "copying path '/nix/store/b1111111111111111111111111111111-foo-1.0' from 'https://cache.nixos.org'..."
+  printf '%s\n' "copying path '/nix/store/b2222222222222222222222222222222-bar-2.0' to 'local'..."
+  printf '%s\n' "copying path '/nix/store/b3333333333333333333333333333333-baz-3.0' to 'local'..."
+  printf '%s\n' 'these 1 derivations will be built:'
+  printf '%s\n' "building '/nix/store/b4444444444444444444444444444444-qux-4.0.drv'..."
+}
+out="$TMP/i.jsonl"
+{ step_start install "Install system"; run fake_local_copy; step_done install; } >"$out"
+assert_eq 'fetch 0 2 fetch 1 2 fetch 2 2 fetch 2 2 build 0 1 build 1 1' \
+  "$(jq -r 'select(.type=="progress") | "\(.phase) \(.done) \(.total)"' "$out" | tr '\n' ' ' | sed 's/ $//')" \
+  "I: local-store copies without copy header count into fetch batch (clamped)"
 
 printf 'test-progress: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

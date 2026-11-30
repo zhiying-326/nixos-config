@@ -507,7 +507,7 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 `--dry-run --progress` 以 JSONL 步骤事件跑 preflight → 清盘前 eval + disko
 dry-run，不产生任何磁盘修改（仍需 root/live 环境）。
 
-### 9.5 安装进度事件与实时输出（协议 v1.2）
+### 9.5 安装进度事件与实时输出（协议 v1.3）
 
 `--progress` 模式下 `run()` 从“只写日志”改为**实时流式**：命令 stdout+stderr
 合并，按 `\n` 与 `\r` 双切行（nix 在 TTY 用 `\r` 进度动画，非 TTY 输出 plain
@@ -515,11 +515,19 @@ dry-run，不产生任何磁盘修改（仍需 root/live 环境）。
 
 1. 追加 `[HH:MM:SS] line` 到 `$LOG`；
 2. stdout 发 `{"type":"log","line":"[HH:MM:SS] line"}`；
-3. 对原始行解析 nix 下载进度，发
-   `{"type":"progress","id":"<当前步骤>","done":<int>,"total":<int>}`：
-   - `^these ([0-9]+) paths will be fetched` → `total=N`、`done=0`；
-   - 前缀 `copying path '` → `done+1`（`total>0` 时钳制到 `total`）；
-   - `total=0`（未出现批次头）时前端按不确定进度渲染。
+3. 对原始行解析 nix **三阶段**进度，发
+   `{"type":"progress","id":"<当前步骤>","phase":"fetch|build|copy","done":<int>,"total":<int>}`：
+   - fetch：`these N paths will be fetched` / `this path will be fetched` →
+     `PF_T` 累加；`copying path '…' from 'http…'` → `PF_D+1`；
+   - build：`these N derivations will be built` / `this derivation will be
+     built` → `PB_T` 累加；`building '/nix/store/….drv'…` → `PB_D+1`；
+   - copy：`copying N paths…` → `PC_T` 累加；其后 `copying path '…' to '…'` →
+     `PC_D+1`（`nix copy` 流）。现代 nixos-install 用 `nix build --store /mnt`
+     直接写目标：`to 'local'` 行是本地 store→目标的复制，**无 copy 批次头**，
+     且计入 fetch 批次头总数（`these N paths will be fetched` = 网络 + 本地复制）——
+     故无 copy 头时 to 行计入 `PF_D`，有 copy 头时才计入 `PC_D`；
+   - 各阶段 `done` 钳制到 `total`；`total=0` 时前端按不确定进度渲染。
+   v1.2 的无 `phase` 事件仍被旧前端兼容；Loom M3.3 起按阶段加权混合。
 
 `id` 取自 `CURRENT_STEP`（`step_start` 记录、`step_done` 清空）；计数在每次
 `run()` 开始清零。性能：逐行路径用纯 bash 替换做 JSON 转义（反斜杠/双引号/
@@ -747,3 +755,23 @@ btrfs 四子卷、mesh=false 无 age key。
   0/5→5/5 序列、total=0 不确定进度、钳制、步骤 id 跟随、\r/控制字符/转义、
   失败退出码传播（exit 7 + ERR trap + done ok:false）、普通模式不变。
 - 验证：shellcheck -x、ci-eval、nix flake check --no-build、test-progress 全过。
+
+### 安装进度协议 v1.3 + 加权 gauge（2026-11-30，Loom M3.3）
+
+- 动机：v1.2 只解析下载行，install 步内下载完成后 gauge 卡在 ≈73%（8/11 等权），
+  构建（`these N derivations will be built` / `building …`）与复制到 /mnt
+  （`copying N paths…`）全程无进度；构建完几秒内冲 100%。
+- 后端：`progress` 事件带 `phase`（fetch/build/copy）三套独立计数（§9.5）；
+  批次头累加、done 钳制，单调不回退；无 copy 批次头时 to 行计入 fetch（nixos-install
+  --store 目标流，fetch 头总数含本地复制）。环境探测两镜像 curl 改并行（最坏 16s→6s）。
+- Loom：步骤加权（preflight/validate/target/agekey/passwords=1，prepare=2，
+  cleanup=3，facter/export=4，disko=6，eval=10，install=66，和≈100）；install
+  内部 fetch 45% / build 35% / copy 20%；无构建时重分配 55/45；无确定 copy
+  批次（nixos-install --store 目标，to 行 total=0）时重分配 fetch 45% / build 55%，
+  build 完成即达 install 边界；nix 的 build 头先于 fetch 头，build 进行中且
+  fetch 未出现时保留 fetch 权重（不预完成，防单调地板锁死膨胀值吞掉 fetch
+  区间）；分数单调地板防批次头累加/重分配导致回退。gauge label 显示当前阶段 `NN% · r/t · build 3/8`；
+  install 步下方包名行兼容 `building …drv`（去 .drv 后缀）。
+- 验证：test-progress 29 断言（含 H 用例 build/copy/单数头、I 用例无 copy 头 to 行入 fetch）、Loom 26 测试（含 build 头先于 fetch 头顺序用例）、
+  冒烟三模式（断言 build 阶段 label + 权重边界间分数帧）、shellcheck、
+  loom-test VM 真安装（nixos-minimal + 强制构建包）截图验证构建期 gauge 前进。

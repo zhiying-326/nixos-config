@@ -38,12 +38,26 @@ preflight() {
     warn "RAM < 8 GiB (${mem_kib} KiB): the live /nix tmpfs may OOM; see docs/install-real-hardware.md for the zram workaround"
   fi
 
-  if ! curl -fsS --max-time 8 https://cache.nixos.org/nix-cache-info >/dev/null 2>&1 \
-    && ! curl -fsS --max-time 8 https://mirrors.ustc.edu.cn/nix-channels/store/nix-cache-info >/dev/null 2>&1; then
-    die "no network; run nmtui to connect first"
-  fi
+  _pf_network
+  [ "$NET_OK" = true ] || die "no network; run nmtui to connect first"
 
   log "preflight passed (live=$fstype, UEFI, x86_64, network OK)"
+}
+
+# 网络探测：两个镜像并行 curl（串行最坏 8+8s，并行最坏 6s）。
+# 结果写 NET_OK(true/false)/NET_DETAIL；只报告不 die。
+_pf_network() {
+  local p1 p2
+  NET_OK=false
+  NET_DETAIL="no network; run nmtui to connect first"
+  curl -fsS --max-time 6 https://cache.nixos.org/nix-cache-info >/dev/null 2>&1 & p1=$!
+  curl -fsS --max-time 6 https://mirrors.ustc.edu.cn/nix-channels/store/nix-cache-info >/dev/null 2>&1 & p2=$!
+  if wait "$p1"; then
+    NET_OK=true; NET_DETAIL="cache.nixos.org reachable"
+  fi
+  if wait "$p2" && [ "$NET_OK" != true ]; then
+    NET_OK=true; NET_DETAIL="mirrors.ustc.edu.cn reachable"
+  fi
 }
 
 # 单条检查结果 -> 一行 JSON（id/label/ok/detail/fatal）。
@@ -100,13 +114,8 @@ preflight_report() {
     _pf_check mnt "/mnt not mounted" true true "/mnt is not a mountpoint"
   fi
 
-  if curl -fsS --max-time 8 https://cache.nixos.org/nix-cache-info >/dev/null 2>&1; then
-    _pf_check network "Network (Nix cache reachable)" true true "cache.nixos.org reachable"
-  elif curl -fsS --max-time 8 https://mirrors.ustc.edu.cn/nix-channels/store/nix-cache-info >/dev/null 2>&1; then
-    _pf_check network "Network (Nix cache reachable)" true true "mirrors.ustc.edu.cn reachable"
-  else
-    _pf_check network "Network (Nix cache reachable)" false true "no network; run nmtui to connect first"
-  fi
+  _pf_network
+  _pf_check network "Network (Nix cache reachable)" "$NET_OK" true "$NET_DETAIL"
 
   # 与 preflight() 相同：低内存只警告（fatal=false），不阻塞。
   mem_kib=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null || true)
