@@ -109,6 +109,13 @@ download-attempts = 3"
       *" --config "*) die "--loom is interactive-only (no --config support yet)" ;;
     esac
     [ -x ./installer/bin/loom ] || die "installer/bin/loom missing in ref $REF"
+    # TTY 默认内核字体（CP437）没有 ╭╮╰╯✓ 等字形，圆角边框会显示成方框；
+    # 加载仓库自带控制台字体（spleen 衍生，见 installer/fonts/）。图形终端
+    # （TERM!=linux）或没有 setfont 时跳过，失败只警告不阻断安装。
+    if [ "${TERM:-}" = linux ] && command -v setfont >/dev/null 2>&1; then
+      setfont ./installer/fonts/loom-console.psfu \
+        || printf 'warning: setfont failed; rounded borders may render as boxes\n' >&2
+    fi
     exec nix develop .#installer -c ./installer/bin/loom --backend ./installer/backend.sh
   fi
   exec nix develop .#installer -c ./installer/tui.sh "${args[@]}"
