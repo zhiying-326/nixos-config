@@ -11,6 +11,11 @@
 > 的目录并暴露为 `nixosConfigurations.<hostname>`；安装使用 `#<hostname>`，
 > 安装后还会把 repo 复制到目标 `~/nixos-config` 并覆盖同名 host 目录。
 > 下文部分早期名称/路径按 v1 记录，以 §15 和当前代码为准。
+>
+> **前端默认切换（2026-11-30）**：Loom（ratatui）成为默认交互前端，gum TUI
+> 降为 `--gum` 回退（逃生门，后续版本移除）；`--loom` 保留兼容（no-op），
+> `--config` 无人值守直连 backend.sh。下文早期 gum 流程描述按 v1 记录，
+> 现行行为以 install.sh 与 §15 为准。
 
 ## 1. 背景
 
@@ -775,3 +780,21 @@ btrfs 四子卷、mesh=false 无 age key。
 - 验证：test-progress 29 断言（含 H 用例 build/单数头/to 行入 fetch、I 用例本地复制钳制）、Loom 26 测试（含 build 头先于 fetch 头顺序用例）、
   冒烟三模式（断言 build 阶段 label + 权重边界间分数帧）、shellcheck、
   loom-test VM 真安装（nixos-minimal + 强制构建包）截图验证构建期 gauge 前进。
+
+### 前端默认切换：Loom 默认，gum 降为回退（2026-11-30）
+
+- 动机：Loom 已过 loom-test VM 真安装验证（协议 v1.3 + 加权 gauge），功能与
+  gum 对齐（密码自收经 env 传后端、dry-run 开关、装完重启）；双前端意味着
+  每个选项/校验/i18n 变更要在 bash 与 Rust 各做一遍，是持续维护税。
+- install.sh：默认走 Loom；`--gum` 回退旧 gum TUI（逃生门，后续版本移除）；
+  `--loom` 保留兼容（no-op）；`--config` 直连 backend.sh（不再经 tui.sh 转发）；
+  `-h/--help` 打印 bootstrap 用法；旧 ref 缺 `installer/bin/loom` 时警告并自动
+  回退 gum。Loom CLI 不接受 `--dry-run`（是 UI 汇总屏的 'd' 开关），bootstrap
+  显式拒绝，防止用户以为在评估模式而实际真装。
+- 不变：backend.sh（含其单独运行时的 TTY gum 密码回退）、tui.sh/ui.sh、
+  devShell 的 pkgs.gum。
+- 验证：shellcheck -x 全过；新增 installer/test-frontend.sh 12 用例（默认
+  Loom/--gum/--loom no-op/--config 直连/旧 ref 回退/--dry-run 拒绝等，假 nix
+  桩测分派，不需 root/网络）。
+- 下一步（VM 再回归一轮后）：移除 tui.sh/ui.sh 与 devShell 的 gum，backend
+  单独运行的密码提示改 bash 原生 `read -rs`，docs 收敛单路径。

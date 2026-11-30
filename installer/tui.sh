@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# gum TUI 前端：选语言 -> 收集答案 -> 汇总确认 -> 调用 run_install。
+# gum TUI 前端（回退路径：install.sh --gum；默认前端是 Loom）：
+# 选语言 -> 收集答案 -> 汇总确认 -> 调用 run_install。
 # 由 install.sh 在 `nix develop .#installer` 中启动，也可手动运行。
 # shellcheck source-path=SCRIPTDIR
 set -Eeuo pipefail

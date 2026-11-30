@@ -34,7 +34,7 @@
   `#wujie14`。
 - 调优已大致对齐；主要剩余差异是分区标签与 flake host 名。仍可按需走路径 B。
 
-## 路径 A：交互式安装器（curl + gum）
+## 路径 A：交互式安装器（curl + Loom）
 
 **前提**：x86_64 + **UEFI** 启动 + 联网 + **Secure Boot 关闭** + 内存 ≥8 GiB
 （低内存见下方）+ 目标盘 ≥20 GiB（桌面闭包解包约 10.4 GiB）。先备份目标盘数据与
@@ -47,11 +47,11 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    curl -fsSL https://zhiying-326.github.io/nix | sudo bash
    ```
 
-   想用 Loom ratatui 前端（安装进度面板）代替 gum：末尾加 `-s -- --loom`。
+   默认即 Loom ratatui 前端（安装进度面板）；想回退旧 gum TUI：末尾加 `-s -- --gum`。
 
-3. gum TUI 依次选择：语言（默认 English，控制台无中文字体）→ 目标盘
-   （选 2.05T Topmore，by-id；会显示现有分区）→ LUKS（默认开）+ 密码 → hostname
-   → 是否 mesh → wzy/root 密码 → 汇总 → 输入 `ERASE` 确认清盘。
+3. TUI 依次选择：目标盘（选 2.05T Topmore，by-id；会显示现有分区）→ LUKS（默认开）
+   → 是否 mesh → hostname → age key 路径 / EasyTier IP（mesh）→ LUKS/wzy/root 密码
+   → 汇总 → 输入 `ERASE` 确认清盘。
    **hostname 同时也是 flake host 名**；安装器生成 `hosts/<hostname>/` 并安装
    `#<hostname>`。不要拿它去切 repo 里旧的 manual `#wujie14`（磁盘布局不同）。
 4. 后端自动：facter 报告 → **清盘前 eval** → disko 分区/LUKS/btrfs → 复制配置到
@@ -64,8 +64,8 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 > 历史里。首启后 `cd ~/nixos-config && git diff` 审查再 commit/push。若曾 enroll
 > TPM2 自动解锁，重装后需重新 enroll（§6，LUKS 容器是新的）。EasyTier IP 保持
 > `10.126.126.1/24`（约定 wujie14=.1）。mesh=true 尚未做过安装器真机端到端，
-> 建议先跑一遍 dry-run（不动磁盘）：
-> `curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --dry-run`。
+> 建议先跑一遍 dry-run（不动磁盘）：Loom 汇总屏按 `d` 切换 Dry run 再 Enter；
+> 或用 gum 前端：`curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --gum --dry-run`。
 
 **mesh 需要 age 私钥**：私钥**不在仓库里**（平时离线备份在 NAS/U盘），安装器也不
 内置——安装时你现场提供备份副本：插 U 盘（若未自动挂载，手动
