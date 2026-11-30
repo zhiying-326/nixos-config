@@ -25,11 +25,13 @@ ROOT_PASS="${ROOT_PASS:-}"
 # 进度模式：backend.sh --progress 置 true，stdout 只输出 JSONL 事件供前端渲染。
 PROGRESS_MODE="${PROGRESS_MODE:-false}"
 
-# 协议 v1.2：当前运行步骤 id（step_start 记录、step_done 清空），progress 事件用它；
-# nix 下载计数（每次 run 开始清零，批次头重置）；JSON_ESCAPED 是 json_escape 的结果。
+# 协议 v1.3：当前运行步骤 id（step_start 记录、step_done 清空），progress 事件用它；
+# nix 三阶段计数（fetch 下载 / build 构建 / copy 复制到目标，每次 run 开始清零）；
+# JSON_ESCAPED 是 json_escape 的结果。
 CURRENT_STEP=""
-PROGRESS_DONE=0
-PROGRESS_TOTAL=0
+PF_D=0 PF_T=0   # fetch: paths copied from substituter / paths to fetch
+PB_D=0 PB_T=0   # build: derivations building / derivations to build
+PC_D=0 PC_T=0   # copy:  paths copied to target / paths to copy
 JSON_ESCAPED=""
 
 # JSONL 步骤事件（仅进度模式输出到 stdout；普通模式静默，gum 流程不受影响）。
@@ -64,26 +66,56 @@ json_escape() {
   printf -v JSON_ESCAPED '%s' "$s"
 }
 
-# 解析 nix 下载进度（非 TTY 的 plain 行；TTY 动画的 \r 已在上游切成行）：
-#   these N paths will be fetched ...  => total 累加 N（nixos-install 内部有多个
-#                                         批次/阶段，累计保证 gauge 单调不回退）
-#   copying path '...'                 => done+1（钳制到 total）
-# total=0（未出现批次头）时前端按不确定进度渲染。id = 当前步骤。
+# 解析 nix 三阶段进度（非 TTY 的 plain 行；TTY 动画的 \r 已在上游切成行）：
+#   fetch: these N paths will be fetched / this path will be fetched => PF_T 累加
+#          copying path '...' from 'http...'                        => PF_D+1
+#          copying path '...' to '...'（无 copy 批次头时：本地 store→目标
+#          的复制也计入 fetch 批次头总数，nixos-install --store 目标流）  => PF_D+1
+#   build: these N derivations will be built / this derivation ...   => PB_T 累加
+#          building '/nix/store/....drv'...                          => PB_D+1
+#   copy:  copying N paths...                                        => PC_T 累加
+#          copying path '...' to '...'（有批次头时，nix copy 流）      => PC_D+1
+# 批次头累加（nixos-install 内部多批次），done 钳制到 total，保证单调不回退。
+# v1.3 事件带 phase 字段；前端按阶段加权混合（旧 v1.2 无 phase 事件仍兼容）。
 parse_progress_line() {
-  local line=$1
+  local line=$1 phase="" d t
   if [[ $line =~ ^these\ ([0-9]+)\ paths\ will\ be\ fetched ]]; then
-    PROGRESS_TOTAL=$((PROGRESS_TOTAL + BASH_REMATCH[1]))
-  elif [[ $line == "copying path '"* ]]; then
-    PROGRESS_DONE=$((PROGRESS_DONE + 1))
-    if [ "$PROGRESS_TOTAL" -gt 0 ] && [ "$PROGRESS_DONE" -gt "$PROGRESS_TOTAL" ]; then
-      PROGRESS_DONE=$PROGRESS_TOTAL
+    PF_T=$((PF_T + BASH_REMATCH[1])); phase=fetch
+  elif [[ $line == "this path will be fetched"* ]]; then
+    PF_T=$((PF_T + 1)); phase=fetch
+  elif [[ $line =~ ^these\ ([0-9]+)\ derivations\ will\ be\ built ]]; then
+    PB_T=$((PB_T + BASH_REMATCH[1])); phase=build
+  elif [[ $line == "this derivation will be built"* ]]; then
+    PB_T=$((PB_T + 1)); phase=build
+  elif [[ $line =~ ^copying\ ([0-9]+)\ paths?\.\.\. ]]; then
+    PC_T=$((PC_T + BASH_REMATCH[1])); phase=copy
+  elif [[ $line == "copying path '"*" from 'http"* ]]; then
+    PF_D=$((PF_D + 1)); phase=fetch
+  elif [[ $line == "building '"* ]]; then
+    PB_D=$((PB_D + 1)); phase=build
+  elif [[ $line == "copying path '"*" to '"* ]]; then
+    if [ "$PC_T" -gt 0 ]; then
+      PC_D=$((PC_D + 1)); phase=copy
+    else
+      PF_D=$((PF_D + 1)); phase=fetch
     fi
   else
     return 0
   fi
+  case $phase in
+    fetch) d=$PF_D t=$PF_T ;;
+    build) d=$PB_D t=$PB_T ;;
+    copy)  d=$PC_D t=$PC_T ;;
+  esac
+  if [ "$t" -gt 0 ] && [ "$d" -gt "$t" ]; then
+    d=$t
+    case $phase in
+      fetch) PF_D=$d ;; build) PB_D=$d ;; copy) PC_D=$d ;;
+    esac
+  fi
   json_escape "$CURRENT_STEP"
-  printf '{"type":"progress","id":"%s","done":%d,"total":%d}\n' \
-    "$JSON_ESCAPED" "$PROGRESS_DONE" "$PROGRESS_TOTAL"
+  printf '{"type":"progress","id":"%s","phase":"%s","done":%d,"total":%d}\n' \
+    "$JSON_ESCAPED" "$phase" "$d" "$t"
 }
 
 # 流式输出的一行：写日志 + 发 log 事件 + 解析进度（用原始行，不带时间戳）。
@@ -130,8 +162,7 @@ run() {
     # stdbuf -oL 强制 tr 行缓冲：否则 tr 对管道输出做块缓冲，数千行会憋到
     # 命令结束才一次性涌出（VM 真安装实测：gauge 卡死、日志空白）。
     local line
-    PROGRESS_DONE=0
-    PROGRESS_TOTAL=0
+    PF_D=0 PF_T=0 PB_D=0 PB_T=0 PC_D=0 PC_T=0
     "$@" 2>&1 | stdbuf -oL tr '\r' '\n' | stdbuf -oL tr -d '\000-\010\013\014\016-\037\177' \
       | while IFS= read -r line || [ -n "$line" ]; do _stream_line "$line"; done
   else
