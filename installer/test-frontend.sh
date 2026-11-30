@@ -39,6 +39,11 @@ export PATH="$TMP/bin:$PATH" TERM=xterm
   ' "$BOOTSTRAP"
 } > "$TMP/case.sh"
 chmod +x "$TMP/case.sh"
+# 抽取自检：注释/结构变更导致抽错区域时立刻报错，不静默跑假用例。
+if ! grep -q '前端：' "$TMP/case.sh" || ! grep -q 'installer/bin/loom --backend' "$TMP/case.sh"; then
+  printf 'test-frontend: extraction from install.sh failed (markers changed?)\n' >&2
+  exit 1
+fi
 
 PASS=0 FAIL=0
 ok() { PASS=$((PASS + 1)); }

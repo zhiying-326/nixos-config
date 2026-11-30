@@ -139,7 +139,6 @@
               pkgs.parted
               pkgs.gptfdisk
               pkgs.dosfstools
-              pkgs.shellcheck
             ];
           };
         };
