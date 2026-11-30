@@ -6,7 +6,7 @@ kernel built-in CP437 font — and every console font shipped by kbd/terminus
 was scanned: none contains the rounded box-drawing arcs (U+256D–U+2570) or
 ✓/✗ that Loom renders. This script selects the glyphs Loom needs from
 Spleen (BSD-2-Clause, see LICENSE next to this script) and emits a PSF2
-font with a unicode map; install.sh --loom loads it via setfont on TTYs.
+font with a unicode map; install.sh loads it via setfont on TTYs (Loom frontend).
 
 The Spleen BDF lacks U+25B6/U+2717; upstream's own PSF aliases them to two
 existing glyphs, so those two bitmaps are extracted from the PSF instead.

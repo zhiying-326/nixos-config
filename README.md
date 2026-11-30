@@ -60,7 +60,7 @@ niri 的基础配置在 `home/wzy/files/niri/config.kdl`；DMS 生成的
 flake.nix                      # mkHost 通用构造器 + nixos-unstable + home-manager + agenix
 flake.lock                     # 已锁定输入
 install.sh                     # 交互式安装器 curl bootstrap（live ISO 内 sudo bash）
-installer/                     # gum TUI + 无 TUI 后端 + 共享库（见 docs/installer-design.md）
+installer/                     # Loom/gum TUI + 无 TUI 后端 + 共享库（见 docs/installer-design.md）
 profiles/                      # 可选能力，由 host 显式 import
   desktop.nix                  # niri / Dux Shell / 输入法 / 字体
   mesh.nix                     # mihomo + EasyTier
@@ -118,7 +118,7 @@ docs/installer-design.md       # 交互式安装器设计 + 实现记录（v1 �
 - 系统密钥用 agenix：`cd secrets && sudo "$(command -v agenix)" -e mihomo-config.yaml.age -i /var/lib/age/keys.txt`。
   age 私钥 `/var/lib/age/keys.txt`（0600，root）务必备份；新机器必须恢复它。
 
-## 交互式安装器（curl + gum / Loom）
+## 交互式安装器（curl + Loom）
 
 在任意 x86_64 UEFI 机器上，用官方 NixOS live ISO 启动后，一条命令进入 TUI
 安装这套 desktop（+ 可选 mesh）配置。设计与实现细节见
@@ -126,13 +126,14 @@ docs/installer-design.md       # 交互式安装器设计 + 实现记录（v1 �
 [docs/install-real-hardware.md](docs/install-real-hardware.md)。
 
 ```bash
-curl -fsSL https://zhiying-326.github.io/nix | sudo bash            # gum 前端
-curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom  # Loom ratatui 前端
+curl -fsSL https://zhiying-326.github.io/nix | sudo bash               # Loom ratatui 前端（默认）
+curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --gum   # 回退：旧 gum TUI
 ```
 
-`--loom` 用 [Loom](https://github.com/zhiying-326/Loom)（Rust/ratatui）替代 gum：
+默认前端是 [Loom](https://github.com/zhiying-326/Loom)（Rust/ratatui）：
 问卷即时校验、密码掩码，安装时渲染**步骤清单 + 进度条 + 滚动日志**（不再交还
-终端干等）。二进制是全静态 musl 构建，随仓库携带（`installer/bin/loom`），
+终端干等）。`--gum` 回退旧 gum TUI（逃生门，后续版本移除）；`--loom` 保留兼容
+旧命令（no-op）。二进制是全静态 musl 构建，随仓库携带（`installer/bin/loom`），
 与后端 bash 钉在同一 commit，`INSTALLER_REF` 可整体回退/复现。
 在 TTY（`TERM=linux`）上会先 `setfont` 加载随附的 `installer/fonts/loom-console.psfu`
 （spleen 衍生，BSD-2-Clause）：live ISO 默认内核字体只有 CP437，没有圆角边框
@@ -145,7 +146,7 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom  # Loom ra
 > `curl -fsSL https://raw.githubusercontent.com/zhiying-326/nixos-config/main/install.sh | sudo bash`。
 
 - 固定用户 `wzy`；TUI 依次选择：目标整盘（显示现有分区）→ LUKS（默认开）→
-  hostname → 是否 mesh → age key 路径 / EasyTier 静态 IPv4（mesh）→ wzy/root 密码 → 汇总。
+  是否 mesh → hostname → age key 路径 / EasyTier 静态 IPv4（mesh）→ LUKS/wzy/root 密码 → 汇总。
 - 目标盘用 `/dev/disk/by-id/`，自动排除 live 启动盘；目标盘至少 20 GiB
   （桌面闭包解包约 10.4 GiB）；发现 NTFS/ESP 会警告；最后必须输入 `ERASE`
   （或磁盘名）确认清盘。**只操作选中的整盘**，Windows 在另一块盘不受影响。
@@ -159,7 +160,7 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom  # Loom ra
   可关闭该复制。提交后的 `hosts/*` 就是设备清单，也会被 CI 一起 eval。
   若安装时用 tag/commit 固定 ref，home repo 可能是 detached HEAD，首启后先
   `git switch -c install-<hostname>` 再提交。
-- 密码只经 `gum --password` 收集到内存：不写文件/日志/命令行/Nix store；
+- 密码只经 TUI（Loom 掩码输入 / gum --password）收集到内存：不写文件/日志/命令行/Nix store；
   LUKS 密码经 `/run` tmpfs 0600 文件传给 disko，装完即删；wzy/root 密码经
   `nixos-enter + chpasswd` 的 stdin 设置。
 - mesh 需要 age key：安装前校验公钥匹配 `secrets/agenix-rules.nix` 且能解密现有
@@ -526,7 +527,7 @@ DMS 2.1.2 不支持，因此没有写入。
 
 ## 后续可做
 
-- 新机器优先用[交互式安装器](#交互式安装器curl--gum)（curl + gum）；
+- 新机器优先用[交互式安装器](#交互式安装器curl--loom)（curl + Loom）；
   手工安装见 [docs/install-real-hardware.md](docs/install-real-hardware.md)。
 - 若想在 systemd-boot 菜单直接选 Windows，按 `disk.nix` 注释启用 EDK2 UEFI Shell
   并填入 `efiDeviceHandle`；否则用 F7 启动菜单。
