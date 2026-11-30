@@ -158,5 +158,16 @@ tail -n 13 "$out" >"$TMP/e.lines"
 if diff -u "$TMP/a.expected" "$TMP/e.lines" >"$TMP/e.diff" 2>&1; then ok; else fail "E: normal-mode stdout changed"; cat "$TMP/e.diff" >&2; fi
 if grep -qF 'installing the boot loader...' "$INSTALLER_LOG"; then ok; else fail "E: tee to log in normal mode"; fi
 
+# ---- F：实时性——tr 必须行缓冲（stdbuf -oL），首行在命令结束前就可观测 ----
+# 回归 VM 真安装暴露的块缓冲 bug：无 stdbuf 时 tr 把输出憋到进程结束。
+slow_producer() { printf 'first-line\n'; sleep 1; printf 'second-line\n'; }
+out="$TMP/f.jsonl"
+{ step_start install "Install system"; run slow_producer; step_done install; } >"$out" &
+fpid=$!
+sleep 0.4
+if grep -q 'first-line' "$out"; then ok; else fail "F: first line not streamed before command finished (block buffering?)"; fi
+wait "$fpid"
+if grep -q 'second-line' "$out"; then ok; else fail "F: second line missing after completion"; fi
+
 printf 'test-progress: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

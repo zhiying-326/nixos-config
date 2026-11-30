@@ -127,10 +127,12 @@ run() {
     # v1.2：实时流式转发合并的 stdout+stderr。按 \n 与 \r 双切行（nix 进度
     # 动画用 \r），去掉除 tab 外的控制字符与空行；每行写日志 + 发 log 事件，
     # 并解析 nix 下载进度。pipefail 传播命令退出码，失败仍触发 ERR trap。
+    # stdbuf -oL 强制 tr 行缓冲：否则 tr 对管道输出做块缓冲，数千行会憋到
+    # 命令结束才一次性涌出（VM 真安装实测：gauge 卡死、日志空白）。
     local line
     PROGRESS_DONE=0
     PROGRESS_TOTAL=0
-    "$@" 2>&1 | tr '\r' '\n' | tr -d '\000-\010\013\014\016-\037\177' \
+    "$@" 2>&1 | stdbuf -oL tr '\r' '\n' | stdbuf -oL tr -d '\000-\010\013\014\016-\037\177' \
       | while IFS= read -r line || [ -n "$line" ]; do _stream_line "$line"; done
   else
     "$@" 2>&1 | tee -a "$LOG"
