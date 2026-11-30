@@ -521,11 +521,11 @@ dry-run，不产生任何磁盘修改（仍需 root/live 环境）。
      `PF_T` 累加；`copying path '…' from 'http…'` → `PF_D+1`；
    - build：`these N derivations will be built` / `this derivation will be
      built` → `PB_T` 累加；`building '/nix/store/….drv'…` → `PB_D+1`；
-   - copy：`copying N paths…` → `PC_T` 累加；其后 `copying path '…' to '…'` →
-     `PC_D+1`（`nix copy` 流）。现代 nixos-install 用 `nix build --store /mnt`
-     直接写目标：`to 'local'` 行是本地 store→目标的复制，**无 copy 批次头**，
+   - copy：`copying N paths…` → `PC_T` 累加；`copying path '…' to '…'` →
+     `PC_D+1`。现代 nixos-install 用 `nix build --store /mnt` 直接写目标：
+     `to 'local'` 行是本地 store→目标的复制，**无 copy 批次头**（total=0），
      且计入 fetch 批次头总数（`these N paths will be fetched` = 网络 + 本地复制）——
-     故无 copy 头时 to 行计入 `PF_D`，有 copy 头时才计入 `PC_D`；
+     前端把不确定 copy 折进 fetch 分数，label 三批同显；
    - 各阶段 `done` 钳制到 `total`；`total=0` 时前端按不确定进度渲染。
    v1.2 的无 `phase` 事件仍被旧前端兼容；Loom M3.3 起按阶段加权混合。
 
@@ -762,16 +762,18 @@ btrfs 四子卷、mesh=false 无 age key。
   构建（`these N derivations will be built` / `building …`）与复制到 /mnt
   （`copying N paths…`）全程无进度；构建完几秒内冲 100%。
 - 后端：`progress` 事件带 `phase`（fetch/build/copy）三套独立计数（§9.5）；
-  批次头累加、done 钳制，单调不回退；无 copy 批次头时 to 行计入 fetch（nixos-install
-  --store 目标流，fetch 头总数含本地复制）。环境探测两镜像 curl 改并行（最坏 16s→6s）。
+  批次头累加、done 钳制，单调不回退；to 行恒报 copy（无批次头 total=0，前端折进
+  fetch 分数——fetch 头总数含本地复制）。环境探测两镜像 curl 改并行（最坏 16s→6s）。
 - Loom：步骤加权（preflight/validate/target/agekey/passwords=1，prepare=2，
   cleanup=3，facter/export=4，disko=6，eval=10，install=66，和≈100）；install
   内部 fetch 45% / build 35% / copy 20%；无构建时重分配 55/45；无确定 copy
   批次（nixos-install --store 目标，to 行 total=0）时重分配 fetch 45% / build 55%，
   build 完成即达 install 边界；nix 的 build 头先于 fetch 头，build 进行中且
   fetch 未出现时保留 fetch 权重（不预完成，防单调地板锁死膨胀值吞掉 fetch
-  区间）；分数单调地板防批次头累加/重分配导致回退。gauge label 显示当前阶段 `NN% · r/t · build 3/8`；
+  区间）；分数单调地板防批次头累加/重分配导致回退。gauge label 未完成批次同显
+  `NN% · r/t · fetch 400/565 · build 51/329 · copy 169/?`（完成阶段自动隐去
+  控宽，不确定 total 显 ?）；
   install 步下方包名行兼容 `building …drv`（去 .drv 后缀）。
-- 验证：test-progress 29 断言（含 H 用例 build/copy/单数头、I 用例无 copy 头 to 行入 fetch）、Loom 26 测试（含 build 头先于 fetch 头顺序用例）、
+- 验证：test-progress 29 断言（含 H 用例 build/copy/单数头、I 用例无 copy 头 to 行不确定）、Loom 26 测试（含 build 头先于 fetch 头顺序用例）、
   冒烟三模式（断言 build 阶段 label + 权重边界间分数帧）、shellcheck、
   loom-test VM 真安装（nixos-minimal + 强制构建包）截图验证构建期 gauge 前进。

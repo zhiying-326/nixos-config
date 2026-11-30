@@ -69,12 +69,13 @@ json_escape() {
 # 解析 nix 三阶段进度（非 TTY 的 plain 行；TTY 动画的 \r 已在上游切成行）：
 #   fetch: these N paths will be fetched / this path will be fetched => PF_T 累加
 #          copying path '...' from 'http...'                        => PF_D+1
-#          copying path '...' to '...'（无 copy 批次头时：本地 store→目标
-#          的复制也计入 fetch 批次头总数，nixos-install --store 目标流）  => PF_D+1
 #   build: these N derivations will be built / this derivation ...   => PB_T 累加
 #          building '/nix/store/....drv'...                          => PB_D+1
 #   copy:  copying N paths...                                        => PC_T 累加
-#          copying path '...' to '...'（有批次头时，nix copy 流）      => PC_D+1
+#          copying path '...' to '...'                               => PC_D+1
+#          （nixos-install --store 目标流无 copy 批次头 => total=0；这些本地
+#           store→目标复制计入 fetch 批次头总数，前端把不确定 copy 折进 fetch
+#           分数，label 同时显示 fetch/build/copy 三批）
 # 批次头累加（nixos-install 内部多批次），done 钳制到 total，保证单调不回退。
 # v1.3 事件带 phase 字段；前端按阶段加权混合（旧 v1.2 无 phase 事件仍兼容）。
 parse_progress_line() {
@@ -94,11 +95,7 @@ parse_progress_line() {
   elif [[ $line == "building '"* ]]; then
     PB_D=$((PB_D + 1)); phase=build
   elif [[ $line == "copying path '"*" to '"* ]]; then
-    if [ "$PC_T" -gt 0 ]; then
-      PC_D=$((PC_D + 1)); phase=copy
-    else
-      PF_D=$((PF_D + 1)); phase=fetch
-    fi
+    PC_D=$((PC_D + 1)); phase=copy
   else
     return 0
   fi
