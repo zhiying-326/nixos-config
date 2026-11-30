@@ -682,8 +682,12 @@ fn render_install(frame: &mut Frame, area: Rect, app: &App) {
     let ratio = app.overall_ratio();
     let percent = (ratio * 100.0).round() as u32;
     let mut label = format!("{percent}% · {resolved}/{total}");
-    if let Some((done, batch)) = app.active_progress() {
-        label.push_str(&format!(" · {done}/{batch}"));
+    if let Some((phase, done, batch)) = app.active_batch() {
+        if phase == "batch" {
+            label.push_str(&format!(" · {done}/{batch}"));
+        } else {
+            label.push_str(&format!(" · {phase} {done}/{batch}"));
+        }
     }
     let gauge = Gauge::default()
         .ratio(ratio)
@@ -788,13 +792,18 @@ fn store_name_span(l: &str) -> Option<(usize, usize)> {
     }
 }
 
-/// The package most recently mentioned in a `copying path` log line
-/// (scanned from the tail of the ring buffer).
+/// The package most recently mentioned in a `copying path` or `building`
+/// log line (scanned from the tail of the ring buffer); derivation names
+/// lose their `.drv` suffix so the build phase shows what is compiling.
 fn latest_package(log: &[String]) -> Option<&str> {
     log.iter()
         .rev()
-        .filter(|l| l.contains("copying path"))
-        .find_map(|l| store_name_span(l).map(|(s, e)| &l[s..e]))
+        .filter(|l| l.contains("copying path") || l.contains("building '"))
+        .find_map(|l| {
+            let (s, e) = store_name_span(l)?;
+            let name = &l[s..e];
+            Some(name.strip_suffix(".drv").unwrap_or(name))
+        })
 }
 
 fn fmt_elapsed(d: std::time::Duration) -> String {
@@ -976,6 +985,12 @@ mod tests {
         ];
         assert_eq!(latest_package(&log), Some("world-1.0"));
         assert_eq!(latest_package(&[]), None);
+        // Building lines show the derivation being compiled, without .drv.
+        let log: Vec<String> = vec![
+            "copying path '/nix/store/aaaa-hello-2.12.3' from 'https://x'...".into(),
+            "building '/nix/store/bbbb-loom-marker-1.0.drv'...".into(),
+        ];
+        assert_eq!(latest_package(&log), Some("loom-marker-1.0"));
         // Non-copying store references do not count.
         let log: Vec<String> = vec!["built /nix/store/aaaa-foo-1.0".into()];
         assert_eq!(latest_package(&log), None);

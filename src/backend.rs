@@ -211,10 +211,14 @@ pub enum ProgressEvent {
     },
     /// v1.2: intra-step batch progress. `done`/`total` = paths copied so far /
     /// paths to fetch for the current batch; `total` may be 0 (indeterminate).
+    /// v1.3 adds `phase` (fetch/build/copy): per-phase counters inside the
+    /// install step; absent on legacy v1.2 backends.
     Progress {
         id: String,
         done: u64,
         total: u64,
+        #[serde(default)]
+        phase: Option<String>,
     },
     Done {
         ok: bool,
@@ -355,15 +359,42 @@ mod tests {
     }
 
     #[test]
+    fn progress_event_parses_v13_phase() {
+        let ev: ProgressEvent = serde_json::from_str(
+            r#"{"type":"progress","id":"install","phase":"build","done":2,"total":5}"#,
+        )
+        .unwrap();
+        match ev {
+            ProgressEvent::Progress {
+                id,
+                done,
+                total,
+                phase,
+            } => {
+                assert_eq!(id, "install");
+                assert_eq!((done, total), (2, 5));
+                assert_eq!(phase.as_deref(), Some("build"));
+            }
+            other => panic!("expected progress, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn progress_event_parses_including_indeterminate() {
         let ev: ProgressEvent =
             serde_json::from_str(r#"{"type":"progress","id":"install","done":3,"total":8}"#)
                 .unwrap();
         match ev {
-            ProgressEvent::Progress { id, done, total } => {
+            ProgressEvent::Progress {
+                id,
+                done,
+                total,
+                phase,
+            } => {
                 assert_eq!(id, "install");
                 assert_eq!(done, 3);
                 assert_eq!(total, 8);
+                assert_eq!(phase, None); // legacy v1.2 event
             }
             other => panic!("expected progress event, got {other:?}"),
         }

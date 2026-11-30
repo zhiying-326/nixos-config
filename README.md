@@ -31,19 +31,26 @@ nixos-config/installer/backend.sh（NixOS 后端，bash）
 
 密码只走 `INSTALLER_*_PASSWORD` 环境变量（`Zeroizing<String>`），配置 JSON 不含密码。
 
-## 后端协议（v1.2）
+## 后端协议（v1.3）
 
 | 命令 | 输出 |
 |---|---|
 | `backend.sh list-disks --json` | `[{path,size,model,serial,tran}]`（tran 为 v1.1 新增，缺省 `""` 兼容旧后端） |
 | `backend.sh preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}`；id = root/arch/uefi/live/mnt/network/memory/tools，除 memory（仅警告）外均 fatal |
 | `backend.sh validate --config FILE` | `{ok, errors:[{field,msg}]}` |
-| `backend.sh --config FILE --yes-erase --progress` | 执行安装，stdout 流式 JSONL：`{type:step,id,label,state}` / `{type:log,line}` / `{type:progress,id,done,total}`（v1.2）/ `{type:done,ok,msg}`；step state = start/done/skip/fail |
+| `backend.sh --config FILE --yes-erase --progress` | 执行安装，stdout 流式 JSONL：`{type:step,id,label,state}` / `{type:log,line}` / `{type:progress,id,phase,done,total}`（v1.3；v1.2 无 phase 仍兼容）/ `{type:done,ok,msg}`；step state = start/done/skip/fail |
 | 同上 + `--dry-run` | 只跑 preflight/validate/prepare/facter/eval 五步，done msg `dry-run complete`，不动磁盘 |
 
-v1.2：运行中的步骤内持续发 `progress` 事件（done/total = 当前批次已复制路径数 /
-需拉取路径总数，total=0 表示不确定）；`log` 同时流式转发命令实时输出
-（如 `copying path '/nix/store/…-name-version' to 'local'…`，保留 500 行环形缓冲）。
+v1.3：运行中的步骤内按 **fetch/build/copy 三阶段**持续发 `progress` 事件
+（done/total = 该阶段已完成 / 总数：下载路径、构建 derivation、复制到目标的路径；
+total=0 表示不确定）。前端步骤加权（install 占大头）+ 阶段加权混合
+（fetch 45% / build 35% / copy 20%；无构建重分配 55/45；无确定 copy 批次时
+重分配 fetch 45% / build 55%。nixos-install `--store` 目标流的本地复制 to 行
+无 copy 头、计入 fetch 批次；build 头先于 fetch 头时保留 fetch 权重不预完成，
+      fetch 区间可见），分数单调不回退——
+修复 v1.2 只解析下载行导致构建期 gauge 卡 ≈73% 的问题。`log` 同时流式转发命令
+实时输出（如 `copying path '/nix/store/…-name-version' from 'https…'…` /
+`building '/nix/store/…-name-version.drv'…`，保留 500 行环形缓冲）。
 
 安装期间 TUI 不退出：工作线程读 JSONL，UI 渲染步骤清单 + 进度条 + 日志。
 失败时停留在进度面板供排查（✗ 步骤 + 错误日志 + 日志滚动），成功后才进 Done（reboot 提示）。
@@ -63,7 +70,7 @@ live ISO 上最简入口（nixos-config 仓库携带本项目的静态二进制�
 curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom
 ```
 
-手动跑：`nix develop .#installer-lean -c loom-static --backend …/backend.sh`
+手动跑：`nix develop .#installer-lean -c loom --backend …/backend.sh`
 （低内存 live 环境用精简 shell，避免撑爆 /nix/store tmpfs）。
 
 ## 路线
@@ -92,6 +99,12 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom
       属性字节背景仅 3 bit，暗灰条会 wrap 成黑）；退出键 **Ctrl+Q**（Ctrl+C
       不绑定），Esc 统一返回（首屏 no-op）；loom-test VM 真 TTY 截图验证
       （字形/圆角/键bar/Ctrl+Q 退出）
+- [x] **M3.3** 真进度（协议 v1.3）：后端按阶段（fetch/build/copy）报计数，
+      前端步骤加权 + 阶段加权混合 + 单调地板，gauge 在构建/复制期持续前进
+      （标签 `NN% · r/t · build 3/8`），install 步下方包名行兼容 `building …drv`
+      （去 .drv 后缀）；环境探测两镜像并行 curl（最坏 16s→6s）；
+      冒烟断言 build 阶段 label + 权重边界间分数帧；loom-test VM 真安装
+      （nixos-minimal + 强制构建包）真 TTY 截图验证构建期 gauge 前进
 
 ## 开发 / 验证
 

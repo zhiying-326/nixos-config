@@ -195,20 +195,99 @@ pub struct StepView {
     pub started_at: Option<Instant>,
     /// How long the step took once it finished (done/skip/fail).
     pub took: Option<Duration>,
-    /// M3.1 (protocol v1.2): batch progress from `progress` events —
-    /// (paths copied, paths to fetch). None until the first event; a total
-    /// of 0 means indeterminate. Reset when the step (re)starts.
+    /// M3.1 (protocol v1.2): legacy batch progress from phase-less `progress`
+    /// events — (done, total). None until the first event; a total of 0 means
+    /// indeterminate. Reset when the step (re)starts.
     pub progress: Option<(u64, u64)>,
+    /// v1.3: per-phase counters (fetch/build/copy) from phased `progress`
+    /// events; takes precedence over `progress` once present.
+    pub phases: Option<Phases>,
+    /// Monotonic floor for the fraction (batch totals can grow mid-step);
+    /// reset when the step (re)starts.
+    pub frac_floor: f64,
+}
+
+/// v1.3 intra-step phase counters: (done, total) per phase.
+#[derive(Debug, Clone, Default)]
+pub struct Phases {
+    pub fetch: (u64, u64),
+    pub build: (u64, u64),
+    pub copy: (u64, u64),
+}
+
+fn ratio_of((done, total): (u64, u64)) -> f64 {
+    if total > 0 {
+        (done as f64 / total as f64).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// v1.3: blend install phases into one fraction — fetch 45%, build 35%,
+/// copy 20%. A phase that never appears counts as complete once a later
+/// phase starts, and its weight is redistributed so the bar keeps moving:
+/// no-build: fetch 55% / copy 45%; no determinate copy batch (modern
+/// nixos-install builds with --store target: local-store copies arrive as
+/// `to …` lines without a batch header, total=0): fetch 45% / build 55%.
+fn phase_fraction(p: &Phases) -> f64 {
+    let b_seen = p.build.1 > 0 || p.build.0 > 0;
+    let c_seen = p.copy.1 > 0;
+    // nix emits the build header BEFORE the fetch header: while build is
+    // running and fetch hasn't appeared, reserve fetch's weight (fetch_f=0)
+    // instead of pre-completing it — a pre-completed fallback would inflate
+    // the monotonic floor and swallow the fetch ramp. The fallback only
+    // kicks in once build is complete (or copy started, i.e. fetch is over).
+    let b_done = p.build.1 > 0 && p.build.0 >= p.build.1;
+    let fetch_f = if p.fetch.1 > 0 {
+        ratio_of(p.fetch)
+    } else if c_seen || b_done {
+        1.0
+    } else {
+        0.0
+    };
+    let copy_f = ratio_of(p.copy);
+    if b_seen && c_seen {
+        0.45 * fetch_f + 0.35 * ratio_of(p.build) + 0.20 * copy_f
+    } else if b_seen {
+        0.45 * fetch_f + 0.55 * ratio_of(p.build)
+    } else if c_seen {
+        0.55 * fetch_f + 0.45 * copy_f
+    } else {
+        0.45 * fetch_f
+    }
+}
+
+/// v1.3: step weights for the overall gauge — quick steps stay small, the
+/// install (fetch+build+copy) dominates. Sum ≈ 100.
+pub fn step_weight(id: &str) -> f64 {
+    match id {
+        "preflight" | "validate" | "target" | "agekey" | "passwords" => 1.0,
+        "prepare" => 2.0,
+        "cleanup" => 3.0,
+        "facter" | "export" => 4.0,
+        "disko" => 6.0,
+        "eval" => 10.0,
+        "install" => 66.0,
+        _ => 1.0,
+    }
 }
 
 impl StepView {
-    /// Fraction of the current batch completed, clamped to 0..=1.
-    /// Indeterminate (total 0) or unknown progress contributes 0.
-    pub fn fraction(&self) -> f64 {
-        match self.progress {
-            Some((done, total)) if total > 0 => (done as f64 / total as f64).clamp(0.0, 1.0),
-            _ => 0.0,
+    /// Raw fraction (no floor): phased blend when v1.3 events arrived,
+    /// legacy batch otherwise. Indeterminate contributes 0.
+    pub fn raw_fraction(&self) -> f64 {
+        match &self.phases {
+            Some(p) => phase_fraction(p),
+            None => match self.progress {
+                Some(pt) => ratio_of(pt),
+                None => 0.0,
+            },
         }
+    }
+
+    /// Fraction used by the gauge: never goes backwards within a step.
+    pub fn fraction(&self) -> f64 {
+        self.raw_fraction().max(self.frac_floor)
     }
 }
 
@@ -438,37 +517,50 @@ impl App {
             .map(|s| s.label.as_str())
     }
 
-    /// M3.1: overall install progress for the gauge — resolved steps
-    /// (Done|Skipped) plus the batch fraction of the currently Running step,
-    /// over the total step count. A finished step counts as resolved, so its
-    /// fraction is no longer added. Clamped to 0..=1; 0 when no steps.
+    /// v1.3: overall install progress for the gauge — weight-resolved steps
+    /// (Done|Skipped) plus the weighted fraction of the Running step, over
+    /// the total weight. A finished step counts as resolved, so its fraction
+    /// is no longer added. Clamped to 0..=1; 0 when no steps.
     pub fn overall_ratio(&self) -> f64 {
-        let total = self.steps.len();
-        if total == 0 {
+        let total_w: f64 = self.steps.iter().map(|s| step_weight(&s.id)).sum();
+        if total_w <= 0.0 {
             return 0.0;
         }
-        let resolved = self
+        let acc: f64 = self
             .steps
             .iter()
-            .filter(|s| matches!(s.status, StepStatus::Done | StepStatus::Skipped))
-            .count();
-        let active = self
-            .steps
-            .iter()
-            .find(|s| s.status == StepStatus::Running)
-            .map(StepView::fraction)
-            .unwrap_or(0.0);
-        ((resolved as f64 + active) / total as f64).clamp(0.0, 1.0)
+            .map(|s| match s.status {
+                StepStatus::Done | StepStatus::Skipped => step_weight(&s.id),
+                StepStatus::Running => step_weight(&s.id) * s.fraction(),
+                _ => 0.0,
+            })
+            .sum();
+        (acc / total_w).clamp(0.0, 1.0)
     }
 
-    /// M3.1: determinate batch progress (done, total) of the Running step,
-    /// for the gauge label. None when no step runs or total is 0.
-    pub fn active_progress(&self) -> Option<(u64, u64)> {
-        self.steps
+    /// v1.3: determinate batch of the Running step for the gauge label —
+    /// (phase, done, total); legacy phase-less events report "batch".
+    /// None when no step runs or no determinate batch.
+    pub fn active_batch(&self) -> Option<(&'static str, u64, u64)> {
+        let s = self
+            .steps
             .iter()
-            .find(|s| s.status == StepStatus::Running)
-            .and_then(|s| s.progress)
+            .find(|s| s.status == StepStatus::Running)?;
+        if let Some(p) = &s.phases {
+            if p.copy.1 > 0 {
+                return Some(("copy", p.copy.0, p.copy.1));
+            }
+            if p.build.1 > 0 {
+                return Some(("build", p.build.0, p.build.1));
+            }
+            if p.fetch.1 > 0 {
+                return Some(("fetch", p.fetch.0, p.fetch.1));
+            }
+            return None;
+        }
+        s.progress
             .filter(|&(_, total)| total > 0)
+            .map(|(done, total)| ("batch", done, total))
     }
 
     pub fn build_config(&self) -> InstallConfig {
@@ -522,6 +614,8 @@ impl App {
                 started_at: None,
                 took: None,
                 progress: None,
+                phases: None,
+                frac_floor: 0.0,
             })
             .collect()
     }
@@ -563,6 +657,8 @@ impl App {
                             step.started_at = Some(Instant::now());
                             step.took = None;
                             step.progress = None;
+                            step.phases = None;
+                            step.frac_floor = 0.0;
                         }
                         StepStatus::Done | StepStatus::Skipped | StepStatus::Failed => {
                             step.took = step.started_at.map(|t| t.elapsed());
@@ -577,9 +673,25 @@ impl App {
                     self.install_log.remove(0);
                 }
             }
-            InstallMsg::Event(ProgressEvent::Progress { id, done, total }) => {
+            InstallMsg::Event(ProgressEvent::Progress {
+                id,
+                done,
+                total,
+                phase,
+            }) => {
                 if let Some(step) = self.steps.iter_mut().find(|s| s.id == id) {
-                    step.progress = Some((done, total));
+                    match phase.as_deref() {
+                        Some(ph @ ("fetch" | "build" | "copy")) => {
+                            let p = step.phases.get_or_insert_with(Phases::default);
+                            match ph {
+                                "fetch" => p.fetch = (done, total),
+                                "build" => p.build = (done, total),
+                                _ => p.copy = (done, total),
+                            }
+                        }
+                        _ => step.progress = Some((done, total)),
+                    }
+                    step.frac_floor = step.frac_floor.max(step.raw_fraction());
                 }
             }
             InstallMsg::Event(ProgressEvent::Done { ok, msg }) => {
@@ -1059,8 +1171,21 @@ mod tests {
             id: id.into(),
             done,
             total,
+            phase: None,
         })
     }
+
+    fn phased_msg(id: &str, phase: &str, done: u64, total: u64) -> InstallMsg {
+        InstallMsg::Event(ProgressEvent::Progress {
+            id: id.into(),
+            done,
+            total,
+            phase: Some(phase.into()),
+        })
+    }
+
+    // Weights without agekey: 1+1+2+4+10+6+1+66+1+4+3 = 99.
+    const W99: f64 = 99.0;
 
     fn assert_ratio(app: &App, expected: f64) {
         let r = app.overall_ratio();
@@ -1075,25 +1200,25 @@ mod tests {
         let mut app = gauge_app();
         assert_ratio(&app, 0.0);
         let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
-        // Resolve the first 6 steps -> exactly 6/11.
+        // Resolve the first 6 steps -> weight 24/99.
         for id in ids.iter().take(6) {
             app.apply_install_msg(step_msg(id, "start"));
             app.apply_install_msg(step_msg(id, "done"));
         }
-        assert_ratio(&app, 6.0 / 11.0);
-        // Step 7 running, 3/10 through its batch -> (6 + 0.3) / 11.
+        assert_ratio(&app, 24.0 / W99);
+        // target (weight 1) running, legacy batch 3/10.
         app.apply_install_msg(step_msg(&ids[6], "start"));
-        assert_ratio(&app, 6.0 / 11.0); // no progress yet
+        assert_ratio(&app, 24.0 / W99); // no progress yet
         app.apply_install_msg(progress_msg(&ids[6], 3, 10));
-        assert_ratio(&app, 6.3 / 11.0);
-        assert_eq!(app.active_progress(), Some((3, 10)));
-        // Finishing step 7 counts it as resolved; the fraction is not added.
+        assert_ratio(&app, 24.3 / W99);
+        assert_eq!(app.active_batch(), Some(("batch", 3, 10)));
+        // Finishing counts it as resolved; the fraction is not added.
         app.apply_install_msg(step_msg(&ids[6], "done"));
-        assert_ratio(&app, 7.0 / 11.0);
-        assert_eq!(app.active_progress(), None);
-        // Skipped counts as resolved too.
+        assert_ratio(&app, 25.0 / W99);
+        assert_eq!(app.active_batch(), None);
+        // Skipped counts as resolved too (install weight 66).
         app.apply_install_msg(step_msg(&ids[7], "skip"));
-        assert_ratio(&app, 8.0 / 11.0);
+        assert_ratio(&app, 91.0 / W99);
     }
 
     #[test]
@@ -1106,17 +1231,17 @@ mod tests {
         app.apply_install_msg(step_msg(&ids[7], "start")); // install
         // total=0 -> indeterminate, fraction 0.
         app.apply_install_msg(progress_msg(&ids[7], 5, 0));
-        assert_ratio(&app, 7.0 / 11.0);
-        assert_eq!(app.active_progress(), None);
+        assert_ratio(&app, 25.0 / W99);
+        assert_eq!(app.active_batch(), None);
         // done > total clamps to 1 (never overshoot the step).
         app.apply_install_msg(progress_msg(&ids[7], 12, 8));
-        assert_ratio(&app, 8.0 / 11.0);
+        assert_ratio(&app, 91.0 / W99);
         // Unknown step ids are ignored.
         app.apply_install_msg(progress_msg("no-such-step", 1, 2));
-        assert_ratio(&app, 8.0 / 11.0);
+        assert_ratio(&app, 91.0 / W99);
         // Restarting a step clears stale batch progress.
         app.apply_install_msg(step_msg(&ids[7], "start"));
-        assert_ratio(&app, 7.0 / 11.0);
+        assert_ratio(&app, 25.0 / W99);
     }
 
     #[test]
@@ -1126,7 +1251,7 @@ mod tests {
         for id in ids.iter().take(7) {
             app.apply_install_msg(step_msg(id, "done"));
         }
-        app.apply_install_msg(step_msg(&ids[7], "start")); // install, step 8/11
+        app.apply_install_msg(step_msg(&ids[7], "start")); // install
         let mut prev = app.overall_ratio();
         for done in 1..=8 {
             app.apply_install_msg(progress_msg(&ids[7], done, 8));
@@ -1134,10 +1259,129 @@ mod tests {
             assert!(r >= prev, "ratio went backwards: {r} < {prev}");
             prev = r;
         }
-        // Full batch == the next step boundary, no double counting.
-        assert_ratio(&app, 8.0 / 11.0);
+        // Full batch == the install-resolved boundary, no double counting.
+        assert_ratio(&app, 91.0 / W99);
         app.apply_install_msg(step_msg(&ids[7], "done"));
-        assert_ratio(&app, 8.0 / 11.0);
+        assert_ratio(&app, 91.0 / W99);
+    }
+
+    #[test]
+    fn gauge_phases_build_and_copy_move_the_bar() {
+        let mut app = gauge_app();
+        let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
+        for id in ids.iter().take(7) {
+            app.apply_install_msg(step_msg(id, "done"));
+        }
+        app.apply_install_msg(step_msg(&ids[7], "start"));
+        // fetch 8/8 -> 45% of install weight.
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 8));
+        assert_ratio(&app, (25.0 + 66.0 * 0.45) / W99);
+        assert_eq!(app.active_batch(), Some(("fetch", 8, 8)));
+        // build 1/4 -> the bar moves during the build (the old 73% stall).
+        // No determinate copy batch yet: fetch 45% / build 55%.
+        app.apply_install_msg(phased_msg(&ids[7], "build", 1, 4));
+        let r = app.overall_ratio();
+        assert!(r > (25.0 + 66.0 * 0.45) / W99);
+        assert_ratio(&app, (25.0 + 66.0 * (0.45 + 0.55 * 0.25)) / W99);
+        assert_eq!(app.active_batch(), Some(("build", 1, 4)));
+        // build complete -> install fully resolved even before copy events.
+        app.apply_install_msg(phased_msg(&ids[7], "build", 4, 4));
+        assert_ratio(&app, 91.0 / W99);
+        // A determinate copy batch re-blends 45/35/20; the monotonic floor
+        // holds the bar at the resolved boundary (no regression).
+        app.apply_install_msg(phased_msg(&ids[7], "copy", 1, 5));
+        assert_ratio(&app, 91.0 / W99);
+        app.apply_install_msg(phased_msg(&ids[7], "copy", 5, 5));
+        assert_ratio(&app, 91.0 / W99);
+        assert_eq!(app.active_batch(), Some(("copy", 5, 5)));
+    }
+
+    #[test]
+    fn gauge_build_header_before_fetch_header_keeps_fetch_ramp() {
+        // Real nix order: copy (local) lines, build header, THEN fetch header.
+        // The fetch ramp must stay visible (floor must not lock the fallback).
+        let mut app = gauge_app();
+        let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
+        for id in ids.iter().take(7) {
+            app.apply_install_msg(step_msg(id, "done"));
+        }
+        app.apply_install_msg(step_msg(&ids[7], "start"));
+        app.apply_install_msg(phased_msg(&ids[7], "copy", 2, 0));
+        app.apply_install_msg(phased_msg(&ids[7], "build", 0, 329));
+        assert_ratio(&app, 25.0 / W99); // fetch weight reserved, not pre-completed
+        app.apply_install_msg(phased_msg(&ids[7], "build", 100, 329));
+        let mid = app.overall_ratio();
+        assert_ratio(&app, (25.0 + 66.0 * 0.55 * (100.0 / 329.0)) / W99);
+        // fetch header arrives: continuous at the switch, then ramp adds 45%.
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 0, 565));
+        assert_ratio(&app, mid);
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 282, 565));
+        assert_ratio(
+            &app,
+            (25.0 + 66.0 * (0.45 * (282.0 / 565.0) + 0.55 * (100.0 / 329.0))) / W99,
+        );
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 565, 565));
+        app.apply_install_msg(phased_msg(&ids[7], "build", 329, 329));
+        assert_ratio(&app, 91.0 / W99);
+        // No-fetch flow: build alone carries 55%, completion falls back to 100%.
+        let mut app2 = gauge_app();
+        for id in ids.iter().take(7) {
+            app2.apply_install_msg(step_msg(id, "done"));
+        }
+        app2.apply_install_msg(step_msg(&ids[7], "start"));
+        app2.apply_install_msg(phased_msg(&ids[7], "build", 2, 4));
+        assert_ratio(&app2, (25.0 + 66.0 * 0.55 * 0.5) / W99);
+        app2.apply_install_msg(phased_msg(&ids[7], "build", 4, 4));
+        assert_ratio(&app2, 91.0 / W99);
+    }
+
+    #[test]
+    fn gauge_indeterminate_copy_does_not_stall_after_build() {
+        // Modern nixos-install: local-store copies arrive as copy events
+        // with total=0 (no batch header). Build must carry 55% and reach
+        // the resolved boundary without a determinate copy batch.
+        let mut app = gauge_app();
+        let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
+        for id in ids.iter().take(7) {
+            app.apply_install_msg(step_msg(id, "done"));
+        }
+        app.apply_install_msg(step_msg(&ids[7], "start"));
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 8));
+        app.apply_install_msg(phased_msg(&ids[7], "copy", 3, 0)); // indeterminate
+        app.apply_install_msg(phased_msg(&ids[7], "build", 2, 4));
+        assert_ratio(&app, (25.0 + 66.0 * (0.45 + 0.55 * 0.5)) / W99);
+        assert_eq!(app.active_batch(), Some(("build", 2, 4)));
+        app.apply_install_msg(phased_msg(&ids[7], "build", 4, 4));
+        assert_ratio(&app, 91.0 / W99);
+    }
+
+    #[test]
+    fn gauge_phases_no_build_redistributes_and_floor_holds() {
+        let mut app = gauge_app();
+        let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
+        for id in ids.iter().take(7) {
+            app.apply_install_msg(step_msg(id, "done"));
+        }
+        app.apply_install_msg(step_msg(&ids[7], "start"));
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 8));
+        let after_fetch = app.overall_ratio();
+        // Nothing to build: copy start redistributes build's share.
+        app.apply_install_msg(phased_msg(&ids[7], "copy", 1, 5));
+        let r = app.overall_ratio();
+        assert!(r > after_fetch, "bar must move when copy starts");
+        assert_ratio(&app, (25.0 + 66.0 * (0.55 + 0.45 * 0.2)) / W99);
+        app.apply_install_msg(phased_msg(&ids[7], "copy", 5, 5));
+        assert_ratio(&app, 91.0 / W99);
+        // A second fetch batch growing the total must not move the bar back.
+        let mut app2 = gauge_app();
+        for id in ids.iter().take(7) {
+            app2.apply_install_msg(step_msg(id, "done"));
+        }
+        app2.apply_install_msg(step_msg(&ids[7], "start"));
+        app2.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 8));
+        let held = app2.overall_ratio();
+        app2.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 16));
+        assert_ratio(&app2, held);
     }
 
     #[test]

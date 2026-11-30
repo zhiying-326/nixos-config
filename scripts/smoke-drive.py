@@ -119,17 +119,25 @@ if DRY:
     print("OK  " if absent else "MISS", "no disko in dry run")
     ok = ok and absent
 if not (FAIL or DRY):
-    # M3.1 (a): continuous gauge — a frame whose percent lies strictly
-    # between two step boundaries round(k*100/11) proves intra-step progress
-    # events moved the gauge. While install runs, resolved=7; the label is
-    # "NN% · 7/11 · done/8" (the batch suffix changes the label length, so
-    # the centered label is redrawn in full and captured intact).
-    bounds = {round(k * 100 / 11) for k in range(12)}
-    frames = [int(p) for p in re.findall(r"(\d+)%·7/11(?:·\d+/8)?", flat)]
+    # M3.3 (a): continuous gauge — a frame whose percent lies strictly
+    # between two weighted step boundaries proves intra-step progress events
+    # moved the gauge (v1.3 phases: fetch/build/copy). While install runs,
+    # resolved=7; the label is "NN% · 7/11 · <phase> done/total".
+    weights = [1, 1, 2, 4, 10, 6, 1, 66, 1, 4, 3]  # sum 99, no agekey
+    bounds, acc = set(), 0
+    for w in weights:
+        acc += w
+        bounds.add(round(acc * 100 / sum(weights)))
+    frames = [int(p) for p in re.findall(
+        r"(\d+)%·7/11(?:·(?:fetch|build|copy) \d+/\d+)?", flat)]
     intra = [p for p in frames if p not in bounds]
     hit = bool(intra)
     print("OK  " if hit else "MISS",
           f"fractional gauge frame between step boundaries: {intra}")
+    ok = ok and hit
+    # M3.3 (b): the build phase must visibly move the gauge (old 73% stall).
+    hit = "build1/4" in flat or "build2/4" in flat or "build3/4" in flat
+    print("OK  " if hit else "MISS", "build phase batch in gauge label")
     ok = ok and hit
     # M3.1 (b): package log — a copying-path package name is readable.
     hit = "hello-2.12.3" in flat
