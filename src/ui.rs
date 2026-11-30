@@ -868,44 +868,75 @@ fn render_error(frame: &mut Frame, area: Rect, app: &App) {
 }
 
 fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
-    let hint = match app.screen {
-        Screen::Disk => "↑/↓ (j/k) select · Enter confirm · Esc quit",
-        Screen::Encrypt | Screen::Mesh => "←/→/space toggle · y/n · Enter next · Esc back",
-        Screen::Hostname | Screen::AgeKey | Screen::MeshIpv4 => {
-            "type value · Enter next · Esc back"
-        }
-        Screen::LuksPass | Screen::WzyPass | Screen::RootPass => {
-            "type password · Enter next · Esc back"
-        }
-        Screen::Summary => {
-            if app.dry_run {
-                "d dry-run off · r re-check · Enter start dry run · Esc back"
-            } else {
-                "d dry-run · r re-check · type ERASE · Enter install · Esc back"
+    // Raised keybar, graphical-TUI style but 16-color safe: a DarkGray strip
+    // with bold-accent keycaps and white labels (contrast bump over the old
+    // dim one-liner). The widget style paints the strip across the full width
+    // (Paragraph resets cells its spans don't cover).
+    let mut spans = vec![Span::styled(" ", theme::keybar_pad())];
+    if app.screen == Screen::Installing && app.install_rx.is_some() {
+        // Quit is disabled mid-install (the backend child must finish).
+        spans.push(Span::styled(
+            "installing… please wait (quit disabled until finished)",
+            theme::key_label(),
+        ));
+    } else {
+        let tokens: Vec<(&str, &str)> = match app.screen {
+            Screen::Disk => vec![("↑/↓", "select"), ("Enter", "confirm")],
+            Screen::Encrypt | Screen::Mesh => {
+                vec![
+                    ("←/→", "toggle"),
+                    ("y/n", "set"),
+                    ("Enter", "next"),
+                    ("Esc", "back"),
+                ]
             }
-        }
-        Screen::Installing => {
-            if app.install_ok == Some(false) {
-                "↑/↓ (j/k) scroll log · Esc/q quit"
-            } else {
-                "installing… please wait (quit disabled until finished)"
+            Screen::Hostname
+            | Screen::AgeKey
+            | Screen::MeshIpv4
+            | Screen::LuksPass
+            | Screen::WzyPass
+            | Screen::RootPass => vec![("Enter", "next"), ("Esc", "back")],
+            Screen::Summary => {
+                if app.dry_run {
+                    vec![
+                        ("d", "dry-run off"),
+                        ("r", "re-check"),
+                        ("Enter", "start dry run"),
+                        ("Esc", "back"),
+                    ]
+                } else {
+                    vec![
+                        ("d", "dry-run"),
+                        ("r", "re-check"),
+                        ("ERASE", "to arm"),
+                        ("Enter", "install"),
+                        ("Esc", "back"),
+                    ]
+                }
             }
-        }
-        Screen::Done => {
-            if app.dry_run {
-                "Esc/q quit"
-            } else {
-                "Enter reboot · Esc/q quit"
+            Screen::Installing => vec![("↑/↓", "scroll log"), ("Esc/q", "quit")],
+            Screen::Done => {
+                if app.dry_run {
+                    vec![("Esc/q", "quit")]
+                } else {
+                    vec![("Enter", "reboot"), ("Esc/q", "quit")]
+                }
             }
+        };
+        for (i, (key, label)) in tokens.iter().enumerate() {
+            if i > 0 {
+                spans.push(Span::styled("   ", theme::keybar_pad()));
+            }
+            spans.push(Span::styled(key.to_string(), theme::key()));
+            spans.push(Span::styled(format!(" {label}"), theme::key_label()));
         }
-    };
-    let mut spans = vec![Span::styled(hint, theme::hint())];
-    // Ctrl-C quit is disabled mid-install (the backend child must finish).
-    if !(app.screen == Screen::Installing && app.install_rx.is_some()) {
-        spans.push(Span::styled("   Ctrl-C quit", theme::hint()));
+        // Ctrl-Q is the quit key; Ctrl-C reads as interrupt and stays unbound.
+        spans.push(Span::styled("   ", theme::keybar_pad()));
+        spans.push(Span::styled("Ctrl-Q", theme::key()));
+        spans.push(Span::styled(" quit", theme::key_label()));
     }
     frame.render_widget(
-        Paragraph::new(Line::from(spans)).alignment(Alignment::Center),
+        Paragraph::new(Line::from(spans)).style(theme::keybar_pad()),
         area,
     );
 }

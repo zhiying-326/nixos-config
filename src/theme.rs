@@ -2,9 +2,13 @@
 //!
 //! HARD CONSTRAINT: indexed terminal colors only — Loom must render on the
 //! Linux console of a NixOS live ISO. No truecolor, no nerd-font glyphs, no
-//! braille. The symbols ✓ ✗ ▶ ○ – are console-proven (M2); the spinner stays
-//! ASCII. Rounded borders everywhere; accent cyan, success green, warning
-//! yellow, danger red, hints dark gray.
+//! braille; the spinner stays ASCII. Rounded borders and ✓ ✗ ▶ ○ – need the
+//! bundled console font (nixos-config installer/fonts/loom-console.psfu,
+//! loaded by install.sh --loom via setfont): the stock kernel CP437 font —
+//! and every kbd/terminus console font — lacks those glyphs. Accent cyan,
+//! success green, warning yellow, danger red, hints dark gray; the footer
+//! keybar is a light strip with dark text (the console attribute byte has
+//! only 3 background bits, so a dark-gray strip would wrap to black).
 
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::{Block, BorderType, Borders, Padding};
@@ -62,6 +66,28 @@ pub fn danger_bold() -> Style {
 
 pub fn hint() -> Style {
     Style::default().fg(HINT)
+}
+
+/// Footer keybar background: a light raised strip (console bg is 3 bits,
+/// so only colors 0–7 work; Gray reads as the light bar of graphical TUIs).
+pub const KEYBAR_BG: Color = Color::Gray;
+
+/// Keycap in the footer bar: bold blue on the light strip.
+pub fn key() -> Style {
+    Style::default()
+        .fg(Color::Blue)
+        .bg(KEYBAR_BG)
+        .add_modifier(Modifier::BOLD)
+}
+
+/// Footer label: dark text on the light strip (max console contrast).
+pub fn key_label() -> Style {
+    Style::default().fg(Color::Black).bg(KEYBAR_BG)
+}
+
+/// Bare strip cell (padding / separators).
+pub fn keybar_pad() -> Style {
+    Style::default().bg(KEYBAR_BG)
 }
 
 /// Past-stage green, softened.

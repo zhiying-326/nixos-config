@@ -84,6 +84,14 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom
       `65% · 7/11 · 3/8`）；日志高亮 `/nix/store` 包名（hash/前缀弱化、
       name-version 加粗），install 步骤下方显示正在复制的包名；
       冒烟断言步间分数百分比帧 + 包名日志
+- [x] **M3.2** TTY 视觉对齐图形终端参考图 + 键位收尾：圆角边框在真实 live TTY
+      落地——nixos-config 随附 `installer/fonts/loom-console.psfu`（spleen BDF
+      衍生，`installer/fonts/make-font.py` 生成；内核 CP437 与 kbd/terminus
+      全部控制台字体均无 ╭╮╰╯/✓✗ 字形），`install.sh --loom` 在 TERM=linux
+      时 setfont 加载；底部键bar 改为浅色条 + 加粗蓝键帽 + 黑字（console
+      属性字节背景仅 3 bit，暗灰条会 wrap 成黑）；退出键 **Ctrl+Q**（Ctrl+C
+      不绑定），Esc 统一返回（首屏 no-op）；loom-test VM 真 TTY 截图验证
+      （字形/圆角/键bar/Ctrl+Q 退出）
 
 ## 开发 / 验证
 

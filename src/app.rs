@@ -618,10 +618,11 @@ impl App {
         if key.kind != KeyEventKind::Press {
             return Ok(());
         }
-        // Ctrl-C quits, except during an active install (quitting mid-wipe is
+        // Ctrl-Q quits, except during an active install (quitting mid-wipe is
         // unsafe; the backend child must finish). A finished-but-failed
         // install keeps the panel up for review and may be quit.
-        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+        // Ctrl-C is deliberately unbound: it reads as "interrupt", not "quit".
+        if key.code == KeyCode::Char('q') && key.modifiers.contains(KeyModifiers::CONTROL) {
             if self.screen != Screen::Installing || self.install_rx.is_none() {
                 self.should_quit = true;
             }
@@ -684,7 +685,9 @@ impl App {
                     Err(e) => self.error = Some(format!("validate failed: {e:#}")),
                 }
             }
-            KeyCode::Esc => self.should_quit = true,
+            // Esc means "back"; the first screen has nowhere to go back to.
+            // Quitting is the global Ctrl-Q, so Esc is a no-op here.
+            KeyCode::Esc => {}
             _ => {}
         }
     }
@@ -1135,5 +1138,31 @@ mod tests {
         assert_ratio(&app, 8.0 / 11.0);
         app.apply_install_msg(step_msg(&ids[7], "done"));
         assert_ratio(&app, 8.0 / 11.0);
+    }
+
+    #[test]
+    fn ctrl_q_quits_ctrl_c_unbound_esc_not_quit_on_disk() {
+        let mut app = gauge_app();
+        let ctrl = |c: char| Event::Key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL));
+        app.handle_event(ctrl('c')).unwrap();
+        assert!(
+            !app.should_quit,
+            "Ctrl-C must not quit (reads as interrupt)"
+        );
+        app.handle_event(Event::Key(KeyCode::Esc.into())).unwrap();
+        assert!(!app.should_quit, "Esc on the first screen is a no-op");
+        app.handle_event(ctrl('q')).unwrap();
+        assert!(app.should_quit);
+    }
+
+    #[test]
+    fn ctrl_q_disabled_while_install_runs() {
+        let mut app = gauge_app();
+        app.screen = Screen::Installing;
+        let (_tx, rx) = std::sync::mpsc::channel();
+        app.install_rx = Some(rx);
+        let ev = Event::Key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL));
+        app.handle_event(ev).unwrap();
+        assert!(!app.should_quit, "quitting mid-wipe is unsafe");
     }
 }
