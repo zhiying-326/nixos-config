@@ -8,8 +8,9 @@ was scanned: none contains the rounded box-drawing arcs (U+256D–U+2570) or
 Spleen (BSD-2-Clause, see LICENSE next to this script) and emits a PSF2
 font with a unicode map; install.sh loads it via setfont on TTYs (Loom frontend).
 
-The Spleen BDF lacks U+25B6/U+2717; upstream's own PSF aliases them to two
-existing glyphs, so those two bitmaps are extracted from the PSF instead.
+The Spleen BDF lacks U+25B6/U+2717. U+2717's bitmap is extracted from
+upstream's own PSF alias; U+25B6's upstream alias is actually the thin →
+glyph (wrong shape), so a filled ▶ triangle is synthesized instead.
 
 Regenerate:
   out=$(nix build nixpkgs#spleen --no-link --print-out-paths)
@@ -103,6 +104,15 @@ def psf_aliases(path, cps):
     return found
 
 
+# Filled right-pointing triangle (U+25B6), 8x16, vertically centered.
+# Spleen's PSF "alias" for U+25B6 is the thin → glyph; synthesize the real shape.
+TRIANGLE_25B6 = bytes([
+    0x00, 0x00, 0x00, 0x00,
+    0x80, 0xE0, 0xF8, 0xFE, 0xFE, 0xF8, 0xE0, 0x80,
+    0x00, 0x00, 0x00, 0x00,
+])
+
+
 def cell_bitmap(bbx, rows, font_bbx):
     """Place a BDF glyph bitmap into a full WIDTHxHEIGHT cell."""
     w, h, xoff, yoff = bbx
@@ -128,8 +138,9 @@ def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
     glyphs, font_bbx = parse_bdf(sys.argv[1])
-    # ▶ ✗: not in the BDF; take upstream's PSF alias bitmaps.
-    extra = psf_aliases(sys.argv[2], [0x25B6, 0x2717])
+    # ✗: not in the BDF; take upstream's PSF alias bitmap. ▶: synthesized.
+    extra = psf_aliases(sys.argv[2], [0x2717])
+    extra[0x25B6] = TRIANGLE_25B6
     missing = [cp for cp in CORE if cp not in glyphs and cp not in extra]
     if missing:
         raise SystemExit(f"BDF lacks core glyphs: {[hex(c) for c in missing]}")
