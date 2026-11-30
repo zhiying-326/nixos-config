@@ -134,6 +134,10 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom  # Loom ra
 问卷即时校验、密码掩码，安装时渲染**步骤清单 + 进度条 + 滚动日志**（不再交还
 终端干等）。二进制是全静态 musl 构建，随仓库携带（`installer/bin/loom`），
 与后端 bash 钉在同一 commit，`INSTALLER_REF` 可整体回退/复现。
+在 TTY（`TERM=linux`）上会先 `setfont` 加载随附的 `installer/fonts/loom-console.psfu`
+（spleen 衍生，BSD-2-Clause）：live ISO 默认内核字体只有 CP437，没有圆角边框
+╭╮╰╯ 和 ✓✗ 等字形，不加载会显示成方框；图形终端不受影响。退出键为 **Ctrl+Q**
+（Ctrl+C 不绑定，避免“打断”误触），Esc 统一为返回。
 
 > 短链是 GitHub Pages 上的固定转发页（仓库 `zhiying-326/zhiying-326.github.io`
 > 的 `nix` 文件，写一次不再维护），永远拉取主仓库 main 的最新 `install.sh`，
