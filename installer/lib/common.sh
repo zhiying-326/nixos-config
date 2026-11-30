@@ -65,14 +65,14 @@ json_escape() {
 }
 
 # 解析 nix 下载进度（非 TTY 的 plain 行；TTY 动画的 \r 已在上游切成行）：
-#   these N paths will be fetched ...  => total=N, done=0
-#   copying path '...'                 => done+1（total>0 时钳制到 total）
+#   these N paths will be fetched ...  => total 累加 N（nixos-install 内部有多个
+#                                         批次/阶段，累计保证 gauge 单调不回退）
+#   copying path '...'                 => done+1（钳制到 total）
 # total=0（未出现批次头）时前端按不确定进度渲染。id = 当前步骤。
 parse_progress_line() {
   local line=$1
   if [[ $line =~ ^these\ ([0-9]+)\ paths\ will\ be\ fetched ]]; then
-    PROGRESS_TOTAL=${BASH_REMATCH[1]}
-    PROGRESS_DONE=0
+    PROGRESS_TOTAL=$((PROGRESS_TOTAL + BASH_REMATCH[1]))
   elif [[ $line == "copying path '"* ]]; then
     PROGRESS_DONE=$((PROGRESS_DONE + 1))
     if [ "$PROGRESS_TOTAL" -gt 0 ] && [ "$PROGRESS_DONE" -gt "$PROGRESS_TOTAL" ]; then

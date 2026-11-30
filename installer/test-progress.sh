@@ -169,5 +169,19 @@ if grep -q 'first-line' "$out"; then ok; else fail "F: first line not streamed b
 wait "$fpid"
 if grep -q 'second-line' "$out"; then ok; else fail "F: second line missing after completion"; fi
 
+# ---- G：同一 run 内多批次累计——total 累加、done 单调，gauge 不回退 ----
+fake_two_batches() {
+  printf '%s\n' 'these 2 paths will be fetched (1 KiB download, 1 KiB unpacked):'
+  printf '%s\n' "copying path '/nix/store/b1' from 'https://cache.nixos.org'..."
+  printf '%s\n' "copying path '/nix/store/b2' from 'https://cache.nixos.org'..."
+  printf '%s\n' 'these 3 paths will be fetched (2 KiB download, 2 KiB unpacked):'
+  printf '%s\n' "copying path '/nix/store/b3' from 'https://cache.nixos.org'..."
+  printf '%s\n' "copying path '/nix/store/b4' from 'https://cache.nixos.org'..."
+  printf '%s\n' "copying path '/nix/store/b5' from 'https://cache.nixos.org'..."
+}
+out="$TMP/g.jsonl"
+{ step_start install "Install system"; run fake_two_batches; step_done install; } >"$out"
+assert_eq '0 2 1 2 2 2 2 5 3 5 4 5 5 5' "$(jq -r 'select(.type=="progress") | "\(.done) \(.total)"' "$out" | tr '\n' ' ' | sed 's/ $//')" "G: cumulative batches, monotonic done"
+
 printf 'test-progress: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1
