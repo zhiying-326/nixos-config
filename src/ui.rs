@@ -682,13 +682,7 @@ fn render_install(frame: &mut Frame, area: Rect, app: &App) {
     let ratio = app.overall_ratio();
     let percent = (ratio * 100.0).round() as u32;
     let mut label = format!("{percent}% · {resolved}/{total}");
-    if let Some((phase, done, batch)) = app.active_batch() {
-        if phase == "batch" {
-            label.push_str(&format!(" · {done}/{batch}"));
-        } else {
-            label.push_str(&format!(" · {phase} {done}/{batch}"));
-        }
-    }
+    label.push_str(&app.batch_suffix());
     let gauge = Gauge::default()
         .ratio(ratio)
         .gauge_style(if ratio >= 1.0 {

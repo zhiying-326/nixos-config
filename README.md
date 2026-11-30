@@ -46,7 +46,7 @@ v1.3：运行中的步骤内按 **fetch/build/copy 三阶段**持续发 `progres
 total=0 表示不确定）。前端步骤加权（install 占大头）+ 阶段加权混合
 （fetch 45% / build 35% / copy 20%；无构建重分配 55/45；无确定 copy 批次时
 重分配 fetch 45% / build 55%。nixos-install `--store` 目标流的本地复制 to 行
-无 copy 头、计入 fetch 批次；build 头先于 fetch 头时保留 fetch 权重不预完成，
+无 copy 头（total=0）、折进 fetch 分数；build 头先于 fetch 头时保留 fetch 权重不预完成，
       fetch 区间可见），分数单调不回退——
 修复 v1.2 只解析下载行导致构建期 gauge 卡 ≈73% 的问题。`log` 同时流式转发命令
 实时输出（如 `copying path '/nix/store/…-name-version' from 'https…'…` /
@@ -101,7 +101,8 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash -s -- --loom
       （字形/圆角/键bar/Ctrl+Q 退出）
 - [x] **M3.3** 真进度（协议 v1.3）：后端按阶段（fetch/build/copy）报计数，
       前端步骤加权 + 阶段加权混合 + 单调地板，gauge 在构建/复制期持续前进
-      （标签 `NN% · r/t · build 3/8`），install 步下方包名行兼容 `building …drv`
+      （标签未完成批次同显 `NN% · r/t · fetch 400/565 · build 51/329 · copy 169/?`，
+      完成阶段自动隐去），install 步下方包名行兼容 `building …drv`
       （去 .drv 后缀）；环境探测两镜像并行 curl（最坏 16s→6s）；
       冒烟断言 build 阶段 label + 权重边界间分数帧；loom-test VM 真安装
       （nixos-minimal + 强制构建包）真 TTY 截图验证构建期 gauge 前进
