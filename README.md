@@ -299,7 +299,7 @@ ERR trap 并发 `{"type":"done","ok":false,...}`。普通模式（不带 `--prog
   `Country.mmdb` 放到 `/var/lib/private/mihomo/`（需 `chmod 666`，服务是
   DynamicUser，root 属主的只读文件会挡住自动更新）
 
-如果 Rime 没有加载 rime-ice（旧系统已有旧的 `build/` 部署），执行：
+如果 Rime 没有加载万象拼音（例如旧系统还留着 rime-ice 的 `build/` 部署），执行：
 
 ```bash
 rm -rf ~/.local/share/fcitx5/rime/build
@@ -517,8 +517,14 @@ DMS 2.1.2 不支持，因此没有写入。
   [Window Effects](https://github.com/niri-wm/niri/wiki/Window-Effects)。
 - **Qt**：安装 `qtengine` 并设置 `QT_QPA_PLATFORMTHEME=qtengine`；DMS 负责生成
   `~/.config/qtengine/config.json`。
-- **rime 词库**：`fcitx5-rime` 已合并 rime-ice（雾凇拼音），并通过
-  `~/.local/share/fcitx5/rime/default.custom.yaml` 启用；首次登录后由 Rime 部署。
+- **rime 词库**：`fcitx5-rime` 已合并 rime-wanxiang（万象拼音，取代原 rime-ice），
+  通过 `~/.local/share/fcitx5/rime/default.custom.yaml`
+  （`__include: wanxiang_suggested_default:/`）启用；首次登录后由 Rime 部署。
+  语法模型 `wanxiang-lts-zh-hans.gram`（约 390 MB）不在 nixpkgs（上游反复覆盖
+  同一 LTS 资产），由 `modules/desktop.nix` 固定哈希下载并装入 rime 共享数据
+  目录；上游更新 LTS 后构建会报 hash 不匹配，用
+  `nix store prefetch-file --json <url>` 重新取哈希更新即可。换方案后原
+  `rime_ice.userdb` 的自造词不会带入 `wanxiang.userdb`，需要重新积累。
 - **密钥**：AI key 统一存 gnome-keyring（`seahorse` 图形管理），各工具按需取
   （Claude apiKeyHelper / pi auth.json 的 `!command` / Continue 的 code 启动包装器）。
   Nix store 全局可读，

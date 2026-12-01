@@ -6,6 +6,24 @@
 }:
 let
   u = config.users.users.wzy;
+
+  # 万象拼音的语法模型（octagram，官方标注必装）。上游反复覆盖同一个 LTS
+  # 发布资产，nixpkgs 因此不打包；这里固定哈希自取，随 rimeDataPkgs 装进
+  # 共享数据目录（librime 先找用户目录，再回退共享目录，无需手工放置）。
+  # 上游更新 LTS 后构建会报 hash 不匹配，重新预取并更新哈希即可：
+  #   nix store prefetch-file --json <url>
+  rime-wanxiang-gram = pkgs.stdenvNoCC.mkDerivation {
+    pname = "rime-wanxiang-gram";
+    version = "LTS";
+    src = pkgs.fetchurl {
+      url = "https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram";
+      hash = "sha256-6d3VAbfVNrxeoTRvj5AK5JpxmgW+NJ4KF8sn5xcUPKU=";
+    };
+    dontUnpack = true;
+    installPhase = ''
+      install -Dm644 $src $out/share/rime-data/wanxiang-lts-zh-hans.gram
+    '';
+  };
 in
 {
   # ---------------------------------------------------------------------------
@@ -106,7 +124,8 @@ in
         (fcitx5-rime.override {
           rimeDataPkgs = [
             rime-data
-            rime-ice
+            rime-wanxiang
+            rime-wanxiang-gram
           ];
         })
         fcitx5-gtk
