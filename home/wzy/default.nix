@@ -39,10 +39,10 @@
       gtk.enable = true;
     };
 
-    # 启用 rime-ice（雾凇拼音）方案
+    # 启用万象拼音方案（nixpkgs rime-wanxiang；语法模型见 modules/desktop.nix）
     file.".local/share/fcitx5/rime/default.custom.yaml".text = ''
       patch:
-        __include: rime_ice_suggestion:/
+        __include: wanxiang_suggested_default:/
     '';
   };
 
