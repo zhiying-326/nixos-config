@@ -1,5 +1,6 @@
 mod app;
 mod backend;
+mod relay;
 mod theme;
 mod ui;
 
@@ -22,6 +23,11 @@ use crate::app::{App, Screen};
 type Tui = Terminal<CrosstermBackend<Stdout>>;
 
 fn main() -> Result<()> {
+    // The installer backend pipes command output through `loom relay` in
+    // --progress mode; it is a plain stream filter, never a TUI.
+    if std::env::args().nth(1).as_deref() == Some("relay") {
+        return relay::main(std::env::args().skip(2));
+    }
     let backend = backend_path_from_args()?;
     // On a Linux VT the stock kernel font lacks ╭╮╰╯/✓/✗. install.sh loads
     // the bundled font for the curl|bash entry point, but Loom is also run

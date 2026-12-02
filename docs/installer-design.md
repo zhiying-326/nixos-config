@@ -20,6 +20,10 @@
 > **仓库合并（2026-12-02）**：Loom 源码已并入本仓库 `installer/loom/`
 > （subtree 合并，保留 git 历史）；静态二进制仍随仓库携带
 > （`installer/bin/loom`），用 `./installer/update-loom.sh` 重建。
+>
+> **协议 v1.4 / relay（2026-12-03）**：`backend.sh plan --json` 把步骤清单、
+> 权重和阶段权重交给前端；`--progress` 模式用随附 `loom relay` 解析命令
+> 输出（旧二进制自动回退 bash 管线）。
 
 ## 1. 背景
 

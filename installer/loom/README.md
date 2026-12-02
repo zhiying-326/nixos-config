@@ -49,6 +49,11 @@ v1.4：`plan` 把步骤顺序/标签/权重和 fetch/build 阶段权重交给后
 启动安装前取 plan，协议 major 不兼容会明确报错，旧后端（无 plan）回退到
 内置 11 步清单。
 
+安装期 backend 的 `run()` 在 `--progress` 模式下把命令输出管给同一个二进制
+的 `loom relay` 子命令：CR/LF 分帧、控制字符过滤、日志落盘、fetch/build
+进度事件都在 Rust 里；旧二进制或缺 relay 时回退纯 bash 解析，
+`INSTALLER_RELAY=0` 可强制回退。
+
 v1.3：运行中的步骤内按 **fetch/build 两阶段**持续发 `progress` 事件
 （fetch = 获取预构建包：网络下载 + 本地 store 复制，nix 把两者都计入 fetch
 批次头；build = 本地编译 derivation；两批合计即全部包。total=0 表示不确定）。
@@ -136,6 +141,7 @@ cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
 cargo build && python3 scripts/smoke-drive.py          # 无头全流程冒烟（假后端）
 python3 scripts/smoke-drive.py --fail                  # 失败路径：面板停留 + 错误日志
 python3 scripts/smoke-drive.py --dry-run               # dry-run：免 ERASE，5 步评估
+bash scripts/test-relay.sh                             # relay 进度解析 CLI 回归
 
 # 在仓库根目录：
 nix flake check --no-build

@@ -183,11 +183,21 @@ die() {
 run() {
   log "\$ $*"
   if [ "$PROGRESS_MODE" = true ]; then
-    # v1.2：实时流式转发合并的 stdout+stderr。按 \n 与 \r 双切行（nix 进度
-    # 动画用 \r），去掉除 tab 外的控制字符与空行；每行写日志 + 发 log 事件，
-    # 并解析 nix 下载进度。pipefail 传播命令退出码，失败仍触发 ERR trap。
-    # stdbuf -oL 强制 tr 行缓冲：否则 tr 对管道输出做块缓冲，数千行会憋到
-    # 命令结束才一次性涌出（VM 真安装实测：gauge 卡死、日志空白）。
+    # 优先用随附 Loom 的 relay 子命令（Rust）解析：CR/LF 分帧、控制字符
+    # 过滤、日志落盘、nix fetch/build 进度都在这一个进程里，避免 bash
+    # 管线的子 shell/块缓冲问题。旧二进制或 INSTALLER_RELAY=0 时回退。
+    local relay_bin="$SRC_DIR/installer/bin/loom"
+    if [ "${INSTALLER_RELAY:-1}" != "0" ] && [ -x "$relay_bin" ] \
+      && "$relay_bin" relay --help >/dev/null 2>&1; then
+      "$@" 2>&1 | "$relay_bin" relay --step "$CURRENT_STEP" --log "$LOG"
+      return $?
+    fi
+    # 回退（协议 v1.2 起的纯 bash 实现）：实时流式转发合并的 stdout+stderr。
+    # 按 \n 与 \r 双切行（nix 进度动画用 \r），去掉除 tab 外的控制字符与
+    # 空行；每行写日志 + 发 log 事件，并解析 nix 下载进度。pipefail 传播
+    # 命令退出码，失败仍触发 ERR trap。stdbuf -oL 强制 tr 行缓冲：否则 tr
+    # 对管道输出做块缓冲，数千行会憋到命令结束才一次性涌出（VM 实测：
+    # gauge 卡死、日志空白）。
     local line
     PF_D=0 PF_T=0 PB_D=0 PB_T=0
     "$@" 2>&1 | stdbuf -oL tr '\r' '\n' | stdbuf -oL tr -d '\000-\010\013\014\016-\037\177' \
