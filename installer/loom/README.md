@@ -141,7 +141,6 @@ cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
 cargo build && python3 scripts/smoke-drive.py          # 无头全流程冒烟（假后端）
 python3 scripts/smoke-drive.py --fail                  # 失败路径：面板停留 + 错误日志
 python3 scripts/smoke-drive.py --dry-run               # dry-run：免 ERASE，5 步评估
-bash scripts/test-relay.sh                             # relay 进度解析 CLI 回归
 
 # 在仓库根目录：
 nix flake check --no-build
