@@ -20,7 +20,7 @@
   home = {
     username = "wzy";
     homeDirectory = "/home/wzy";
-    stateVersion = "26.05";
+    stateVersion = "27.05";
 
     sessionVariables = {
       ELECTRON_OZONE_PLATFORM_HINT = "auto";
