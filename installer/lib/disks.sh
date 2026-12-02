@@ -37,21 +37,17 @@ live_disk() {
 }
 
 # 整盘 -> /dev/disk/by-id（优先）或 by-path；都没有则输出空。
+# 按字节序（LC_ALL=C）选择，与 Rust backend 的排序一致，也不受调用者 locale 影响。
 stable_path() {
-  local dev=$1 link
-  for link in /dev/disk/by-id/*; do
-    [ -e "$link" ] || continue
-    if [ "$(readlink -f "$link")" = "$dev" ]; then
-      printf '%s\n' "$link"
-      return 0
-    fi
-  done
-  for link in /dev/disk/by-path/*; do
-    [ -e "$link" ] || continue
-    if [ "$(readlink -f "$link")" = "$dev" ]; then
-      printf '%s\n' "$link"
-      return 0
-    fi
+  local dev=$1 link dir
+  for dir in /dev/disk/by-id /dev/disk/by-path; do
+    while IFS= read -r link; do
+      [ -e "$link" ] || continue
+      if [ "$(readlink -f "$link")" = "$dev" ]; then
+        printf '%s\n' "$link"
+        return 0
+      fi
+    done < <(printf '%s\n' "$dir"/* | LC_ALL=C sort)
   done
 }
 
