@@ -4,7 +4,8 @@ mod theme;
 mod ui;
 
 use std::io::{self, Stdout};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -22,6 +23,12 @@ type Tui = Terminal<CrosstermBackend<Stdout>>;
 
 fn main() -> Result<()> {
     let backend = backend_path_from_args()?;
+    // On a Linux VT the stock kernel font lacks ╭╮╰╯/✓/✗. install.sh loads
+    // the bundled font for the curl|bash entry point, but Loom is also run
+    // directly (`nix develop -c loom --backend …`); do it here too, while the
+    // normal screen is still active. `setfont` fails harmlessly on a pty
+    // (graphical terminal / ssh), so a failed attempt stays silent.
+    load_console_font(&backend);
     // Load disks before entering the TUI so any backend stderr lands on the
     // normal screen, not the alternate screen.
     let app = App::new(backend);
@@ -48,6 +55,8 @@ fn backend_path_from_args() -> Result<PathBuf> {
                 println!("usage: loom [--backend PATH]");
                 println!("  --backend PATH  backend executable (default: $LOOM_BACKEND or");
                 println!("                  ~/nixos-config/installer/backend.sh)");
+                println!("  LOOM_CONSOLE_FONT  console font loaded on a Linux VT (default:");
+                println!("                  <backend dir>/fonts/loom-console.psfu)");
                 std::process::exit(0);
             }
             other => bail!("unknown argument: {other} (see --help)"),
@@ -61,6 +70,53 @@ fn backend_path_from_args() -> Result<PathBuf> {
     }
     let home = std::env::var("HOME").context("HOME not set; pass --backend")?;
     Ok(PathBuf::from(home).join("nixos-config/installer/backend.sh"))
+}
+
+/// Default console font: `installer/fonts/loom-console.psfu`, a sibling of
+/// the backend script (`installer/backend.sh`).
+fn default_console_font_path(backend: &Path) -> PathBuf {
+    backend
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("fonts/loom-console.psfu")
+}
+
+fn console_font_path(backend: &Path) -> PathBuf {
+    match std::env::var_os("LOOM_CONSOLE_FONT") {
+        Some(path) => PathBuf::from(path),
+        None => default_console_font_path(backend),
+    }
+}
+
+/// Load the console font when the process is attached to a real VT. On a
+/// pty `setfont` cannot open the console and exits non-zero; that is the
+/// normal case for a graphical terminal or ssh, so both streams are nulled
+/// and the status ignored. Missing font or missing `setfont` is a no-op.
+fn load_console_font(backend: &Path) {
+    // canonicalize also resolves a relative backend/font path against the
+    // current directory; a missing font is a no-op.
+    let Ok(font) = console_font_path(backend).canonicalize() else {
+        return;
+    };
+    // PATH normally has setfont (nix develop keeps the live ISO's system
+    // path); the absolute fallbacks cover a devShell that drops it.
+    let setfonts = [
+        "setfont",
+        "/run/current-system/sw/bin/setfont",
+        "/usr/bin/setfont",
+        "/bin/setfont",
+    ];
+    for exe in setfonts {
+        let ok = std::process::Command::new(exe)
+            .arg(&font)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        if ok {
+            break;
+        }
+    }
 }
 
 fn init_terminal() -> Result<Tui> {
@@ -108,4 +164,21 @@ fn run(terminal: &mut Tui, mut app: App) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn console_font_sits_next_to_the_backend() {
+        assert_eq!(
+            default_console_font_path(Path::new("/repo/installer/backend.sh")),
+            PathBuf::from("/repo/installer/fonts/loom-console.psfu")
+        );
+        assert_eq!(
+            default_console_font_path(Path::new("backend.sh")),
+            PathBuf::from("fonts/loom-console.psfu")
+        );
+    }
 }

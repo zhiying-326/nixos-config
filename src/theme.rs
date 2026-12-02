@@ -68,15 +68,13 @@ pub fn hint() -> Style {
     Style::default().fg(HINT)
 }
 
-/// Progress gauge label: uniform white on the default background. The label
-/// is drawn over the gauge separately from `Gauge` (see `ui::render_gauge`):
-/// the widget's built-in label inverts fg/bg on the cells inside the filled
-/// part, so a label straddling the fill boundary renders one glyph brighter
-/// (white on a cyan highlight) than its neighbours. The explicit `Reset`
-/// background also clears the inverted centre cell `Gauge` leaves behind
-/// when given an empty label.
+/// Progress gauge label: uniform white glyphs, no background, drawn over a
+/// background-coloured bar (see `ui::render_gauge`). Keeping the background
+/// unset is what lets the bar show through under the text; `Gauge`'s own
+/// label instead inverts fg/bg for cells inside the filled part, which made
+/// one glyph at the fill boundary brighter than the rest.
 pub fn gauge_label() -> Style {
-    Style::default().fg(Color::White).bg(Color::Reset)
+    Style::default().fg(Color::White)
 }
 
 /// Footer keybar background: a light raised strip (console bg is 3 bits,

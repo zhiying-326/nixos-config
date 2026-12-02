@@ -9,7 +9,7 @@ use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Gauge, Paragraph, Wrap};
+use ratatui::widgets::{Block, Paragraph, Wrap};
 use tui_input::Input;
 
 use crate::app::{
@@ -705,20 +705,25 @@ fn render_install(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
-/// Fill bar + centred label, drawn separately: `Gauge`'s own label swaps
-/// fg/bg for the cells that overlap the filled bar, so a label crossing the
-/// fill boundary makes one character brighter than the rest. An empty widget
-/// label suppresses that, and the standalone label is styled uniformly.
+/// Fill bar + centred label. The bar is painted as a background colour (not
+/// block glyphs) so it stays visible *under* the label: the label sets only
+/// the foreground, and every glyph is the same white regardless of where the
+/// fill boundary falls. `Gauge`'s built-in label instead swaps fg/bg for
+/// cells inside the filled part, which made one glyph brighter; painting
+/// blocks ourselves and erasing the bar under the text would be worse.
 fn render_gauge(frame: &mut Frame, area: Rect, ratio: f64, label: String) {
-    let gauge = Gauge::default()
-        .ratio(ratio)
-        .gauge_style(if ratio >= 1.0 {
-            theme::ok()
-        } else {
-            theme::accent()
-        })
-        .label("");
-    frame.render_widget(gauge, area);
+    let color = if ratio >= 1.0 {
+        theme::OK
+    } else {
+        theme::ACCENT
+    };
+    let filled = (f64::from(area.width) * ratio).round() as u16;
+    let filled = filled.min(area.width);
+    let bar = Line::from(vec![
+        Span::styled(" ".repeat(filled as usize), Style::default().bg(color)),
+        Span::styled(" ".repeat((area.width - filled) as usize), Style::default()),
+    ]);
+    frame.render_widget(Paragraph::new(bar), area);
     frame.render_widget(
         Paragraph::new(Span::styled(label, theme::gauge_label())).alignment(Alignment::Center),
         area,
@@ -1003,19 +1008,21 @@ mod tests {
     }
 
     #[test]
-    fn gauge_label_is_uniform_even_across_the_fill_boundary() {
+    fn gauge_label_is_uniform_and_keeps_the_bar_behind_it() {
         use ratatui::Terminal;
         use ratatui::backend::TestBackend;
 
-        // 52% fill puts the boundary inside the centred label: with Gauge's
-        // built-in label the chars over the bar would get fg Reset on a cyan
-        // background (one glyph visibly brighter/highlighted).
+        // 52% fill puts the boundary inside the centred label. The label must
+        // keep a uniform white foreground everywhere, while the bar keeps
+        // showing through as the background on the filled side — no glyph
+        // brighter than its neighbours and no black gap in the bar.
         let label = "52% · 7/11 · fetch 900/1000".to_string();
         let mut terminal = Terminal::new(TestBackend::new(80, 1)).unwrap();
         terminal
             .draw(|f| render_gauge(f, f.area(), 0.52, label.clone()))
             .unwrap();
         let buf = terminal.backend().buffer();
+        let filled = (80.0_f64 * 0.52).round() as u16;
         let lw = label.chars().count() as u16;
         let start = (0..=buf.area.width.saturating_sub(lw))
             .find(|&x| {
@@ -1025,11 +1032,22 @@ mod tests {
                     .all(|(i, ch)| buf[(x + i as u16, 0)].symbol().chars().eq([ch]))
             })
             .expect("label is rendered");
+        let mut over_bar = 0;
         for x in start..start + lw {
             let cell = &buf[(x, 0)];
             assert_eq!(cell.fg, Color::White, "cell {x} ({:?}) fg", cell.symbol());
-            assert_eq!(cell.bg, Color::Reset, "cell {x} ({:?}) bg", cell.symbol());
+            let want_bg = if x < filled {
+                over_bar += 1;
+                theme::ACCENT
+            } else {
+                Color::Reset
+            };
+            assert_eq!(cell.bg, want_bg, "cell {x} ({:?}) bg", cell.symbol());
         }
+        assert!(
+            over_bar > 0,
+            "label must overlap the filled bar in this test"
+        );
     }
 
     #[test]

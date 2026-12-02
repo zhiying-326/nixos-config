@@ -73,6 +73,11 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash
 （低内存 live 环境先 `mount -o remount,size=10G /nix/.rw-store` + zram swap；
 installer shell 自 2026-11-30 起不再含 gum）。
 
+控制台字体：install.sh 与 **Loom 自身**都会在真实 VT 上尝试 `setfont` 加载
+backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆盖
+路径）；pty（图形终端 / ssh）上静默跳过。因此手动 `nix develop -c loom` 也
+能拿到 ╭╮╰╯/✓✗ 字形，不必经过 install.sh。
+
 ## 路线
 
 - [x] **M1** 问卷流程替代 gum（已 VM 端到端验证：loomvm，LUKS+btrfs）
