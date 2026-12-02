@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Fake Loom backend for headless smoke tests (no disk operations).
-# Speaks protocol v1.2: list-disks (with tran), preflight --json, validate,
-# and install with optional --dry-run (5 evaluate-only steps, no disk changes)
-# or --fail (fail at disko). During the install step it streams v1.2 progress
-# events (done 1..8 / total 8) plus copying-path log lines so the smoke test
-# can assert continuous gauge movement and a readable package log.
-# Usage: smoke-fake-backend.sh <list-disks|preflight|validate|--config> ... [--fail] [--dry-run]
+# Speaks protocol v1.4: list-disks (with tran), preflight --json, validate,
+# plan --json (step checklist), and install with optional --dry-run (5
+# evaluate-only steps, no disk changes) or --fail (fail at disko). During the
+# install step it streams v1.2 progress events (done 1..8 / total 8) plus
+# copying-path log lines so the smoke test can assert continuous gauge
+# movement and a readable package log.
+# Usage: smoke-fake-backend.sh <list-disks|preflight|validate|plan|--config> ... [--fail] [--dry-run]
 set -euo pipefail
 cmd="${1:-}"
 case "$cmd" in
@@ -20,6 +21,19 @@ case "$cmd" in
     ;;
   validate)
     printf '%s\n' '{"ok":true,"errors":[]}'
+    ;;
+  plan)
+    # v1.4 step plan; mirrors the step events emitted below.
+    dry=false
+    for a in "$@"; do
+      if [ "$a" = "--dry-run" ]; then dry=true; fi
+    done
+    if [ "$dry" = true ]; then
+      steps='[{"id":"preflight","label":"preflight","weight":1},{"id":"validate","label":"validate","weight":1},{"id":"prepare","label":"prepare","weight":2},{"id":"facter","label":"facter","weight":4},{"id":"eval","label":"eval","weight":10}]'
+    else
+      steps='[{"id":"preflight","label":"preflight","weight":1},{"id":"validate","label":"validate","weight":1},{"id":"prepare","label":"prepare","weight":2},{"id":"facter","label":"facter","weight":4},{"id":"eval","label":"eval","weight":10},{"id":"disko","label":"disko","weight":6},{"id":"target","label":"target","weight":1},{"id":"install","label":"install","weight":66},{"id":"passwords","label":"passwords","weight":1},{"id":"export","label":"export","weight":4},{"id":"cleanup","label":"cleanup","weight":3}]'
+    fi
+    printf '{"protocol":"1.4","dryRun":%s,"steps":%s,"phases":{"fetch":0.45,"build":0.55}}\n' "$dry" "$steps"
     ;;
   --config)
     fail=false

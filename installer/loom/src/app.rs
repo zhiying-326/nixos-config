@@ -22,7 +22,8 @@ use tui_input::backend::crossterm::to_input_request;
 use zeroize::Zeroizing;
 
 use crate::backend::{
-    self, Disk, EnvCheck, InstallConfig, InstallMsg, Passwords, ProgressEvent, ValidationReport,
+    self, Disk, EnvCheck, InstallConfig, InstallMsg, Passwords, Plan, PlanPhases, ProgressEvent,
+    ValidationReport,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,6 +206,8 @@ pub struct StepView {
     /// Monotonic floor for the fraction (batch totals can grow mid-step);
     /// reset when the step (re)starts.
     pub frac_floor: f64,
+    /// Gauge weight (protocol v1.4 plan; fallback: `step_weight(id)`).
+    pub weight: f64,
 }
 
 /// v1.3 intra-step phase counters: (done, total) per phase.
@@ -230,7 +233,7 @@ fn ratio_of((done, total): (u64, u64)) -> f64 {
 /// pre-completed fallback would inflate the monotonic floor and swallow
 /// the fetch ramp. Nothing-to-build flow: fetch alone carries the step
 /// once its batch completes.
-fn phase_fraction(p: &Phases) -> f64 {
+fn phase_fraction(p: &Phases, w: &PlanPhases) -> f64 {
     let b_seen = p.build.1 > 0 || p.build.0 > 0;
     let b_done = p.build.1 > 0 && p.build.0 >= p.build.1;
     let f_seen = p.fetch.1 > 0 || p.fetch.0 > 0;
@@ -242,11 +245,11 @@ fn phase_fraction(p: &Phases) -> f64 {
         0.0
     };
     if b_seen {
-        0.45 * fetch_f + 0.55 * ratio_of(p.build)
+        w.fetch * fetch_f + w.build * ratio_of(p.build)
     } else if p.fetch.1 > 0 && p.fetch.0 >= p.fetch.1 {
         1.0 // nothing to build: fetch alone carries the step
     } else {
-        0.45 * fetch_f
+        w.fetch * fetch_f
     }
 }
 
@@ -265,12 +268,30 @@ pub fn step_weight(id: &str) -> f64 {
     }
 }
 
+/// Protocol v1.4: render the checklist from the backend plan.
+fn steps_from_plan(plan: &Plan) -> Vec<StepView> {
+    plan.steps
+        .iter()
+        .map(|s| StepView {
+            id: s.id.clone(),
+            label: s.label.clone(),
+            status: StepStatus::Pending,
+            started_at: None,
+            took: None,
+            progress: None,
+            phases: None,
+            frac_floor: 0.0,
+            weight: s.weight,
+        })
+        .collect()
+}
+
 impl StepView {
     /// Raw fraction (no floor): phased blend when v1.3 events arrived,
     /// legacy batch otherwise. Indeterminate contributes 0.
-    pub fn raw_fraction(&self) -> f64 {
+    pub fn raw_fraction(&self, weights: &PlanPhases) -> f64 {
         match &self.phases {
-            Some(p) => phase_fraction(p),
+            Some(p) => phase_fraction(p, weights),
             None => match self.progress {
                 Some(pt) => ratio_of(pt),
                 None => 0.0,
@@ -279,8 +300,8 @@ impl StepView {
     }
 
     /// Fraction used by the gauge: never goes backwards within a step.
-    pub fn fraction(&self) -> f64 {
-        self.raw_fraction().max(self.frac_floor)
+    pub fn fraction(&self, weights: &PlanPhases) -> f64 {
+        self.raw_fraction(weights).max(self.frac_floor)
     }
 }
 
@@ -308,6 +329,8 @@ pub struct App {
     pub env_error: Option<String>,
     pub env_rx: Option<Receiver<Result<Vec<EnvCheck>, String>>>,
     pub steps: Vec<StepView>,
+    /// Protocol v1.4: fetch/build weights from the backend plan (45/55 default).
+    pub phase_weights: PlanPhases,
     pub install_log: Vec<String>,
     pub install_rx: Option<Receiver<InstallMsg>>,
     pub install_ok: Option<bool>,
@@ -347,6 +370,7 @@ impl App {
             env_error: None,
             env_rx: None,
             steps: Vec::new(),
+            phase_weights: PlanPhases::default(),
             install_log: Vec::new(),
             install_rx: None,
             install_ok: None,
@@ -515,7 +539,8 @@ impl App {
     /// the total weight. A finished step counts as resolved, so its fraction
     /// is no longer added. Clamped to 0..=1; 0 when no steps.
     pub fn overall_ratio(&self) -> f64 {
-        let total_w: f64 = self.steps.iter().map(|s| step_weight(&s.id)).sum();
+        let weights = self.phase_weights;
+        let total_w: f64 = self.steps.iter().map(|s| s.weight).sum();
         if total_w <= 0.0 {
             return 0.0;
         }
@@ -523,8 +548,8 @@ impl App {
             .steps
             .iter()
             .map(|s| match s.status {
-                StepStatus::Done | StepStatus::Skipped => step_weight(&s.id),
-                StepStatus::Running => step_weight(&s.id) * s.fraction(),
+                StepStatus::Done | StepStatus::Skipped => s.weight,
+                StepStatus::Running => s.weight * s.fraction(&weights),
                 _ => 0.0,
             })
             .sum();
@@ -626,6 +651,7 @@ impl App {
                 progress: None,
                 phases: None,
                 frac_floor: 0.0,
+                weight: step_weight(id),
             })
             .collect()
     }
@@ -689,6 +715,7 @@ impl App {
                 total,
                 phase,
             }) => {
+                let weights = self.phase_weights;
                 if let Some(step) = self.steps.iter_mut().find(|s| s.id == id) {
                     match phase.as_deref() {
                         Some(ph @ ("fetch" | "build")) => {
@@ -700,7 +727,7 @@ impl App {
                         }
                         _ => step.progress = Some((done, total)),
                     }
-                    step.frac_floor = step.frac_floor.max(step.raw_fraction());
+                    step.frac_floor = step.frac_floor.max(step.raw_fraction(&weights));
                 }
             }
             InstallMsg::Event(ProgressEvent::Done { ok, msg }) => {
@@ -972,12 +999,28 @@ impl App {
                     return;
                 }
                 let config = self.build_config();
+                // Protocol v1.4: the backend owns the step plan (order, labels,
+                // weights, phase blend). Older backends have no `plan`
+                // subcommand; fall back to the built-in checklist.
+                let plan = backend::plan(&self.backend, &config, self.dry_run);
+                if let Ok(p) = &plan
+                    && let Err(e) = p.check_protocol()
+                {
+                    self.error = Some(format!("{e:#}"));
+                    return;
+                }
                 let passwords = Passwords {
                     luks: self.answers.luks_pass.clone(),
                     wzy: self.answers.wzy_pass.clone(),
                     root: self.answers.root_pass.clone(),
                 };
-                self.steps = self.init_steps();
+                self.steps = match plan {
+                    Ok(p) if !p.steps.is_empty() => {
+                        self.phase_weights = p.phases.unwrap_or_default();
+                        steps_from_plan(&p)
+                    }
+                    _ => self.init_steps(),
+                };
                 self.install_log.clear();
                 self.log_scroll = 0;
                 self.spinner_frame = 0;
@@ -1388,6 +1431,33 @@ mod tests {
         let held = app2.overall_ratio();
         app2.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 16));
         assert_ratio(&app2, held);
+    }
+
+    #[test]
+    fn plan_drives_step_weights_and_phase_blend() {
+        use crate::backend::PlanStep;
+
+        let plan = Plan {
+            protocol: "1.4".into(),
+            dry_run: false,
+            steps: vec![PlanStep {
+                id: "install".into(),
+                label: "Install".into(),
+                weight: 10.0,
+            }],
+            phases: Some(PlanPhases {
+                fetch: 0.5,
+                build: 0.5,
+            }),
+        };
+        plan.check_protocol().unwrap();
+        let mut app = App::new(PathBuf::from("/nonexistent-loom-backend"));
+        app.phase_weights = plan.phases.unwrap_or_default();
+        app.steps = steps_from_plan(&plan);
+        app.apply_install_msg(step_msg("install", "start"));
+        app.apply_install_msg(phased_msg("install", "fetch", 1, 2));
+        // step weight 10 is the only weight; fetch 1/2 at 50% phase weight.
+        assert_ratio(&app, 0.25);
     }
 
     #[test]

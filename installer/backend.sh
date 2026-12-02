@@ -41,6 +41,9 @@ Query subcommands (no install, no root/preflight; for frontends like Loom):
   backend.sh validate --config FILE   {ok, errors:[{field,msg}]} via the install validators
   backend.sh preflight --json         environment report {checks:[{id,label,ok,detail,fatal}]}
                                       (reports only; exit 0 even when checks fail)
+  backend.sh plan --config FILE [--dry-run] --json
+                                      install step plan {protocol,steps:[{id,label,weight}],phases}
+                                      (protocol v1.4; no install, no root/live needed)
 Passwords: INSTALLER_LUKS_PASSWORD / INSTALLER_WZY_PASSWORD / INSTALLER_ROOT_PASSWORD;
 if unset and a TTY is available, prompt interactively (read -s). Never written to files/logs/argv.
 EOF
@@ -141,10 +144,40 @@ cmd_preflight() {
   preflight_report | jq -s '{checks: .}'
 }
 
+# 协议 v1.4：安装步骤计划。前端据此渲染清单和加权 gauge，不再硬编码步骤。
+# 只读 config（mesh 决定是否含 agekey），--dry-run 只返回前 5 步；不安装、不需 root。
+cmd_plan() {
+  local config="" dry_run=false mesh=false
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --config) config=${2:?--config needs a file}; shift ;;
+      --dry-run) dry_run=true ;;
+      --json) ;;
+      -h | --help) usage; return 0 ;;
+      *) die "unknown argument: $1 (see --help)" ;;
+    esac
+    shift
+  done
+  require_cmds jq
+  if [ -n "$config" ]; then
+    [ -r "$config" ] || die "cannot read config: $config"
+    jq -e 'type == "object"' "$config" >/dev/null 2>&1 || die "config must be a JSON object"
+    mesh=$(jq -r 'if has("mesh") then .mesh else false end' "$config")
+  fi
+  case "$mesh" in true | false) ;; *) die "config.mesh must be true/false" ;; esac
+  plan_emit "$dry_run" "$mesh" | jq -R -s \
+    --arg protocol "$PROTOCOL_VERSION" --argjson dry "$dry_run" '
+      split("\n")
+      | map(select(length > 0) | split("\t")
+          | {id: .[0], label: .[1], weight: (.[2] | tonumber)})
+      | {protocol: $protocol, dryRun: $dry, steps: ., phases: {fetch: 0.45, build: 0.55}}'
+}
+
 case "${1:-}" in
   list-disks) shift; trap - ERR; cmd_list_disks "$@"; exit $? ;;
   validate) shift; trap - ERR; cmd_validate "$@"; exit $? ;;
   preflight) shift; trap - ERR; cmd_preflight "$@"; exit $? ;;
+  plan) shift; trap - ERR; cmd_plan "$@"; exit $? ;;
 esac
 
 CONFIG_FILE="" YES_ERASE=false confirm=""
