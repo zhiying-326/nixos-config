@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # backend.sh 查询协议回归：plan v1.4 步骤计划，以及 Rust backend
-# （installer/bin/loom）与 bash 实现的 list-disks/preflight 对拍。
+# （installer/bin/loom）与 bash 实现的 list-disks/preflight/validate 对拍。
 # 不需要 root/live；preflight 的 network 结果依赖网络，不参与对拍。
 set -Eeuo pipefail
 
@@ -74,6 +74,22 @@ preflight_norm='[.checks[] | {id, label, fatal}
 check "preflight rust==bash" \
   "$(INSTALLER_RUST_BACKEND=0 "$BACKEND" preflight --json | jq -S -c "$preflight_norm")" \
   "$("$RUST_BIN" backend preflight --json | jq -S -c "$preflight_norm")"
+
+# validate：字段级错误和顺序应与 bash 完全一致（磁盘检查读同一台机器）。
+echo '{}' >"$TMP/v-empty.json"
+echo '{"hostname":"1bad","encrypt":"yes","mesh":"maybe"}' >"$TMP/v-fields.json"
+echo '{"disk":"/dev/null"}' >"$TMP/v-path.json"
+echo '{"disk":"/dev/disk/by-id/nonexistent"}' >"$TMP/v-missing.json"
+echo '{"mesh":true}' >"$TMP/v-mesh.json"
+echo '{"mesh":true,"meshIpv4":"10.0.0.0/24","ageKey":"/tmp/no-such-age-key"}' \
+  >"$TMP/v-mesh-bad.json"
+echo '[]' >"$TMP/v-array.json"
+echo 'not json' >"$TMP/v-not-json.json"
+for f in empty fields path missing mesh mesh-bad array not-json no-such-file; do
+  check "validate $f rust==bash" \
+    "$(INSTALLER_RUST_BACKEND=0 "$BACKEND" validate --config "$TMP/v-$f.json" | jq -S -c .)" \
+    "$("$RUST_BIN" backend validate --config "$TMP/v-$f.json" | jq -S -c .)"
+done
 
 printf 'test-backend: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

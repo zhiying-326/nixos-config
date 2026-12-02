@@ -90,6 +90,12 @@ _add_err() {
 }
 
 cmd_validate() {
+  local rust_bin="$SRC_DIR/installer/bin/loom"
+  if [ "${INSTALLER_RUST_BACKEND:-1}" != "0" ] && [ -x "$rust_bin" ] \
+    && "$rust_bin" backend validate --help >/dev/null 2>&1; then
+    # Rust 需要仓库根定位 secrets/agenix-rules.nix（age key 校验）。
+    INSTALLER_SRC_DIR="$SRC_DIR" exec "$rust_bin" backend validate "$@"
+  fi
   local config="" msg
   while [ $# -gt 0 ]; do
     case "$1" in
