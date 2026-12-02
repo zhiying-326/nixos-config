@@ -143,7 +143,7 @@ download-attempts = 3"
   # TTY 默认内核字体（CP437）没有 ╭╮╰╯✓ 等字形，圆角边框会显示成方框；
   # 加载仓库自带控制台字体（spleen 衍生，见 installer/fonts/）。按控制终端
   # 是否真实 VT 判断（不依赖 TERM：openvt 等环境 TERM 可能不是 linux）；
-  # 图形终端/PTY 跳过，失败只警告不阻断安装。
+  # 图形终端/PTY 上 setfont 失败且无副作用，失败只警告不阻断安装。
   #
   # 注意：curl|bash 时上面的 exec </dev/tty 把 stdin 换成了 /dev/tty，
   # 此时 tty(1) 对它只报 "/dev/tty"（分不清真实 VT 与 pty），原来的
@@ -156,9 +156,15 @@ download-attempts = 3"
     name=$(tty <&"$fd" 2>/dev/null) || continue
     case "$name" in /dev/tty[0-9]*) vt=$name; break ;; esac
   done
-  if [ -n "$vt" ] && command -v setfont >/dev/null 2>&1; then
-    setfont -C "$vt" ./installer/fonts/loom-console.psfu \
-      || printf 'warning: setfont failed; rounded borders may render as boxes\n' >&2
+  if command -v setfont >/dev/null 2>&1; then
+    if [ -n "$vt" ]; then
+      setfont -C "$vt" ./installer/fonts/loom-console.psfu \
+        || printf 'warning: setfont failed; rounded borders may render as boxes\n' >&2
+    else
+      # 取不到 /dev/ttyN（例如 stdout/stderr 被重定向，stdin 是 /dev/tty）：
+      # 直接尝试一次。真实 VT 上会成功；pty 上失败且无副作用，静默处理。
+      setfont ./installer/fonts/loom-console.psfu 2>/dev/null || true
+    fi
   fi
   exec nix develop .#installer -c ./installer/bin/loom --backend ./installer/backend.sh
 }

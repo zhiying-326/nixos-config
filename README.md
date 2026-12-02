@@ -134,10 +134,13 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash   # Loom ratatui 前端
 终端干等）。gum 前端已移除；`--loom` 保留兼容旧命令（no-op）。
 二进制是全静态 musl 构建，随仓库携带（`installer/bin/loom`），
 与后端 bash 钉在同一 commit，`INSTALLER_REF` 可整体回退/复现。
-在 TTY（`TERM=linux`）上会先 `setfont` 加载随附的 `installer/fonts/loom-console.psfu`
-（spleen 衍生，BSD-2-Clause）：live ISO 默认内核字体只有 CP437，没有圆角边框
-╭╮╰╯ 和 ✓✗ 等字形，不加载会显示成方框；图形终端不受影响。退出键为 **Ctrl+Q**
-（Ctrl+C 不绑定，避免“打断”误触），Esc 统一为返回。
+在真实 TTY 上 `install.sh` 会先 `setfont` 加载随附的
+`installer/fonts/loom-console.psfu`（spleen 衍生，BSD-2-Clause）；Loom 启动时
+也会按 backend 旁的同一路径再尝试一次（`LOOM_CONSOLE_FONT` 可覆盖），所以手动
+`nix develop -c loom` 同样有效。live ISO 默认内核字体只有 CP437，没有圆角边框
+╭╮╰╯ 和 ✓✗ 等字形，不加载会显示成方框；图形终端 / ssh 等 pty 上无法修改宿主
+字体，静默跳过。退出键为 **Ctrl+Q**（Ctrl+C 不绑定，避免“打断”误触），
+Esc 统一为返回。
 
 > 短链是 GitHub Pages 上的固定转发页（仓库 `zhiying-326/zhiying-326.github.io`
 > 的 `nix` 文件，写一次不再维护），永远拉取主仓库 main 的最新 `install.sh`，
