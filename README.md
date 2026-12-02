@@ -225,6 +225,10 @@ nix develop .#installer -c ./installer/backend.sh \
 `--dry-run --progress` 以 JSONL 步骤事件跑 preflight → 清盘前 eval + disko dry-run，
 不产生任何磁盘修改（仍需 root/live 环境；可用来预演前端进度面板）。
 
+`--progress` 模式下，后端把长命令输出通过随附的 `installer/bin/loom relay`
+转成 JSONL（日志落盘 + fetch/build 进度），解析逻辑不再放在 bash 管线里；
+旧二进制或缺 relay 时自动回退纯 bash 解析，`INSTALLER_RELAY=0` 可强制回退。
+
 ### 安装进度与实时输出（协议 v1.2）
 
 `--progress` 模式下长命令（disko、nixos-install 等）不再只写日志文件：

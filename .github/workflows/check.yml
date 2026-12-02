@@ -48,6 +48,8 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       - run: cargo build
+      - name: Relay progress parser
+        run: bash scripts/test-relay.sh
       - name: Headless TUI smoke (success / dry-run / fail)
         run: |
           python3 scripts/smoke-drive.py
