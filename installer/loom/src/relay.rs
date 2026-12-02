@@ -46,7 +46,7 @@ pub fn main<I: Iterator<Item = String>>(args: I) -> Result<()> {
 }
 
 /// Progress state and parsers for one running step.
-struct Relay {
+pub(crate) struct Relay {
     step: String,
     fetch_done: u64,
     fetch_total: u64,
@@ -55,7 +55,7 @@ struct Relay {
 }
 
 impl Relay {
-    fn new(step: String) -> Self {
+    pub(crate) fn new(step: String) -> Self {
         Self {
             step,
             fetch_done: 0,
@@ -65,7 +65,7 @@ impl Relay {
         }
     }
 
-    fn stream<R: Read, O: Write, L: Write>(
+    pub(crate) fn stream<R: Read, O: Write, L: Write>(
         &mut self,
         input: &mut R,
         out: &mut O,
@@ -91,7 +91,12 @@ impl Relay {
         Ok(())
     }
 
-    fn line<O: Write, L: Write>(&mut self, raw: &[u8], out: &mut O, log: &mut L) -> Result<()> {
+    pub(crate) fn line<O: Write, L: Write>(
+        &mut self,
+        raw: &[u8],
+        out: &mut O,
+        log: &mut L,
+    ) -> Result<()> {
         if raw.is_empty() {
             return Ok(());
         }
@@ -166,7 +171,7 @@ fn keep_byte(byte: u8) -> bool {
 }
 
 /// Local HH:MM:SS for the log lines (matches the backend's `%H:%M:%S`).
-fn timestamp() -> String {
+pub(crate) fn timestamp() -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())

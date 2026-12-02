@@ -12,7 +12,7 @@ Loom 是 [nixos-config](https://github.com/zhiying-326/nixos-config) 安装器�
 ## 定位（明确边界）
 
 - **只做 nixos-config 的安装前端**，不做"通用安装器"，不接其他配置，不支持 Arch。
-- 前端与后端（`installer/backend.sh`）在同一仓库、同一 commit 下演进。
+- 前端与后端（`installer/bin/loom`，同一个 Rust 二进制）在同一仓库、同一 commit 下演进。
 - NixOS 配置高度私人化，"适配任意 flake"是伪命题；Loom 的复用性体现在
   前端/协议层，而非吞下任意配置。
 
@@ -24,10 +24,11 @@ Loom（installer/loom/，ratatui 前端）
   ├─ M3：主题化 UI（阶段面包屑 / 磁盘卡片 / 密码强度计 / 环境面板）+ dry-run
   └─ 通过后端协议调用 ↓
 
-nixos-config/installer/backend.sh（NixOS 后端，bash）
+nixos-config/installer/bin/loom（NixOS 后端，Rust；Loom 前端也调用它）
   ├─ list-disks --json        候选磁盘（v1.1 含 tran 传输类型）
   ├─ preflight --json         环境检查（v1.1，无需 root）
-  ├─ validate --config FILE   权威校验（复用安装期校验函数）
+  ├─ validate --config FILE   权威校验（与安装期同一套校验器）
+  ├─ plan --config FILE ...   步骤计划（v1.4）
   └─ --config FILE --yes-erase --progress [--dry-run]
                               执行安装，stdout 流式 JSONL 进度事件
 ```
@@ -38,21 +39,20 @@ nixos-config/installer/backend.sh（NixOS 后端，bash）
 
 | 命令 | 输出 |
 |---|---|
-| `backend.sh list-disks --json` | `[{path,size,model,serial,tran}]`（tran 为 v1.1 新增，缺省 `""` 兼容旧后端） |
-| `backend.sh preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}`；id = root/arch/uefi/live/mnt/network/memory/tools，除 memory（仅警告）外均 fatal |
-| `backend.sh validate --config FILE` | `{ok, errors:[{field,msg}]}` |
-| `backend.sh plan --config FILE [--dry-run] --json` | `{protocol:"1.4", steps:[{id,label,weight}], phases:{fetch,build}}`；前端据此渲染清单/加权 gauge，旧后端无 `plan` 时回退内置清单 |
-| `backend.sh --config FILE --yes-erase --progress` | 执行安装，stdout 流式 JSONL：`{type:step,id,label,state}` / `{type:log,line}` / `{type:progress,id,phase,done,total}`（v1.3；v1.2 无 phase 仍兼容）/ `{type:done,ok,msg}`；step state = start/done/skip/fail |
+| `loom list-disks --json` | `[{path,size,model,serial,tran}]`（tran 为 v1.1 新增，缺省 `""` 兼容旧后端） |
+| `loom preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}`；id = root/arch/uefi/live/mnt/network/memory/tools，除 memory（仅警告）外均 fatal |
+| `loom validate --config FILE` | `{ok, errors:[{field,msg}]}` |
+| `loom plan --config FILE [--dry-run] --json` | `{protocol:"1.4", steps:[{id,label,weight}], phases:{fetch,build}}`；前端据此渲染清单/加权 gauge，旧后端无 `plan` 时回退内置清单 |
+| `loom --config FILE --yes-erase --progress` | 执行安装，stdout 流式 JSONL：`{type:step,id,label,state}` / `{type:log,line}` / `{type:progress,id,phase,done,total}`（v1.3；v1.2 无 phase 仍兼容）/ `{type:done,ok,msg}`；step state = start/done/skip/fail |
 | 同上 + `--dry-run` | 只跑 preflight/validate/prepare/facter/eval 五步，done msg `dry-run complete`，不动磁盘 |
 
 v1.4：`plan` 把步骤顺序/标签/权重和 fetch/build 阶段权重交给后端；Loom
 启动安装前取 plan，协议 major 不兼容会明确报错，旧后端（无 plan）回退到
 内置 11 步清单。
 
-安装期 backend 的 `run()` 在 `--progress` 模式下把命令输出管给同一个二进制
-的 `loom relay` 子命令：CR/LF 分帧、控制字符过滤、日志落盘、fetch/build
-进度事件都在 Rust 里；旧二进制或缺 relay 时回退纯 bash 解析，
-`INSTALLER_RELAY=0` 可强制回退。
+安装期 backend 在 `--progress` 模式下把命令输出接入进程内的 relay：
+CR/LF 分帧、控制字符过滤、日志落盘、fetch/build 进度事件都在 Rust 里完成，
+不再经过 shell 管线或额外子进程。
 
 v1.3：运行中的步骤内按 **fetch/build 两阶段**持续发 `progress` 事件
 （fetch = 获取预构建包：网络下载 + 本地 store 复制，nix 把两者都计入 fetch
@@ -76,14 +76,14 @@ memory 不足仅黄色警告；`r` 重跑校验 + 环境检查，`d` 切换 dry-
 ```bash
 nix build .#loom-static          # 全静态 musl 二进制（result/bin/loom）
 ./installer/update-loom.sh       # 重建并覆盖仓库携带的 installer/bin/loom
-./installer/bin/loom --backend ./installer/backend.sh   # 用仓库自带二进制直接跑
+./installer/bin/loom --backend ./installer/bin/loom   # 用仓库自带二进制直接跑
 ```
 
-开发运行（默认后端 `~/nixos-config/installer/backend.sh`）：
+开发运行（默认后端 `~/nixos-config/installer/bin/loom`）：
 
 ```bash
 cd installer/loom
-nix develop ../..#loom -c cargo run -- --backend ../backend.sh
+nix develop ../..#loom -c cargo run -- --backend ../bin/loom
 ```
 
 live ISO 上最简入口：

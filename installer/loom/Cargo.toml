@@ -1,6 +1,6 @@
 [package]
 name = "loom"
-version = "0.4.7"
+version = "0.5.0"
 edition = "2024"
 description = "Weave your system: a ratatui installer frontend with pluggable distro backends"
 repository = "https://github.com/zhiying-326/nixos-config"
