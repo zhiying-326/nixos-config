@@ -1,4 +1,4 @@
-//! Backend protocol client (v1.2).
+//! Backend protocol client (v1.4).
 //!
 //! A backend is any executable that speaks the Loom protocol:
 //!
@@ -6,6 +6,8 @@
 //! <backend> list-disks --json        -> Vec<Disk> (tran added in v1.1, defaulted)
 //! <backend> preflight --json         -> environment checks (v1.1, runs without root)
 //! <backend> validate --config FILE   -> ValidationReport
+//! <backend> plan --config FILE [--dry-run] --json
+//!                                    -> step checklist/weights (v1.4)
 //! <backend> --config FILE --yes-erase --progress [--dry-run]
 //!                                    -> install, streaming JSONL events on stdout
 //! ```
@@ -14,6 +16,10 @@
 //! (paths copied / paths to fetch for the current batch; total 0 means
 //! indeterminate) and streams live command output as `log` lines, so the
 //! gauge advances continuously and the log shows which package is copying.
+//! v1.3 adds the `phase` field (fetch/build) and phase-blended progress;
+//! v1.4 moves the ordered step list, labels, gauge weights and phase weights
+//! into the backend's `plan` output. Older backends without `plan` keep
+//! working through the built-in fallback checklist.
 //!
 //! `--dry-run` (v1.1) runs only preflight/validate/prepare/facter/eval and
 //! changes no disks; passwords may still be passed (the backend ignores them).
@@ -21,8 +27,8 @@
 //! Passwords are NEVER part of the config JSON: they travel via
 //! `INSTALLER_*_PASSWORD` environment variables only, and are zeroized on drop.
 //!
-//! The backend is `nixos-config/installer/backend.sh`; new features are
-//! developed front- and back-end together in that repo.
+//! The backend is `nixos-config/installer/backend.sh`; front- and back-end
+//! live in the same repository now (installer/loom + installer/backend.sh).
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -135,6 +141,67 @@ pub struct ValidationReport {
     pub errors: Vec<FieldError>,
 }
 
+/// Protocol major version this frontend speaks. The backend's `plan` reports
+/// its version; a mismatch is a hard error instead of silently rendering the
+/// wrong checklist.
+pub const SUPPORTED_PROTOCOL_MAJOR: u64 = 1;
+
+/// One step of the install plan (protocol v1.4).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlanStep {
+    pub id: String,
+    pub label: String,
+    pub weight: f64,
+}
+
+/// Phase weights for the running install step (fetch/build blend).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PlanPhases {
+    pub fetch: f64,
+    pub build: f64,
+}
+
+impl Default for PlanPhases {
+    fn default() -> Self {
+        Self {
+            fetch: 0.45,
+            build: 0.55,
+        }
+    }
+}
+
+/// Result of `plan --config FILE [--dry-run] --json` (protocol v1.4).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Plan {
+    pub protocol: String,
+    #[serde(default)]
+    pub dry_run: bool,
+    pub steps: Vec<PlanStep>,
+    #[serde(default)]
+    pub phases: Option<PlanPhases>,
+}
+
+impl Plan {
+    /// Fail loudly when the backend speaks a different protocol major.
+    pub fn check_protocol(&self) -> Result<()> {
+        let major: u64 = self
+            .protocol
+            .split('.')
+            .next()
+            .and_then(|s| s.parse().ok())
+            .with_context(|| format!("invalid backend protocol version: {}", self.protocol))?;
+        if major != SUPPORTED_PROTOCOL_MAJOR {
+            bail!(
+                "backend protocol {} is not supported (Loom supports {}.x)",
+                self.protocol,
+                SUPPORTED_PROTOCOL_MAJOR
+            );
+        }
+        Ok(())
+    }
+}
+
 /// Secrets handed to the install child via environment only. Zeroized on drop.
 #[derive(Debug, Default)]
 pub struct Passwords {
@@ -194,6 +261,27 @@ pub fn validate(backend: &Path, config: &InstallConfig) -> Result<ValidationRepo
         );
     }
     serde_json::from_slice(&out.stdout).context("backend validate returned invalid JSON")
+}
+
+/// Fetch the install step plan (protocol v1.4). Older backends have no
+/// `plan` subcommand; the caller falls back to its built-in checklist.
+pub fn plan(backend: &Path, config: &InstallConfig, dry_run: bool) -> Result<Plan> {
+    let path = write_temp_config(config)?;
+    let mut cmd = Command::new(backend);
+    cmd.arg("plan").arg("--config").arg(&path).arg("--json");
+    if dry_run {
+        cmd.arg("--dry-run");
+    }
+    let out = cmd.output();
+    let _ = std::fs::remove_file(&path);
+    let out = out.with_context(|| format!("failed to run backend: {}", backend.display()))?;
+    if !out.status.success() {
+        bail!(
+            "backend plan failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    serde_json::from_slice(&out.stdout).context("backend plan returned invalid JSON")
 }
 
 /// A progress event emitted by `backend.sh --progress` (JSONL).
@@ -509,6 +597,34 @@ mod tests {
         );
         let _ = std::fs::remove_file(&backend);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn plan_parses_and_checks_protocol() {
+        let json = r#"{
+            "protocol": "1.4",
+            "dryRun": false,
+            "steps": [
+                {"id": "preflight", "label": "Preflight checks", "weight": 1},
+                {"id": "install", "label": "Install system", "weight": 66}
+            ],
+            "phases": {"fetch": 0.45, "build": 0.55}
+        }"#;
+        let p: Plan = serde_json::from_str(json).unwrap();
+        assert_eq!(p.protocol, "1.4");
+        assert!(!p.dry_run);
+        assert_eq!(p.steps[1].id, "install");
+        assert_eq!(p.steps[1].weight, 66.0);
+        assert_eq!(p.phases.unwrap().fetch, 0.45);
+        p.check_protocol().unwrap();
+        // phases are optional; protocol major must parse.
+        let p: Plan = serde_json::from_str(r#"{"protocol": "1.4", "steps": []}"#).unwrap();
+        assert!(p.phases.is_none());
+        p.check_protocol().unwrap();
+        let p: Plan = serde_json::from_str(r#"{"protocol": "2.0", "steps": []}"#).unwrap();
+        assert!(p.check_protocol().is_err());
+        let p: Plan = serde_json::from_str(r#"{"protocol": "beta", "steps": []}"#).unwrap();
+        assert!(p.check_protocol().is_err());
     }
 
     #[test]

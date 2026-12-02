@@ -34,15 +34,20 @@ nixos-config/installer/backend.sh（NixOS 后端，bash）
 
 密码只走 `INSTALLER_*_PASSWORD` 环境变量（`Zeroizing<String>`），配置 JSON 不含密码。
 
-## 后端协议（v1.3）
+## 后端协议（v1.4）
 
 | 命令 | 输出 |
 |---|---|
 | `backend.sh list-disks --json` | `[{path,size,model,serial,tran}]`（tran 为 v1.1 新增，缺省 `""` 兼容旧后端） |
 | `backend.sh preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}`；id = root/arch/uefi/live/mnt/network/memory/tools，除 memory（仅警告）外均 fatal |
 | `backend.sh validate --config FILE` | `{ok, errors:[{field,msg}]}` |
+| `backend.sh plan --config FILE [--dry-run] --json` | `{protocol:"1.4", steps:[{id,label,weight}], phases:{fetch,build}}`；前端据此渲染清单/加权 gauge，旧后端无 `plan` 时回退内置清单 |
 | `backend.sh --config FILE --yes-erase --progress` | 执行安装，stdout 流式 JSONL：`{type:step,id,label,state}` / `{type:log,line}` / `{type:progress,id,phase,done,total}`（v1.3；v1.2 无 phase 仍兼容）/ `{type:done,ok,msg}`；step state = start/done/skip/fail |
 | 同上 + `--dry-run` | 只跑 preflight/validate/prepare/facter/eval 五步，done msg `dry-run complete`，不动磁盘 |
+
+v1.4：`plan` 把步骤顺序/标签/权重和 fetch/build 阶段权重交给后端；Loom
+启动安装前取 plan，协议 major 不兼容会明确报错，旧后端（无 plan）回退到
+内置 11 步清单。
 
 v1.3：运行中的步骤内按 **fetch/build 两阶段**持续发 `progress` 事件
 （fetch = 获取预构建包：网络下载 + 本地 store 复制，nix 把两者都计入 fetch

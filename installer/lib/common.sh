@@ -60,6 +60,36 @@ emit_done() {
   jq -cn --argjson ok "$1" --arg msg "$2" '{type:"done",ok:$ok,msg:$msg}'
 }
 
+# ---- 协议 v1.4：步骤计划（前端不再硬编码步骤/权重）----
+# backend.sh plan --config FILE [--dry-run] --json 输出 {protocol, steps, phases}。
+# 这份表必须与 run_install 的 step_start/step_done 顺序一致；dry-run 只跑前 5 步。
+export PROTOCOL_VERSION="1.4"
+
+plan_row() {
+  printf '%s\t%s\t%s\n' "$1" "$2" "$3"
+}
+
+plan_emit() {
+  local dry_run=$1 mesh=$2
+  plan_row preflight "Preflight checks" 1
+  plan_row validate "Validate answers" 1
+  plan_row prepare "Prepare configuration" 2
+  plan_row facter "Detect hardware (nixos-facter)" 4
+  plan_row eval "Pre-wipe evaluation" 10
+  if [ "$dry_run" = true ]; then
+    return 0
+  fi
+  plan_row disko "Partition & format (disko)" 6
+  plan_row target "Copy config to target" 1
+  if [ "$mesh" = true ]; then
+    plan_row agekey "Copy age key" 1
+  fi
+  plan_row install "Install system (nixos-install)" 66
+  plan_row passwords "Set user passwords" 1
+  plan_row export "Export config repo" 4
+  plan_row cleanup "Unmount & finish" 3
+}
+
 # ---- 协议 v1.2：长命令输出实时流式 + nix 下载进度解析 ----
 # nixos-install/disko 会输出数千行：逐行路径绝不 fork jq。
 # 纯 bash 替换做 JSON 字符串转义（反斜杠/双引号/tab；其余控制字符已在
