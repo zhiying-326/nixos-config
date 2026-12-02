@@ -12,12 +12,14 @@ ipv4_valid() {
   [[ "$cidr" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})/([0-9]{1,2})$ ]] || return 1
   a=${BASH_REMATCH[1]} b=${BASH_REMATCH[2]} c=${BASH_REMATCH[3]} d=${BASH_REMATCH[4]}
   prefix=${BASH_REMATCH[5]}
+  # 10# 强制十进制：前导零（08、0255）在 bash 算术里会被当作八进制，
+  # 导致合法地址被拒或广播/网络地址逃过校验。
   for o in "$a" "$b" "$c" "$d"; do
-    ((o <= 255)) || return 1
+    ((10#$o <= 255)) || return 1
   done
   ((prefix <= 32)) || return 1
   if ((prefix < 31)); then
-    ipint=$(((a << 24) | (b << 16) | (c << 8) | d))
+    ipint=$(((10#$a << 24) | (10#$b << 16) | (10#$c << 8) | 10#$d))
     if ((prefix == 0)); then mask=0; else mask=$(((0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF)); fi
     host=$((ipint & ~mask & 0xFFFFFFFF))
     hostmax=$((~mask & 0xFFFFFFFF))

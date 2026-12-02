@@ -144,10 +144,20 @@ download-attempts = 3"
   # 加载仓库自带控制台字体（spleen 衍生，见 installer/fonts/）。按控制终端
   # 是否真实 VT 判断（不依赖 TERM：openvt 等环境 TERM 可能不是 linux）；
   # 图形终端/PTY 跳过，失败只警告不阻断安装。
-  on_vt=false
-  case "$(tty 2>/dev/null)" in /dev/tty[0-9]*) on_vt=true ;; esac
-  if [ "$on_vt" = true ] && command -v setfont >/dev/null 2>&1; then
-    setfont ./installer/fonts/loom-console.psfu \
+  #
+  # 注意：curl|bash 时上面的 exec </dev/tty 把 stdin 换成了 /dev/tty，
+  # 此时 tty(1) 对它只报 "/dev/tty"（分不清真实 VT 与 pty），原来的
+  # stdin 判定会漏掉整套官方安装命令。stderr 仍指向原始终端，能报出
+  # /dev/ttyN；stdin 保留作为直接以 VT 运行时（sudo bash install.sh）的
+  # 补充。不查 fd 1：命令替换本身会把 fd 1 换成捕获管道，tty 会报
+  # "not a tty"。
+  vt=""
+  for fd in 2 0; do
+    name=$(tty <&"$fd" 2>/dev/null) || continue
+    case "$name" in /dev/tty[0-9]*) vt=$name; break ;; esac
+  done
+  if [ -n "$vt" ] && command -v setfont >/dev/null 2>&1; then
+    setfont -C "$vt" ./installer/fonts/loom-console.psfu \
       || printf 'warning: setfont failed; rounded borders may render as boxes\n' >&2
   fi
   exec nix develop .#installer -c ./installer/bin/loom --backend ./installer/backend.sh
