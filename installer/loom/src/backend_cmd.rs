@@ -193,7 +193,7 @@ fn jq_field(config: &Value, key: &str) -> Option<String> {
 }
 
 /// `^[a-zA-Z]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`
-fn hostname_valid(name: &str) -> bool {
+pub(crate) fn hostname_valid(name: &str) -> bool {
     let bytes = name.as_bytes();
     if !bytes.first().is_some_and(u8::is_ascii_alphabetic) || bytes.len() > 63 {
         return false;
@@ -213,7 +213,7 @@ fn hostname_valid(name: &str) -> bool {
 const MIN_DISK_BYTES: u64 = 20 * 1024 * 1024 * 1024;
 
 /// Mirrors installer/lib/disks.sh validate_disk(); first failure only.
-fn validate_disk(disk: Option<&str>) -> Result<(), String> {
+pub(crate) fn validate_disk(disk: Option<&str>) -> Result<(), String> {
     let disk = disk.ok_or_else(|| "no target disk selected".to_string())?;
     if !(disk.starts_with("/dev/disk/by-id/") || disk.starts_with("/dev/disk/by-path/")) {
         return Err(format!(
@@ -274,7 +274,7 @@ fn disk_has_mounts(real: &str) -> bool {
 
 /// Mirrors installer/lib/settings.sh ipv4_valid(): CIDR shape, octets <= 255,
 /// prefix <= 32, and (prefix < 31) a usable host address.
-fn ipv4_valid(cidr: &str) -> bool {
+pub(crate) fn ipv4_valid(cidr: &str) -> bool {
     let Some((ip, prefix)) = cidr.split_once('/') else {
         return false;
     };
@@ -320,7 +320,7 @@ fn ipv4_valid(cidr: &str) -> bool {
 }
 
 /// Mirrors installer/lib/secrets.sh check_age_key() (no caching side effects).
-fn check_age_key(age_key: Option<&str>) -> Result<(), String> {
+pub(crate) fn check_age_key(age_key: Option<&str>) -> Result<(), String> {
     let key =
         age_key.ok_or_else(|| "mesh requires an age key (--age-key / TUI path)".to_string())?;
     if std::fs::File::open(key).is_err() {
@@ -360,9 +360,9 @@ fn check_age_key(age_key: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
-/// Repo root for secrets/agenix-rules.nix: INSTALLER_SRC_DIR (set by
-/// backend.sh), the bundled `installer/bin/loom` layout, or the cwd.
-fn src_dir() -> Result<PathBuf> {
+/// Repo root for secrets/agenix-rules.nix: INSTALLER_SRC_DIR, the bundled
+/// `installer/bin/loom` layout, or the nearest ancestor of the cwd.
+pub(crate) fn src_dir() -> Result<PathBuf> {
     if let Some(dir) = std::env::var_os("INSTALLER_SRC_DIR") {
         return Ok(PathBuf::from(dir));
     }
@@ -373,10 +373,17 @@ fn src_dir() -> Result<PathBuf> {
         return Ok(repo.to_path_buf());
     }
     let cwd = std::env::current_dir().context("cannot determine current directory")?;
-    if cwd.join("secrets/agenix-rules.nix").is_file() {
-        return Ok(cwd);
+    if let Some(repo) = find_repo_root(&cwd) {
+        return Ok(repo);
     }
     bail!("cannot locate repo root; set INSTALLER_SRC_DIR")
+}
+
+fn find_repo_root(start: &Path) -> Option<PathBuf> {
+    start.ancestors().find_map(|dir| {
+        (dir.join("flake.nix").is_file() && dir.join("secrets/agenix-rules.nix").is_file())
+            .then(|| dir.to_path_buf())
+    })
 }
 
 #[derive(Debug, Deserialize)]
@@ -716,7 +723,7 @@ fn default_unknown(s: &str) -> &str {
 }
 
 /// Two mirrors in parallel, 6s cap each (same as checks.sh).
-fn network_check() -> (bool, &'static str) {
+pub(crate) fn network_check() -> (bool, &'static str) {
     let mirrors = [
         "https://cache.nixos.org/nix-cache-info",
         "https://mirrors.ustc.edu.cn/nix-channels/store/nix-cache-info",
@@ -746,7 +753,7 @@ fn network_check() -> (bool, &'static str) {
     }
 }
 
-fn read_mem_total_kib() -> Option<u64> {
+pub(crate) fn read_mem_total_kib() -> Option<u64> {
     let text = std::fs::read_to_string("/proc/meminfo").ok()?;
     text.lines().find_map(|line| {
         let rest = line.strip_prefix("MemTotal:")?;
@@ -754,7 +761,7 @@ fn read_mem_total_kib() -> Option<u64> {
     })
 }
 
-fn run_stdout(program: &str, args: &[&str]) -> Option<String> {
+pub(crate) fn run_stdout(program: &str, args: &[&str]) -> Option<String> {
     let out = Command::new(program).args(args).output().ok()?;
     if !out.status.success() {
         return None;
@@ -770,7 +777,7 @@ fn require_command(name: &str) -> Result<()> {
     }
 }
 
-fn command_exists(name: &str) -> bool {
+pub(crate) fn command_exists(name: &str) -> bool {
     use std::os::unix::fs::PermissionsExt;
     let Some(path) = std::env::var_os("PATH") else {
         return false;
@@ -936,6 +943,18 @@ mod tests {
             .map(|s| s["weight"].as_u64().unwrap())
             .collect();
         assert_eq!(weights, [1, 1, 2, 4, 10, 6, 1, 66, 1, 4, 3]);
+    }
+
+    #[test]
+    fn finds_repo_root_from_nested_dir() {
+        let root = std::env::temp_dir().join(format!("loom-src-{}", std::process::id()));
+        let nested = root.join("installer/loom");
+        std::fs::create_dir_all(root.join("secrets")).unwrap();
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(root.join("flake.nix"), "{}").unwrap();
+        std::fs::write(root.join("secrets/agenix-rules.nix"), "{}").unwrap();
+        assert_eq!(find_repo_root(&nested), Some(root.clone()));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 mod app;
 mod backend;
 mod backend_cmd;
+mod install_cmd;
 mod relay;
 mod theme;
 mod ui;
@@ -24,15 +25,27 @@ use crate::app::{App, Screen};
 type Tui = Terminal<CrosstermBackend<Stdout>>;
 
 fn main() -> Result<()> {
-    // Non-TUI modes used by installer/backend.sh: `backend` (query commands
-    // migrated to Rust) and `relay` (progress stream filter).
-    if std::env::args().nth(1).as_deref() == Some("backend") {
-        return backend_cmd::main(std::env::args().skip(2));
+    // Non-TUI modes used by the installer: `backend`/query aliases, `relay`
+    // (stream filter), and the install flags (`--config ...`) that turn this
+    // same binary into the backend executable.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let first = args.first().map(String::as_str);
+    if first == Some("backend") {
+        return backend_cmd::main(args.into_iter().skip(1));
     }
-    if std::env::args().nth(1).as_deref() == Some("relay") {
-        return relay::main(std::env::args().skip(2));
+    if first == Some("relay") {
+        return relay::main(args.into_iter().skip(1));
     }
-    let backend = backend_path_from_args()?;
+    if matches!(
+        first,
+        Some("list-disks" | "preflight" | "validate" | "plan")
+    ) {
+        return backend_cmd::main(args.into_iter());
+    }
+    if args.iter().any(|a| is_install_flag(a)) {
+        return install_cmd::main(args.into_iter());
+    }
+    let backend = backend_path_from_args(args)?;
     // On a Linux VT the stock kernel font lacks ╭╮╰╯/✓/✗. install.sh loads
     // the bundled font for the curl|bash entry point, but Loom is also run
     // directly (`nix develop -c loom --backend …`); do it here too, while the
@@ -49,9 +62,26 @@ fn main() -> Result<()> {
     result
 }
 
-/// Backend location: --backend PATH > $LOOM_BACKEND > ~/nixos-config/installer/backend.sh.
-fn backend_path_from_args() -> Result<PathBuf> {
-    let mut args = std::env::args().skip(1);
+/// True for flags that select the unattended install backend mode.
+fn is_install_flag(arg: &str) -> bool {
+    matches!(
+        arg,
+        "--config"
+            | "--dry-run"
+            | "--progress"
+            | "--yes-erase"
+            | "--disk"
+            | "--hostname"
+            | "--encrypt"
+            | "--mesh"
+            | "--mesh-ipv4"
+            | "--age-key"
+    )
+}
+
+/// Backend location: --backend PATH > $LOOM_BACKEND > ~/nixos-config/installer/bin/loom.
+fn backend_path_from_args(args: Vec<String>) -> Result<PathBuf> {
+    let mut args = args.into_iter();
     let mut backend = None;
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -68,7 +98,7 @@ fn backend_path_from_args() -> Result<PathBuf> {
                 println!("loom — weave your system (ratatui installer frontend)");
                 println!("usage: loom [--backend PATH]");
                 println!("  --backend PATH  backend executable (default: $LOOM_BACKEND or");
-                println!("                  ~/nixos-config/installer/backend.sh)");
+                println!("                  ~/nixos-config/installer/bin/loom)");
                 println!("  -V, --version   print version");
                 println!("  LOOM_CONSOLE_FONT  console font loaded on a Linux VT (default:");
                 println!("                  <backend dir>/fonts/loom-console.psfu)");
@@ -84,16 +114,20 @@ fn backend_path_from_args() -> Result<PathBuf> {
         return Ok(PathBuf::from(b));
     }
     let home = std::env::var("HOME").context("HOME not set; pass --backend")?;
-    Ok(PathBuf::from(home).join("nixos-config/installer/backend.sh"))
+    Ok(PathBuf::from(home).join("nixos-config/installer/bin/loom"))
 }
 
-/// Default console font: `installer/fonts/loom-console.psfu`, a sibling of
-/// the backend script (`installer/backend.sh`).
+/// Default console font: `installer/fonts/loom-console.psfu`. The backend is
+/// `installer/bin/loom` (or `installer/backend.sh` for older checkouts), so
+/// step out of `bin/` when present.
 fn default_console_font_path(backend: &Path) -> PathBuf {
-    backend
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join("fonts/loom-console.psfu")
+    let dir = backend.parent().unwrap_or_else(|| Path::new("."));
+    let dir = if dir.file_name().and_then(|n| n.to_str()) == Some("bin") {
+        dir.parent().unwrap_or(dir)
+    } else {
+        dir
+    };
+    dir.join("fonts/loom-console.psfu")
 }
 
 fn console_font_path(backend: &Path) -> PathBuf {
@@ -189,6 +223,10 @@ mod tests {
     fn console_font_sits_next_to_the_backend() {
         assert_eq!(
             default_console_font_path(Path::new("/repo/installer/backend.sh")),
+            PathBuf::from("/repo/installer/fonts/loom-console.psfu")
+        );
+        assert_eq!(
+            default_console_font_path(Path::new("/repo/installer/bin/loom")),
             PathBuf::from("/repo/installer/fonts/loom-console.psfu")
         );
         assert_eq!(

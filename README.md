@@ -134,12 +134,12 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash   # Loom ratatui 前端
 问卷即时校验、密码掩码，安装时渲染**步骤清单 + 进度条 + 滚动日志**（不再交还
 终端干等）。gum 前端已移除；`--loom` 保留兼容旧命令（no-op）。
 二进制是全静态 musl 构建，随仓库携带（`installer/bin/loom`，用
-`./installer/update-loom.sh` 从 `installer/loom` 重建），与后端 bash 同一
-commit，`INSTALLER_REF` 可整体回退/复现。
+`./installer/update-loom.sh` 从 `installer/loom` 重建），后端也是同一个
+二进制，`INSTALLER_REF` 可整体回退/复现。
 在真实 TTY 上 `install.sh` 会先 `setfont` 加载随附的
 `installer/fonts/loom-console.psfu`（spleen 衍生，BSD-2-Clause）；Loom 启动时
 也会按 backend 旁的同一路径再尝试一次（`LOOM_CONSOLE_FONT` 可覆盖），所以
-`./installer/bin/loom --backend ./installer/backend.sh` 手动运行同样有效。
+`./installer/bin/loom --backend ./installer/bin/loom` 手动运行同样有效。
 live ISO 默认内核字体只有 CP437，没有圆角边框 ╭╮╰╯ 和 ✓✗ 等字形，不加载会
 显示成方框；图形终端 / ssh 等 pty 上无法修改宿主字体，静默跳过。退出键为
 **Ctrl+Q**（Ctrl+C 不绑定，避免“打断”误触），Esc 统一为返回。
@@ -191,7 +191,7 @@ cd /path/to/nixos-config
 export INSTALLER_LUKS_PASSWORD='...'
 export INSTALLER_WZY_PASSWORD='...'
 export INSTALLER_ROOT_PASSWORD='...'
-nix develop .#installer -c ./installer/backend.sh \
+nix develop .#installer -c ./installer/bin/loom \
   --config installer/example-config.json \
   --disk /dev/disk/by-id/nvme-... --yes-erase
 ```
@@ -201,23 +201,23 @@ nix develop .#installer -c ./installer/backend.sh \
 
 ### 后端查询子命令（Loom 前端协议 v1.4）
 
-`backend.sh` 为 Loom 等前端提供查询子命令：不安装、不需 root/live 环境，
+`installer/bin/loom` 同时充当后端，为 Loom 等前端提供查询子命令：不安装、不需 root/live 环境，
 只报告结果；stdout 是纯 JSON（警告走 stderr），检查失败不改退出码（结果在 JSON 里）：
 
 ```bash
-./installer/backend.sh list-disks --json
+./installer/bin/loom list-disks --json
 # [{path,size,model,serial,tran}]：候选整盘（排除 live 启动盘，by-id/by-path 稳定路径）；
 # tran 是接口（nvme/sata/usb/...），可为 ""
 
-./installer/backend.sh validate --config installer/example-config.json
+./installer/bin/loom validate --config installer/example-config.json
 # {ok, errors:[{field,msg}]}：复用安装期校验器，一次收集多个字段错误
 
-./installer/backend.sh preflight --json
+./installer/bin/loom preflight --json
 # {checks:[{id,label,ok,detail,fatal}]}：环境面板，固定顺序 8 项
 # root/arch/uefi/live/mnt/network/memory/tools；只报告不阻塞，
 # fatal=true 表示该项会阻塞真实安装；memory 仅警告（fatal=false）
 
-./installer/backend.sh plan --config installer/example-config.json --json
+./installer/bin/loom plan --config installer/example-config.json --json
 # {protocol, steps:[{id,label,weight}], phases:{fetch,build}}：安装步骤计划
 # 前端据此渲染清单/加权 gauge，不再硬编码步骤；--dry-run 只返回前 5 步
 ```
@@ -225,9 +225,8 @@ nix develop .#installer -c ./installer/backend.sh \
 `--dry-run --progress` 以 JSONL 步骤事件跑 preflight → 清盘前 eval + disko dry-run，
 不产生任何磁盘修改（仍需 root/live 环境；可用来预演前端进度面板）。
 
-`--progress` 模式下，后端把长命令输出通过随附的 `installer/bin/loom relay`
-转成 JSONL（日志落盘 + fetch/build 进度），解析逻辑不再放在 bash 管线里；
-旧二进制或缺 relay 时自动回退纯 bash 解析，`INSTALLER_RELAY=0` 可强制回退。
+`--progress` 模式下，后端在进程内把长命令输出转成 JSONL（日志落盘 +
+fetch/build 进度），不再经过 shell 管线或额外子进程。
 
 ### 安装进度与实时输出（协议 v1.2）
 
@@ -252,14 +251,14 @@ stdout+stderr 合并后**逐行实时流式**转发（按 `\n` 与 `\r` 双切�
 - 未出现批次头时 `total=0`，前端按不确定进度（indeterminate）渲染。
 
 `id` 是当前运行步骤（`step_start` 记录、`step_done` 清空）；disko 若输出
-同类行同样归到 disko 步骤。命令退出码经 pipefail 原样传播，失败仍触发
-ERR trap 并发 `{"type":"done","ok":false,...}`。普通模式（不带 `--progress`）
-行为不变。回归测试：`bash installer/test-progress.sh`（假 nix 输出 fixture，
-无需 root/磁盘）。
+同类行同样归到 disko 步骤。命令非零退出会向上传播，安装失败时发
+`{"type":"done","ok":false,...}`。普通模式（不带 `--progress`）把合并输出
+原样写到终端与日志。回归测试在 `installer/loom`：`cargo test`（relay 解析
+单元测试 + `tests/relay_cli.rs` 集成测试，无需 root/磁盘）。
 
-> 状态：v1 已实现并通过本地 eval/shellcheck/格式化检查；VM 端到端
-> （`backend.sh --config`，desktop + LUKS，mesh=false）已跑通；mesh=true、低内存
-> 与真机全场景仍待验证。
+> 状态：v1 已实现并通过本地 eval/shellcheck/格式化检查；Rust 后端
+> （`loom --config`，desktop + LUKS，mesh=false）在 VM 里完成安装、LUKS
+> 解锁与首次登录；mesh=true、低内存与真机全场景仍待验证。
 > 建议用 tag/commit 固定 ref（`INSTALLER_REF` 支持 tag、分支和 commit SHA）：
 > `curl -fsSL https://zhiying-326.github.io/nix | sudo env INSTALLER_REF=v1.0 bash`。
 > 注意 `INSTALLER_REF=v1.0 curl ... | sudo bash` 的变量只作用于 curl，

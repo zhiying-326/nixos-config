@@ -35,7 +35,7 @@ export PATH="$TMP/bin:$PATH" TERM=xterm
     skip && /^  esac$/{skip=0; next}
     skip{next}
     f{print}
-    f && index($0,"installer/bin/loom --backend ./installer/backend.sh"){exit}
+    f && index($0,"installer/bin/loom --backend ./installer/bin/loom"){exit}
   ' "$BOOTSTRAP"
 } > "$TMP/case.sh"
 chmod +x "$TMP/case.sh"
@@ -60,11 +60,11 @@ check() { # label src expected_substring expected_exit args...
 }
 
 L="$TMP/src-with"; G="$TMP/src-without"
-check "default is Loom"            "$L" "installer/bin/loom --backend ./installer/backend.sh" 0
+check "default is Loom"            "$L" "installer/bin/loom --backend ./installer/bin/loom" 0
 check "--gum removed (errors)"     "$L" "gum frontend has been removed" 1 --gum
 check "--loom compat no-op"        "$L" "installer/bin/loom" 0 --loom
-check "--config -> backend"        "$L" "installer/backend.sh --config f.json" 0 --config f.json
-check "--loom --config -> backend" "$L" "installer/backend.sh --config f.json" 0 --loom --config f.json
+check "--config -> backend"        "$L" "installer/bin/loom --config f.json" 0 --config f.json
+check "--loom --config -> backend" "$L" "installer/bin/loom --config f.json" 0 --loom --config f.json
 check "--dry-run rejected (Loom)"  "$L" "press 'd' on Loom's confirm screen" 1 --dry-run
 check "unknown arg rejected"       "$L" "unknown argument: --bogus" 1 --bogus
 check "missing binary errors"      "$G" "missing in ref testref" 1

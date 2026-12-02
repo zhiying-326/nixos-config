@@ -1,8 +1,8 @@
 # NixOS 交互式安装器设计文档（v1）
 
 > 状态：v1 已实现（`install.sh` + `installer/` + `hosts/installer/`）；VM 端到端
-> （backend.sh --config，desktop + LUKS，mesh=false）已跑通，mesh=true / 真机全场景待做
-> 日期：2026-11-28
+> （Rust `loom --config`，desktop + LUKS，mesh=false）已跑通，mesh=true / 真机全场景待做
+> 日期：2026-11-28；2026-12-02 后端迁移到 Rust（v0.5.0）
 > 目标：为这份 flake 提供一个类似发行版安装器的交互式安装体验
 > 实现记录与对 §13 待验证问题的结论见文末 §15。
 >
@@ -21,9 +21,14 @@
 > （subtree 合并，保留 git 历史）；静态二进制仍随仓库携带
 > （`installer/bin/loom`），用 `./installer/update-loom.sh` 重建。
 >
-> **协议 v1.4 / relay（2026-12-03）**：`backend.sh plan --json` 把步骤清单、
-> 权重和阶段权重交给前端；`--progress` 模式用随附 `loom relay` 解析命令
-> 输出（旧二进制自动回退 bash 管线）。
+> **协议 v1.4 / relay（2026-12-03）**：`plan --json` 把步骤清单、权重和阶段
+> 权重交给前端；`--progress` 模式在 `loom` 进程内解析命令输出。
+>
+> **后端 Rust 化（2026-12-02，v0.5.0）**：`list-disks` / `preflight` / `validate` /
+> `plan` / 安装编排全部迁入 `installer/loom` 的同一个静态二进制
+> （`installer/bin/loom`）；`installer/backend.sh` 与 `installer/lib/*.sh` 已删除。
+> 无人值守入口变为 `loom --config FILE ...`，查询子命令为
+> `loom list-disks|preflight|validate|plan`。
 
 ## 1. 背景
 
@@ -181,17 +186,13 @@ umount + reboot
 ```text
 install.sh                         # curl bootstrap（stdin 切回 /dev/tty）
 installer/
-  tui.sh                           # gum 前端
-  backend.sh                       # 无 TUI 后端（--config JSON 无人值守）
+  bin/loom                         # 随仓库携带的静态 Loom（前端 + 后端）
+  loom/                            # Rust 源码（ratatui 前端、查询、安装编排）
+  fonts/                           # 控制台字体
   example-config.json              # 无人值守答案示例（不含密码）
-  lib/
-    common.sh                      # 日志/错误处理/锁/tmpfs 工作目录
-    checks.sh                      # live/UEFI/root/网络/工具检查
-    disks.sh                       # 磁盘枚举、live 盘排除、by-id、校验
-    secrets.sh                     # age key 校验与复制
-    settings.sh                    # 答案校验 + settings.nix 生成
-    ui.sh                          # gum 交互助手
-    install.sh                     # run_install 核心流程
+  update-loom.sh                   # 重建 installer/bin/loom
+  test-frontend.sh                 # install.sh 分派回归
+  test-backend.sh                  # 后端协议回归
 hosts/installer/                   # 模板（不直接作为 flake host）
   default.nix                      # 模板：desktop + ssh-keys + installer.* 选项
   hardware.nix                     # hardware.facter.reportPath（nixpkgs 内置模块）
@@ -500,7 +501,7 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 
 ### 9.4 查询子命令（前端协议 v1.1）
 
-`backend.sh` 在脚本前部短路分发三个查询子命令（`trap - ERR`，不安装、
+`installer/bin/loom` 在 TUI 之外的模式里短路分发查询子命令（不安装、
 不需 root/live 环境）；stdout 纯 JSON，警告走 stderr，检查失败不改退出码
 （结果由 JSON 携带）：
 
@@ -508,7 +509,7 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 |---|---|---|
 | `list-disks --json` | `[{path,size,model,serial,tran}]` | 复用 `list_disks`（排除 live 启动盘，by-id/by-path 稳定路径）；`tran` 是接口（nvme/sata/usb/...），可为 `""` |
 | `validate --config FILE` | `{ok, errors:[{field,msg}]}` | 复用安装期校验器，一次收集多个字段错误 |
-| `preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}` | 查询版 preflight：`lib/checks.sh` 的 `preflight_report()` 镜像 `preflight()` 的判断，但只报告、绝不 die |
+| `preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}` | 查询版 preflight：镜像安装期判断，但只报告、绝不 die |
 
 `preflight` 固定顺序输出 8 项：`root` / `arch` / `uefi` / `live` / `mnt` /
 `network` / `memory` / `tools`。`fatal=true` 表示该项会阻塞真实安装；
@@ -522,8 +523,8 @@ dry-run，不产生任何磁盘修改（仍需 root/live 环境）。
 
 ### 9.5 安装进度事件与实时输出（协议 v1.3）
 
-`--progress` 模式下 `run()` 从“只写日志”改为**实时流式**：命令 stdout+stderr
-合并，按 `\n` 与 `\r` 双切行（nix 在 TTY 用 `\r` 进度动画，非 TTY 输出 plain
+`--progress` 模式下安装器把每条命令的 stdout+stderr **实时合并流式**输出，
+按 `\n` 与 `\r` 双切行（nix 在 TTY 用 `\r` 进度动画，非 TTY 输出 plain
 行），去掉除 tab 外的控制字符，丢弃空行。每行：
 
 1. 追加 `[HH:MM:SS] line` 到 `$LOG`；
@@ -541,13 +542,13 @@ dry-run，不产生任何磁盘修改（仍需 root/live 环境）。
    - 各阶段 `done` 钳制到 `total`；`total=0` 时前端按不确定进度渲染。
    v1.2 的无 `phase` 事件仍被旧前端兼容；Loom M3.3 起按阶段加权混合。
 
-`id` 取自 `CURRENT_STEP`（`step_start` 记录、`step_done` 清空）；计数在每次
-`run()` 开始清零。性能：逐行路径用纯 bash 替换做 JSON 转义（反斜杠/双引号/
-tab）+ printf 直拼，时间戳用 bash 内建 `%(…)T`，**不逐行 fork jq/date**
-（nixos-install 有数千行）；`step_*`/`log()` 等低频事件仍用 jq。退出码经
-pipefail 传播，失败仍触发 ERR trap（`done ok:false`）。普通模式（tee 到
-日志+终端）不变；密码仍绝不进 `run()` 参数或流式输出。回归测试：
-`installer/test-progress.sh`。
+`id` 取自当前步骤（`step_start` 记录、`step_done` 清空）；计数在每条命令
+开始时清零。实现位于 `installer/loom/src/relay.rs` 与 `install_cmd.rs`：
+分帧、时间戳、JSON 序列化都在同一个进程内，**不逐行 fork**（nixos-install
+有数千行）；命令非零退出会向上传播并发 `{"type":"done","ok":false}`。
+普通模式（非 `--progress`）把合并输出原样写到终端与日志。密码仍绝不进
+argv、子进程环境（读入后立即移除）或流式输出。回归测试：`installer/loom`
+的 `cargo test`（relay 解析单元测试 + `tests/relay_cli.rs` 集成测试）。
 
 ## 10. 安全与错误处理
 
@@ -675,9 +676,9 @@ M0-M2 不需要写 TUI，可以先用后端配置文件驱动；这样能先解�
 
 6. **SSH 公钥**：提取为 `modules/ssh-keys.nix`，wujie14 与生成的 host 共用。
 
-7. **无人值守接口**：`backend.sh --config FILE`（JSON，不含密码）+ `--yes-erase`
+7. **无人值守接口**：`loom --config FILE`（JSON，不含密码）+ `--yes-erase`
    或 `confirm:"ERASE"` 显式确认；密码经 `INSTALLER_*_PASSWORD` 环境变量（CI 权衡，
-   读入后立即 unset）或 TTY+gum 交互。禁止自动确认清盘。
+   读入后立即从环境移除）或 `/dev/tty` 掩码双输入。禁止自动确认清盘。
 
 8. **/etc/nixos 与 home repo**：安装后配置在
    `/etc/nixos/hosts/<hostname>`，用于 `nixos-rebuild switch --flake
@@ -730,6 +731,42 @@ btrfs 四子卷、mesh=false 无 age key。
    测试/发布用 **commit SHA 或 tag** 的 raw URL（不可变、即时生效）。
 4. **virtio 盘无 by-id**：libvirt virtio 盘无序列号时只有 by-path，安装器 fallback 正常。
 5. 首次启动验证受限于 LUKS 控制台输密码 + 安装后仅密钥 SSH，需控制台/截图或授权私钥。
+
+### Rust 后端 VM 实测（2026-12-02，v0.5.0）
+
+q35 + OVMF（非安全启动）UEFI、官方 NixOS 27.05pre minimal ISO
+（`c555305`）、空白 virtio 盘 48G、6G RAM。仓库通过 9p 只读挂载，
+在 `nix develop .#installer` 内用随附的 `installer/bin/loom` 运行。
+
+1. **dry-run**（`--config ... --dry-run --progress`）：
+   preflight → validate → prepare → facter → eval 五步全部 done，
+   最后 `{"type":"done","ok":true,"msg":"dry-run complete"}`；
+   磁盘保持空白（disko 只输出脚本），LUKS keyfile 不生成。
+2. **完整安装**（desktop + LUKS，mesh=false）：
+   11 步全部 start/done，退出码 0；JSONL 事件与 `plan` 完全一致。
+   disko 建立 1G ESP + LUKS/btrfs 四子卷并挂载；`nixos-install` 使用
+   `nix build --store /mnt` 直接写目标（fetch 1557 paths / build 459 drvs，
+   relay 的进度事件正常）；`chpasswd`（stdin）、导出、`umount -R`、
+   `cryptsetup close` 均成功。结束后 `/mnt` 未挂载、cryptroot inactive、
+   `/run/nixos-installer/*.key` 已删除。
+3. **目标校验**：LUKS 用测试密码可重新打开；目标
+   `hosts/vm/settings.nix` 无 `luksKeyFile`；wzy/root 均为 yescrypt 哈希；
+   ESP 有 systemd-boot、`EFI/nixos` 内核/initrd 和 Generation 1 启动项；
+   btrfs 子卷 `@root/@nix/@home/@log` 齐全。
+4. **首次启动**：移除 ISO 后从磁盘启动，systemd-boot 自动进入 Generation 1，
+   initrd 提示 LUKS 密码，输入后正常启动；`wzy` 用安装时密码在 tty2 登录，
+   `hostname` 输出 `vm`，sshd 监听 22（仅公钥，符合配置）。
+
+测试环境注意：
+
+- 9p 源挂在 `/mnt/repo`，被 disko 的目标 `/mnt` 挂载遮蔽，export 步骤按设计
+  警告并保留 `/etc/nixos/hosts/vm`（真实 `install.sh` 的源在 `/tmp`，
+  不会出现该问题；本次未重跑完整安装验证 export 的 cp/chown）。
+- 6G RAM 低于 8 GiB：按既有做法加 zstd zram swap 并把 `/nix/.rw-store`
+  remount 到 12G，安装未 OOM。
+- VSCode 的 fixed-output 下载（约 410MB，来自 update.code.visualstudio.com）
+  期间 nix 不输出可解析的行，gauge 停在 444/459 约 9 分钟；这是既有行为，
+  不是本次迁移的回归。
 
 ### 机型自适应调优与安装后流程（2026-11-28 补充）
 

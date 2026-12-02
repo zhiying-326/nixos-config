@@ -28,7 +28,7 @@ main() {
 Usage: curl -fsSL https://zhiying-326.github.io/nix | sudo bash [-s -- FLAGS]
   (no flag)      Loom ratatui frontend (the only interactive frontend)
   --loom         no-op: kept for compatibility with old commands
-  --config FILE  unattended install (backend.sh; see installer/example-config.json)
+  --config FILE  unattended install (see installer/example-config.json)
   --dry-run      with --config: evaluate only, no disk changes.
                  In Loom press 'd' on the confirm screen instead.
   -h, --help     show this help
@@ -127,7 +127,7 @@ download-attempts = 3"
   cd "$SRC"
   # 无人值守（--config）直连后端，与前端无关（前端标志已在上面剥掉）。
   case " ${args[*]} " in
-    *" --config "*) exec nix develop .#installer -c ./installer/backend.sh "${args[@]}" ;;
+    *" --config "*) exec nix develop .#installer -c ./installer/bin/loom "${args[@]}" ;;
   esac
   # Loom CLI 只认 --backend；dry-run 是 UI 汇总屏的 'd' 开关。显式拒绝
   # --dry-run，避免用户以为在评估模式而实际真装。
@@ -166,7 +166,7 @@ download-attempts = 3"
       setfont ./installer/fonts/loom-console.psfu 2>/dev/null || true
     fi
   fi
-  exec nix develop .#installer -c ./installer/bin/loom --backend ./installer/backend.sh
+  exec nix develop .#installer -c ./installer/bin/loom --backend ./installer/bin/loom
 }
 
 main "$@"

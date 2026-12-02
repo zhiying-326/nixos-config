@@ -1,0 +1,1406 @@
+//! `loom --config FILE ...`: NixOS install orchestration (migrated from
+//! installer/backend.sh). Emits protocol v1.4 JSONL on stdout with
+//! `--progress`; without it, streams the same output as human-readable text.
+//!
+//! Passwords travel via `INSTALLER_*_PASSWORD` env vars (or a TTY prompt),
+//! are removed from the environment immediately, and never enter argv/logs.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
+use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+use crate::backend_cmd::{
+    check_age_key, command_exists, hostname_valid, ipv4_valid, network_check, read_mem_total_kib,
+    run_stdout, src_dir, validate_disk,
+};
+use crate::relay::{Relay, timestamp};
+
+const RUN_DIR: &str = "/run/nixos-installer";
+const LUKS_KEYFILE: &str = "/run/nixos-installer/luks.key";
+const AGE_KEYFILE: &str = "/run/nixos-installer/age.key";
+const LOCK_FILE: &str = "/run/nixos-installer.lock";
+const DEFAULT_LOG: &str = "/tmp/nixos-installer.log";
+
+/// `loom --config ...` entry point. Parse/startup failures also emit a
+/// protocol `done:false` event when `--progress` is present, like backend.sh.
+pub fn main<I: Iterator<Item = String>>(args: I) -> Result<()> {
+    let args: Vec<String> = args.collect();
+    let progress = args.iter().any(|a| a == "--progress");
+    let answers = match Answers::parse(&args) {
+        Ok(a) => a,
+        Err(e) => startup_failure(progress, &e),
+    };
+    let mut installer = match Installer::new(answers) {
+        Ok(i) => i,
+        Err(e) => startup_failure(progress, &e),
+    };
+    match installer.run() {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            installer.on_error(&e);
+            // Run destructors explicitly: process::exit skips them, and the
+            // LUKS/age key files and password buffers must not outlive us.
+            drop(installer);
+            std::process::exit(1);
+        }
+    }
+}
+
+fn startup_failure(progress: bool, err: &anyhow::Error) -> ! {
+    eprintln!("error: {err:#}");
+    let log = std::env::var("INSTALLER_LOG").unwrap_or_else(|_| DEFAULT_LOG.to_string());
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&log) {
+        let _ = writeln!(file, "error: {err:#}");
+    }
+    if progress {
+        println!(
+            "{}",
+            json!({"type": "done", "ok": false, "msg": err.to_string()})
+        );
+    }
+    std::process::exit(1);
+}
+
+#[derive(Debug, Clone)]
+struct Answers {
+    disk: String,
+    encrypt: bool,
+    hostname: String,
+    mesh: bool,
+    mesh_ipv4: String,
+    age_key: String,
+    confirm: String,
+    dry_run: bool,
+    progress: bool,
+    yes_erase: bool,
+    log: PathBuf,
+    src: PathBuf,
+    export_home: bool,
+}
+
+impl Answers {
+    fn parse(args: &[String]) -> Result<Self> {
+        let mut config = None;
+        let mut disk = None;
+        let mut hostname = None;
+        let mut encrypt = None;
+        let mut mesh = None;
+        let mut mesh_ipv4 = None;
+        let mut age_key = None;
+        let mut dry_run = false;
+        let mut progress = false;
+        let mut yes_erase = false;
+
+        let mut it = args.iter();
+        while let Some(arg) = it.next() {
+            match arg.as_str() {
+                "--config" => config = Some(PathBuf::from(next_value(&mut it, "--config")?)),
+                "--dry-run" => dry_run = true,
+                "--progress" => progress = true,
+                "--yes-erase" => yes_erase = true,
+                "--disk" => disk = Some(next_value(&mut it, "--disk")?),
+                "--hostname" => hostname = Some(next_value(&mut it, "--hostname")?),
+                "--encrypt" => {
+                    let value = next_value(&mut it, "--encrypt")?;
+                    encrypt = Some(norm_bool(value)?);
+                }
+                "--mesh" => {
+                    let value = next_value(&mut it, "--mesh")?;
+                    mesh = Some(norm_bool(value)?);
+                }
+                "--mesh-ipv4" => mesh_ipv4 = Some(next_value(&mut it, "--mesh-ipv4")?),
+                "--age-key" => age_key = Some(next_value(&mut it, "--age-key")?),
+                "-h" | "--help" => {
+                    print_help();
+                    std::process::exit(0);
+                }
+                other => bail!("unknown argument: {other} (see --help)"),
+            }
+        }
+
+        let mut answers = Self {
+            disk: String::new(),
+            encrypt: true,
+            hostname: "wujie14".to_string(),
+            mesh: false,
+            mesh_ipv4: String::new(),
+            age_key: String::new(),
+            confirm: String::new(),
+            dry_run,
+            progress,
+            yes_erase,
+            log: std::env::var_os("INSTALLER_LOG")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(DEFAULT_LOG)),
+            src: src_dir()?,
+            export_home: std::env::var("INSTALLER_EXPORT_HOME").as_deref() != Ok("0"),
+        };
+
+        if let Some(path) = config {
+            let text = fs::read_to_string(&path)
+                .with_context(|| format!("cannot read config: {}", path.display()))?;
+            let value: Value =
+                serde_json::from_str(&text).context("config must be a JSON object")?;
+            if !value.is_object() {
+                bail!("config must be a JSON object");
+            }
+            answers.disk = field(&value, "disk").unwrap_or_default();
+            answers.hostname = field(&value, "hostname").unwrap_or_else(|| "wujie14".to_string());
+            answers.encrypt = match value.get("encrypt") {
+                Some(v) => norm_bool(&jq_string(v))?,
+                None => true,
+            };
+            answers.mesh = match value.get("mesh") {
+                Some(v) => norm_bool(&jq_string(v))?,
+                None => false,
+            };
+            answers.mesh_ipv4 = field(&value, "meshIpv4").unwrap_or_default();
+            answers.age_key = field(&value, "ageKey").unwrap_or_default();
+            answers.confirm = field(&value, "confirm").unwrap_or_default();
+        }
+
+        if let Some(v) = disk {
+            answers.disk = v.to_string();
+        }
+        if let Some(v) = hostname {
+            answers.hostname = v.to_string();
+        }
+        if let Some(v) = encrypt {
+            answers.encrypt = v;
+        }
+        if let Some(v) = mesh {
+            answers.mesh = v;
+        }
+        if let Some(v) = mesh_ipv4 {
+            answers.mesh_ipv4 = v.to_string();
+        }
+        if let Some(v) = age_key {
+            answers.age_key = v.to_string();
+        }
+
+        // Never wipe without an explicit confirmation (Loom passes --yes-erase).
+        if !answers.dry_run && !answers.yes_erase && answers.confirm != "ERASE" {
+            bail!(
+                "must explicitly confirm wiping: --yes-erase or \"confirm\": \"ERASE\" in config"
+            );
+        }
+        Ok(answers)
+    }
+}
+
+fn next_value<'a>(it: &mut std::slice::Iter<'a, String>, flag: &str) -> Result<&'a str> {
+    it.next()
+        .map(String::as_str)
+        .with_context(|| format!("{flag} needs a value"))
+}
+
+fn norm_bool(value: &str) -> Result<bool> {
+    match value {
+        "true" | "yes" | "1" => Ok(true),
+        "false" | "no" | "0" => Ok(false),
+        other => bail!("boolean must be true/false: {other}"),
+    }
+}
+
+/// `jq -r` stringification: strings bare, everything else compact JSON.
+fn jq_string(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// `jq -r '.field // empty'`: null and false count as empty.
+fn field(config: &Value, key: &str) -> Option<String> {
+    config
+        .get(key)
+        .filter(|v| !matches!(v, Value::Null | Value::Bool(false)))
+        .map(jq_string)
+}
+
+#[derive(Debug, Default)]
+struct Passwords {
+    luks: Zeroizing<String>,
+    wzy: Zeroizing<String>,
+    root: Zeroizing<String>,
+}
+
+impl Passwords {
+    fn new(answers: &Answers) -> Result<Self> {
+        let luks = std::env::var("INSTALLER_LUKS_PASSWORD").ok();
+        let wzy = std::env::var("INSTALLER_WZY_PASSWORD").ok();
+        let root = std::env::var("INSTALLER_ROOT_PASSWORD").ok();
+        // SAFETY: no other threads exist yet, and the secrets must not leak
+        // into any child process environment.
+        unsafe {
+            std::env::remove_var("INSTALLER_LUKS_PASSWORD");
+            std::env::remove_var("INSTALLER_WZY_PASSWORD");
+            std::env::remove_var("INSTALLER_ROOT_PASSWORD");
+        }
+
+        if answers.dry_run {
+            return Ok(Self {
+                luks: Zeroizing::new(luks.unwrap_or_else(|| "dry-run".into())),
+                wzy: Zeroizing::new(wzy.unwrap_or_else(|| "dry-run".into())),
+                root: Zeroizing::new(root.unwrap_or_else(|| "dry-run".into())),
+            });
+        }
+
+        let tty_ok = unsafe { libc::isatty(0) == 1 };
+        let need =
+            |value: Option<String>, missing: &str, label: &str| -> Result<Zeroizing<String>> {
+                if let Some(v) = value {
+                    return Ok(Zeroizing::new(v));
+                }
+                if answers.progress || !tty_ok {
+                    bail!("{missing}");
+                }
+                prompt_secret_twice(label)
+            };
+
+        let luks = match (answers.encrypt, luks) {
+            (true, None) => need(
+                None,
+                "missing LUKS password: set INSTALLER_LUKS_PASSWORD or run in a TTY",
+                "LUKS passphrase",
+            )?,
+            (_, value) => Zeroizing::new(value.unwrap_or_default()),
+        };
+        let wzy = need(
+            wzy,
+            "missing wzy password: set INSTALLER_WZY_PASSWORD or run in a TTY",
+            "wzy user password",
+        )?;
+        let root = need(
+            root,
+            "missing root password: set INSTALLER_ROOT_PASSWORD or run in a TTY",
+            "root password",
+        )?;
+        Ok(Self { luks, wzy, root })
+    }
+}
+
+/// Prompt twice with echo disabled on /dev/tty (bash `read -s` equivalent).
+fn prompt_secret_twice(label: &str) -> Result<Zeroizing<String>> {
+    let tty = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/tty")
+        .context("cannot open /dev/tty")?;
+    let fd = tty.as_raw_fd();
+    let mut old: libc::termios = unsafe { std::mem::zeroed() };
+    // SAFETY: tcgetattr fills `old` for the open tty fd.
+    if unsafe { libc::tcgetattr(fd, &mut old) } != 0 {
+        bail!("tcgetattr: {}", io::Error::last_os_error());
+    }
+    struct EchoGuard {
+        fd: i32,
+        old: libc::termios,
+    }
+    impl Drop for EchoGuard {
+        fn drop(&mut self) {
+            // SAFETY: restores the termios captured from the same fd.
+            unsafe { libc::tcsetattr(self.fd, libc::TCSANOW, &self.old) };
+        }
+    }
+    let _guard = EchoGuard { fd, old };
+    let mut quiet = old;
+    quiet.c_lflag &= !libc::ECHO;
+    // SAFETY: `quiet` is a valid termios for the same fd.
+    if unsafe { libc::tcsetattr(fd, libc::TCSANOW, &quiet) } != 0 {
+        bail!("tcsetattr: {}", io::Error::last_os_error());
+    }
+
+    loop {
+        let mut tty_write = &tty;
+        write!(tty_write, "{label}: ")?;
+        tty_write.flush()?;
+        let first = read_secret_line(&tty)?;
+        write!(tty_write, "\n{label} (repeat): ")?;
+        tty_write.flush()?;
+        let second = read_secret_line(&tty)?;
+        writeln!(tty_write)?;
+        if !first.is_empty() && *first == *second {
+            return Ok(first);
+        }
+        writeln!(tty_write, "password empty or mismatch; try again")?;
+    }
+}
+
+fn read_secret_line(tty: &File) -> Result<Zeroizing<String>> {
+    let mut reader = BufReader::new(tty);
+    let mut line = String::new();
+    if reader.read_line(&mut line)? == 0 {
+        bail!("cannot read password from /dev/tty");
+    }
+    while line.ends_with(['\n', '\r']) {
+        line.pop();
+    }
+    Ok(Zeroizing::new(line))
+}
+
+struct Installer {
+    answers: Answers,
+    passwords: Passwords,
+    ui: Ui,
+    nix_config: String,
+    workdir: Option<PathBuf>,
+    command_failed: bool,
+    _lock: Option<File>,
+    _cleanup: CleanupKeys,
+}
+
+/// Remove cached secrets on exit, including error paths (bash EXIT trap).
+struct CleanupKeys;
+
+impl Drop for CleanupKeys {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(LUKS_KEYFILE);
+        let _ = fs::remove_file(AGE_KEYFILE);
+    }
+}
+
+impl Installer {
+    fn new(answers: Answers) -> Result<Self> {
+        let ui = Ui::new(answers.progress, &answers.log)?;
+        let passwords = Passwords::new(&answers)?;
+        let nix_config = build_nix_config();
+        Ok(Self {
+            answers,
+            passwords,
+            ui,
+            nix_config,
+            workdir: None,
+            command_failed: false,
+            _lock: None,
+            _cleanup: CleanupKeys,
+        })
+    }
+
+    fn run(&mut self) -> Result<()> {
+        self.step_start("preflight", "Preflight checks")?;
+        self.preflight()?;
+        self.step_done("preflight")?;
+
+        self.step_start("validate", "Validate answers")?;
+        self.validate_answers()?;
+        self.step_done("validate")?;
+
+        self.step_start("prepare", "Prepare configuration")?;
+        self.take_lock()?;
+        let workdir = self.make_workdir()?;
+        self.ui
+            .log(&format!("workdir (tmpfs): {}", workdir.display()))?;
+        self.copy_src()?;
+        let host_dir = workdir.join("hosts").join(&self.answers.hostname);
+        self.make_host_dir(&host_dir)?;
+        self.write_settings(&host_dir.join("settings.nix"), true)?;
+        self.step_done("prepare")?;
+
+        self.step_start("facter", "Detect hardware (nixos-facter)")?;
+        self.run_cmd(
+            "nixos-facter",
+            &[
+                "-o".into(),
+                path_str(&host_dir.join("hardware-report.json")),
+            ],
+        )?;
+        self.step_done("facter")?;
+
+        self.step_start("eval", "Pre-wipe evaluation")?;
+        self.ui.log(&format!(
+            "pre-wipe eval check (nixosConfigurations.{})",
+            self.answers.hostname
+        ))?;
+        self.run_cmd(
+            "nix",
+            &[
+                "eval".into(),
+                "--raw".into(),
+                format!(
+                    "{}#nixosConfigurations.{}.config.system.build.toplevel.drvPath",
+                    workdir.display(),
+                    self.answers.hostname
+                ),
+            ],
+        )?;
+        self.step_done("eval")?;
+
+        if self.answers.dry_run {
+            self.dry_run(&workdir)?;
+            return Ok(());
+        }
+
+        self.step_start("disko", "Partition & format (disko)")?;
+        self.write_luks_keyfile()?;
+        self.run_cmd(
+            "disko",
+            &[
+                "--flake".into(),
+                format!("{}#{}", workdir.display(), self.answers.hostname),
+                "--mode".into(),
+                "destroy,format,mount".into(),
+                "--yes-wipe-all-disks".into(),
+            ],
+        )?;
+        self.step_done("disko")?;
+
+        self.step_start("target", "Copy config to target")?;
+        self.run_cmd(
+            "install",
+            &[
+                "-d".into(),
+                "-m".into(),
+                "755".into(),
+                "/mnt/etc/nixos".into(),
+            ],
+        )?;
+        self.run_cmd(
+            "cp",
+            &[
+                "-a".into(),
+                format!("{}/.", workdir.display()),
+                "/mnt/etc/nixos/".into(),
+            ],
+        )?;
+        self.write_settings(
+            Path::new(&format!(
+                "/mnt/etc/nixos/hosts/{}/settings.nix",
+                self.answers.hostname
+            )),
+            false,
+        )?;
+        self.step_done("target")?;
+
+        if self.answers.mesh {
+            self.step_start("agekey", "Copy age key")?;
+            self.copy_age_key()?;
+            self.step_done("agekey")?;
+        }
+
+        self.step_start("install", "Install system (nixos-install)")?;
+        self.run_cmd(
+            "nixos-install",
+            &[
+                "--flake".into(),
+                format!("/mnt/etc/nixos#{}", self.answers.hostname),
+                "--no-root-passwd".into(),
+            ],
+        )?;
+        self.step_done("install")?;
+
+        self.step_start("passwords", "Set user passwords")?;
+        self.ui
+            .log("setting wzy / root passwords (nixos-enter + chpasswd)")?;
+        let input = Zeroizing::new(format!(
+            "wzy:{}\nroot:{}\n",
+            self.passwords.wzy.as_str(),
+            self.passwords.root.as_str()
+        ));
+        self.run_with_input(
+            "nixos-enter",
+            &[
+                "--root".into(),
+                "/mnt".into(),
+                "-c".into(),
+                "chpasswd".into(),
+            ],
+            input.as_bytes(),
+        )?;
+        self.step_done("passwords")?;
+
+        if self.answers.export_home {
+            self.step_start("export", "Export config repo")?;
+            self.export_home_repo()?;
+            self.step_done("export")?;
+        } else {
+            self.step_skip("export", "Export config repo")?;
+        }
+
+        self.step_start("cleanup", "Unmount & finish")?;
+        self.run_cmd("sync", &[])?;
+        self.run_cmd("umount", &["-R".into(), "/mnt".into()])?;
+        if self.answers.encrypt && !self.close_cryptroot() {
+            self.ui
+                .warn("failed to close cryptroot (may still be in use); reboot will clean up");
+        }
+        self.step_done("cleanup")?;
+
+        self.ui.done(true, "")?;
+        self.ui.log(&format!(
+            "installation complete: hostname={}, LUKS={}, mesh={}",
+            self.answers.hostname, self.answers.encrypt, self.answers.mesh
+        ))?;
+        self.ui.log(&format!(
+            "target system config kept in /etc/nixos/hosts/{} (flake attr: {});",
+            self.answers.hostname, self.answers.hostname
+        ))?;
+        self.ui.log(&format!(
+            "future upgrades: sudo nixos-rebuild switch --flake /etc/nixos#{}",
+            self.answers.hostname
+        ))?;
+        if self.answers.mesh {
+            self.ui.log(&format!(
+                "first boot auto-decrypts secrets and starts mihomo / EasyTier (IP {})",
+                self.answers.mesh_ipv4
+            ))?;
+        }
+        Ok(())
+    }
+
+    fn dry_run(&mut self, workdir: &Path) -> Result<()> {
+        let out = match capture_stdout(
+            &self.nix_config,
+            "disko",
+            &[
+                "--dry-run".into(),
+                "--flake".into(),
+                format!("{}#{}", workdir.display(), self.answers.hostname),
+                "--mode".into(),
+                "destroy,format,mount".into(),
+            ],
+        ) {
+            Ok(out) => out,
+            Err(e) => {
+                self.command_failed = true;
+                return Err(e);
+            }
+        };
+        let cmd = out.lines().last().unwrap_or("").trim();
+        self.ui.log(&format!("dry-run: disko would run {cmd}"))?;
+        let mut script =
+            File::open(cmd).with_context(|| format!("disko did not write a script: {cmd}"))?;
+        let mut text = String::new();
+        script.read_to_string(&mut text)?;
+        self.ui.append_log(&text)?;
+        self.ui
+            .log("dry-run: full script written to the log; no disk changes made.")?;
+        self.ui
+            .log("real install next steps: disko destroy,format,mount -> copy to /mnt/etc/nixos")?;
+        self.ui.log(
+            "  -> copy age key (mesh) -> nixos-install -> chpasswd -> export ~/nixos-config -> umount",
+        )?;
+        self.ui.done(true, "dry-run complete")
+    }
+
+    fn preflight(&mut self) -> Result<()> {
+        if unsafe { libc::geteuid() } != 0 {
+            bail!("need root; run with sudo");
+        }
+        if std::env::consts::ARCH != "x86_64" {
+            bail!("x86_64 only");
+        }
+        if !Path::new("/sys/firmware/efi").exists() {
+            bail!("UEFI only; boot the live ISO in UEFI mode");
+        }
+        let fstype = run_stdout("findmnt", &["-nro", "FSTYPE", "/"]).unwrap_or_default();
+        match fstype.as_str() {
+            "overlay" | "squashfs" | "iso9660" | "tmpfs" | "ramfs" => {}
+            _ if std::env::var("INSTALLER_ALLOW_INSTALLED").as_deref() == Ok("1") => {
+                self.ui.warn(
+                    "INSTALLER_ALLOW_INSTALLED=1: running on an installed system (testing/dry-run only)",
+                );
+            }
+            _ => bail!("/ is {fstype}, not a live environment; boot the official NixOS live ISO"),
+        }
+        if !self.answers.dry_run && is_mounted("/mnt") {
+            bail!("/mnt is mounted; umount -R /mnt first");
+        }
+        for cmd in [
+            "nix",
+            "curl",
+            "lsblk",
+            "findmnt",
+            "jq",
+            "nixos-facter",
+            "disko",
+            "nixos-install",
+            "nixos-enter",
+            "cryptsetup",
+            "tar",
+        ] {
+            require_cmd(cmd)?;
+        }
+        if self.answers.mesh {
+            require_cmd("age")?;
+            require_cmd("age-keygen")?;
+        }
+        if let Some(kib) = read_mem_total_kib()
+            && kib < 8 * 1024 * 1024
+        {
+            self.ui.warn(&format!(
+                "RAM < 8 GiB ({kib} KiB): the live /nix tmpfs may OOM; see docs/install-real-hardware.md for the zram workaround"
+            ));
+        }
+        let (net_ok, _) = network_check();
+        if !net_ok {
+            bail!("no network; run nmtui to connect first");
+        }
+        self.ui.log(&format!(
+            "preflight passed (live={fstype}, UEFI, x86_64, network OK)"
+        ))
+    }
+
+    fn validate_answers(&mut self) -> Result<()> {
+        let hostname = self.answers.hostname.clone();
+        let disk = self.answers.disk.clone();
+        let mesh = self.answers.mesh;
+        let mesh_ipv4 = self.answers.mesh_ipv4.clone();
+        let encrypt = self.answers.encrypt;
+        if !hostname_valid(&hostname) {
+            bail!("invalid hostname: {hostname}");
+        }
+        if let Err(msg) = validate_disk(Some(&disk)) {
+            bail!("{msg}");
+        }
+        if mesh {
+            if mesh_ipv4.is_empty() {
+                bail!("mesh requires an EasyTier static IPv4 (CIDR)");
+            }
+            if !ipv4_valid(&mesh_ipv4) {
+                bail!("invalid mesh IPv4 (need a usable host address in CIDR form): {mesh_ipv4}");
+            }
+            if let Some(owner) = reserved_owner(&mesh_ipv4)
+                && hostname != owner
+            {
+                self.ui.warn(&format!(
+                    "mesh IPv4 {mesh_ipv4} may clash with existing nodes (convention: wujie14=.1 / vm=.2 / Arch=.3)"
+                ));
+            }
+            self.validate_age_key()?;
+        }
+        if mesh && !encrypt {
+            self.ui.warn(
+                "mesh=true with LUKS disabled: the age key and mesh secrets will be stored unencrypted on disk",
+            );
+        }
+        Ok(())
+    }
+
+    /// check_age_key plus caching to /run before the disk is wiped.
+    fn validate_age_key(&mut self) -> Result<()> {
+        check_age_key(Some(&self.answers.age_key)).map_err(anyhow::Error::msg)?;
+        let pubkey = run_stdout("age-keygen", &["-y", &self.answers.age_key])
+            .ok_or_else(|| anyhow::anyhow!("cannot read age public key"))?;
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(RUN_DIR)?;
+        fs::set_permissions(RUN_DIR, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+        fs::copy(&self.answers.age_key, AGE_KEYFILE)?;
+        fs::set_permissions(
+            AGE_KEYFILE,
+            std::os::unix::fs::PermissionsExt::from_mode(0o600),
+        )?;
+        self.answers.age_key = AGE_KEYFILE.to_string();
+        self.ui.log(&format!(
+            "age key verified (pub {pubkey}, decrypts all secrets; cached in {AGE_KEYFILE})"
+        ))
+    }
+
+    fn take_lock(&mut self) -> Result<()> {
+        let file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(LOCK_FILE)?;
+        // SAFETY: flock on a valid open fd; the lock is released when the
+        // process exits and the file is closed.
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+            bail!("another installer instance is running ({LOCK_FILE})");
+        }
+        self._lock = Some(file);
+        Ok(())
+    }
+
+    fn make_workdir(&mut self) -> Result<PathBuf> {
+        for attempt in 0..100u64 {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.subsec_nanos() as u64)
+                .unwrap_or(0);
+            let path = PathBuf::from(format!(
+                "/run/nixos-installer.{:x}{:x}",
+                std::process::id(),
+                nanos ^ attempt
+            ));
+            match fs::DirBuilder::new().mode(0o700).create(&path) {
+                Ok(()) => {
+                    self.workdir = Some(path.clone());
+                    return Ok(path);
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e).context("create workdir"),
+            }
+        }
+        bail!("cannot create a work directory under /run")
+    }
+
+    fn copy_src(&mut self) -> Result<()> {
+        let src = &self.answers.src;
+        if !src.join("flake.nix").is_file() {
+            bail!(
+                "{} is not the config repo (missing flake.nix)",
+                src.display()
+            );
+        }
+        let workdir = self.workdir()?;
+        let status = Command::new("cp")
+            .arg("-a")
+            .arg(src.join("."))
+            .arg(workdir)
+            .status()?;
+        if !status.success() {
+            bail!("failed to copy {} to {}", src.display(), workdir.display());
+        }
+        for dir in [".git", ".direnv", "result"] {
+            let path = workdir.join(dir);
+            if path.is_dir() {
+                let _ = fs::remove_dir_all(&path);
+            } else {
+                let _ = fs::remove_file(&path);
+            }
+        }
+        Ok(())
+    }
+
+    fn make_host_dir(&mut self, dest: &Path) -> Result<()> {
+        let template = self.workdir()?.join("hosts/installer");
+        if !template.is_dir() {
+            bail!("installer template missing: {}", template.display());
+        }
+        if dest == template {
+            return Ok(());
+        }
+        let _ = fs::remove_dir_all(dest);
+        fs::create_dir_all(dest)?;
+        for name in ["default.nix", "hardware.nix", "disk.nix"] {
+            let status = Command::new("cp")
+                .arg("-a")
+                .arg(template.join(name))
+                .arg(dest)
+                .status()?;
+            if !status.success() {
+                bail!("failed to copy template {}", template.join(name).display());
+            }
+        }
+        Ok(())
+    }
+
+    fn write_settings(&mut self, dest: &Path, with_keyfile: bool) -> Result<()> {
+        let a = &self.answers;
+        let mesh_import = if a.mesh {
+            "  imports = [ ../../profiles/mesh.nix ];\n\n"
+        } else {
+            ""
+        };
+        let mesh_ipv4 = if a.mesh {
+            format!("\n    meshIpv4 = \"{}\";", a.mesh_ipv4)
+        } else {
+            String::new()
+        };
+        let keyfile = if with_keyfile && a.encrypt {
+            format!("\n    luksKeyFile = \"{LUKS_KEYFILE}\";")
+        } else {
+            String::new()
+        };
+        let content = format!(
+            "# 由 NixOS 交互式安装器生成（{}）。不含密码与 age key 内容。
+# 重新安装会覆盖；日常修改请直接编辑本文件后 nixos-rebuild。
+{{ ... }}:
+{{
+{mesh_import}  networking.hostName = \"{}\";
+
+  installer = {{
+    disk = \"{}\";
+    encrypt = {};
+    mesh = {};{mesh_ipv4}{keyfile}
+  }};
+}}
+",
+            rfc3339_now(),
+            a.hostname,
+            a.disk,
+            a.encrypt,
+            a.mesh
+        );
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(dest, content).with_context(|| format!("write {}", dest.display()))
+    }
+
+    fn write_luks_keyfile(&mut self) -> Result<()> {
+        if !self.answers.encrypt {
+            return Ok(());
+        }
+        fs::create_dir_all(RUN_DIR)?;
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(LUKS_KEYFILE)?;
+        file.write_all(self.passwords.luks.as_bytes())?;
+        Ok(())
+    }
+
+    fn copy_age_key(&mut self) -> Result<()> {
+        self.run_cmd(
+            "install",
+            &[
+                "-d".into(),
+                "-m".into(),
+                "700".into(),
+                "-o".into(),
+                "root".into(),
+                "-g".into(),
+                "root".into(),
+                "/mnt/var/lib/age".into(),
+            ],
+        )?;
+        self.run_cmd(
+            "install",
+            &[
+                "-m".into(),
+                "600".into(),
+                "-o".into(),
+                "root".into(),
+                "-g".into(),
+                "root".into(),
+                self.answers.age_key.clone(),
+                "/mnt/var/lib/age/keys.txt".into(),
+            ],
+        )?;
+        self.ui
+            .log("age key copied to /mnt/var/lib/age/keys.txt (0600 root:root)")
+    }
+
+    fn export_home_repo(&mut self) -> Result<()> {
+        let dst = Path::new("/mnt/home/wzy/nixos-config");
+        let src_host = Path::new("/mnt/etc/nixos/hosts").join(&self.answers.hostname);
+        if !src_host.is_dir() {
+            self.ui.warn(&format!(
+                "generated host dir missing: {}",
+                src_host.display()
+            ));
+            return Ok(());
+        }
+        if let Err(e) = self.run_cmd(
+            "install",
+            &[
+                "-d".into(),
+                "-m".into(),
+                "755".into(),
+                "/mnt/home/wzy".into(),
+            ],
+        ) {
+            self.ui.warn(&format!("{e:#}"));
+            return Ok(());
+        }
+        if dst.join("flake.nix").exists() {
+            self.ui.warn(&format!(
+                "{} already exists; only updating hosts/{}",
+                dst.display(),
+                self.answers.hostname
+            ));
+        } else {
+            if let Err(e) = self.run_cmd(
+                "install",
+                &["-d".into(), "-m".into(), "755".into(), path_str(dst)],
+            ) {
+                self.ui.warn(&format!("{e:#}"));
+                return Ok(());
+            }
+            let src = self.answers.src.join(".");
+            if let Err(e) = self.run_cmd("cp", &["-a".into(), path_str(&src), path_str(dst)]) {
+                self.ui.warn(&format!(
+                    "failed to copy repo to {}; generated host remains in {}: {e:#}",
+                    dst.display(),
+                    src_host.display()
+                ));
+                return Ok(());
+            }
+        }
+        if let Err(e) = self.run_cmd(
+            "install",
+            &[
+                "-d".into(),
+                "-m".into(),
+                "755".into(),
+                path_str(&dst.join("hosts")),
+            ],
+        ) {
+            self.ui.warn(&format!("{e:#}"));
+            return Ok(());
+        }
+        let target_host = dst.join("hosts").join(&self.answers.hostname);
+        let _ = fs::remove_dir_all(&target_host);
+        if let Err(e) = self.run_cmd(
+            "cp",
+            &["-a".into(), path_str(&src_host), path_str(&target_host)],
+        ) {
+            self.ui.warn(&format!("{e:#}"));
+            return Ok(());
+        }
+
+        let status = Command::new("nixos-enter")
+            .args([
+                "--root",
+                "/mnt",
+                "-c",
+                "chown -R wzy /home/wzy/nixos-config",
+            ])
+            .output();
+        let ok = status
+            .as_ref()
+            .map(|out| out.status.success())
+            .unwrap_or(false);
+        if let Ok(out) = status {
+            let _ = self.ui.append_bytes(&out.stdout);
+            let _ = self.ui.append_bytes(&out.stderr);
+        }
+        if !ok {
+            self.ui.warn(
+                "failed to chown /home/wzy/nixos-config; run: sudo chown -R wzy /home/wzy/nixos-config",
+            );
+        }
+        self.ui.log(&format!(
+            "repo copied to /home/wzy/nixos-config with hosts/{} (review and git commit/push)",
+            self.answers.hostname
+        ))
+    }
+
+    fn close_cryptroot(&mut self) -> bool {
+        let out = Command::new("cryptsetup")
+            .args(["close", "cryptroot"])
+            .output();
+        let ok = out.as_ref().map(|o| o.status.success()).unwrap_or(false);
+        if let Ok(out) = out {
+            let _ = self.ui.append_bytes(&out.stdout);
+            let _ = self.ui.append_bytes(&out.stderr);
+        }
+        ok
+    }
+
+    fn run_cmd(&mut self, program: &str, args: &[String]) -> Result<()> {
+        let result = self.run_cmd_inner(program, args);
+        if result.is_err() {
+            self.command_failed = true;
+        }
+        result
+    }
+
+    fn run_cmd_inner(&mut self, program: &str, args: &[String]) -> Result<()> {
+        self.ui.log(&format!(
+            "$ {}{}",
+            program,
+            if args.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", args.join(" "))
+            }
+        ))?;
+        let mut cmd = Command::new(program);
+        cmd.args(args).env("NIX_CONFIG", &self.nix_config);
+        let (mut child, mut reader) = spawn_merged(cmd)?;
+        let step = self.ui.current_step.clone();
+        let Ui { out, log, .. } = &mut self.ui;
+        if self.answers.progress {
+            let mut relay = Relay::new(step);
+            relay.stream(&mut reader, out, log)?;
+        } else {
+            stream_raw(&mut reader, out, log)?;
+        }
+        let status = child.wait()?;
+        check_status(program, status)
+    }
+
+    fn run_with_input(&mut self, program: &str, args: &[String], input: &[u8]) -> Result<()> {
+        let result = self.run_with_input_inner(program, args, input);
+        if result.is_err() {
+            self.command_failed = true;
+        }
+        result
+    }
+
+    fn run_with_input_inner(&mut self, program: &str, args: &[String], input: &[u8]) -> Result<()> {
+        let mut cmd = Command::new(program);
+        cmd.args(args)
+            .env("NIX_CONFIG", &self.nix_config)
+            .stdin(Stdio::piped());
+        let (mut child, mut reader) = spawn_merged(cmd)?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(input)?;
+        }
+        let Ui { out, log, .. } = &mut self.ui;
+        if self.answers.progress {
+            stream_to_log(&mut reader, log)?;
+        } else {
+            stream_raw(&mut reader, out, log)?;
+        }
+        let status = child.wait()?;
+        check_status(program, status)
+    }
+
+    fn workdir(&self) -> Result<&Path> {
+        self.workdir.as_deref().context("workdir not created yet")
+    }
+
+    fn step_start(&mut self, id: &str, label: &str) -> Result<()> {
+        self.ui.step_start(id, label)
+    }
+
+    fn step_done(&mut self, id: &str) -> Result<()> {
+        self.ui.step_done(id)
+    }
+
+    fn step_skip(&mut self, id: &str, label: &str) -> Result<()> {
+        self.ui.step_skip(id, label)
+    }
+
+    fn on_error(&mut self, err: &anyhow::Error) {
+        let log = self.answers.log.display();
+        // Explicit `die`-style failures (validation/preflight) surface their
+        // message; a failed external command gets the generic scene text,
+        // matching backend.sh's ERR trap.
+        let msg = if self.command_failed {
+            let _ = writeln!(
+                io::stderr(),
+                "\nInstallation failed (exit code 1). Log: {log}"
+            );
+            let workdir = self
+                .workdir
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "<not created>".to_string());
+            let _ = writeln!(
+                io::stderr(),
+                "Scene preserved: /mnt not auto-umounted, workdir {workdir} kept."
+            );
+            let _ = writeln!(
+                io::stderr(),
+                "After investigating, clean up manually: umount -R /mnt; cryptsetup close cryptroot"
+            );
+            let _ = writeln!(
+                io::stderr(),
+                "Do NOT reboot directly; fix the issue and re-run the installer."
+            );
+            format!("installation failed (exit 1); log: {log}")
+        } else {
+            format!("{err:#}")
+        };
+        let _ = writeln!(io::stderr(), "error: {err:#}");
+        let _ = writeln!(self.ui.log, "[{}] error: {err:#}", timestamp());
+        let _ = self.ui.log.flush();
+        let _ = self.ui.done(false, &msg);
+    }
+}
+
+struct Ui {
+    progress: bool,
+    current_step: String,
+    out: BufWriter<io::Stdout>,
+    log: BufWriter<File>,
+}
+
+impl Ui {
+    fn new(progress: bool, log_path: &Path) -> Result<Self> {
+        let log = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log_path)
+            .with_context(|| format!("open log {}", log_path.display()))?;
+        Ok(Self {
+            progress,
+            current_step: String::new(),
+            out: BufWriter::new(io::stdout()),
+            log: BufWriter::new(log),
+        })
+    }
+
+    fn log(&mut self, msg: &str) -> Result<()> {
+        let line = format!("[{}] {msg}", timestamp());
+        writeln!(self.log, "{line}")?;
+        self.log.flush()?;
+        if self.progress {
+            writeln!(self.out, "{}", json!({"type": "log", "line": line}))?;
+        } else {
+            writeln!(self.out, "{line}")?;
+        }
+        self.out.flush()?;
+        Ok(())
+    }
+
+    fn warn(&self, msg: &str) {
+        eprintln!("warning: {msg}");
+    }
+
+    fn append_log(&mut self, text: &str) -> Result<()> {
+        write!(self.log, "{text}")?;
+        self.log.flush()?;
+        Ok(())
+    }
+
+    fn append_bytes(&mut self, bytes: &[u8]) -> Result<()> {
+        self.log.write_all(bytes)?;
+        self.log.flush()?;
+        Ok(())
+    }
+
+    fn step_start(&mut self, id: &str, label: &str) -> Result<()> {
+        self.current_step = id.to_string();
+        self.emit(json!({"type": "step", "id": id, "label": label, "state": "start"}))
+    }
+
+    fn step_done(&mut self, id: &str) -> Result<()> {
+        self.current_step.clear();
+        self.emit(json!({"type": "step", "id": id, "state": "done"}))
+    }
+
+    fn step_skip(&mut self, id: &str, label: &str) -> Result<()> {
+        self.emit(json!({"type": "step", "id": id, "label": label, "state": "skip"}))
+    }
+
+    fn done(&mut self, ok: bool, msg: &str) -> Result<()> {
+        self.emit(json!({"type": "done", "ok": ok, "msg": msg}))
+    }
+
+    fn emit(&mut self, event: Value) -> Result<()> {
+        if !self.progress {
+            return Ok(());
+        }
+        writeln!(self.out, "{}", serde_json::to_string(&event)?)?;
+        self.out.flush()?;
+        Ok(())
+    }
+}
+
+/// Spawn with stdout+stderr merged into one pipe (bash `2>&1 | ...`).
+fn spawn_merged(mut cmd: Command) -> Result<(Child, File)> {
+    let mut fds = [0i32; 2];
+    // SAFETY: pipe2 writes exactly two fds; O_CLOEXEC keeps copies from
+    // leaking into grandchildren and delaying EOF.
+    if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+        bail!("pipe: {}", io::Error::last_os_error());
+    }
+    let (read_fd, write_fd) = (fds[0], fds[1]);
+    // SAFETY: dup a valid fd; the duplicate is handed to Stdio.
+    let write2 = unsafe { libc::dup(write_fd) };
+    if write2 < 0 {
+        // SAFETY: both fds were created above.
+        unsafe { libc::close(read_fd) };
+        unsafe { libc::close(write_fd) };
+        bail!("dup: {}", io::Error::last_os_error());
+    }
+    // SAFETY: ownership of both write fds moves into Stdio.
+    cmd.stdout(unsafe { Stdio::from_raw_fd(write_fd) })
+        .stderr(unsafe { Stdio::from_raw_fd(write2) });
+    match cmd.spawn() {
+        Ok(child) => {
+            // The Command keeps its Stdio fds open in the parent; drop it so
+            // the read end sees EOF once the child (and its children) exit.
+            drop(cmd);
+            // SAFETY: read_fd is valid and now owned by File.
+            Ok((child, unsafe { File::from_raw_fd(read_fd) }))
+        }
+        Err(e) => {
+            // SAFETY: read_fd is still open; the Stdio fds are dropped with
+            // the command configuration.
+            unsafe { libc::close(read_fd) };
+            Err(e).context("spawn command")
+        }
+    }
+}
+
+fn stream_raw<R: Read, O: Write, L: Write>(reader: &mut R, out: &mut O, log: &mut L) -> Result<()> {
+    let mut buf = [0u8; 8192];
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            return Ok(());
+        }
+        out.write_all(&buf[..n])?;
+        log.write_all(&buf[..n])?;
+        out.flush()?;
+        log.flush()?;
+    }
+}
+
+fn stream_to_log<R: Read, L: Write>(reader: &mut R, log: &mut L) -> Result<()> {
+    let mut buf = [0u8; 8192];
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            return Ok(());
+        }
+        log.write_all(&buf[..n])?;
+        log.flush()?;
+    }
+}
+
+fn check_status(program: &str, status: ExitStatus) -> Result<()> {
+    if status.success() {
+        Ok(())
+    } else {
+        bail!("{program} failed ({status})")
+    }
+}
+
+fn capture_stdout(nix_config: &str, program: &str, args: &[String]) -> Result<String> {
+    let out = Command::new(program)
+        .args(args)
+        .env("NIX_CONFIG", nix_config)
+        .output()
+        .with_context(|| format!("run {program}"))?;
+    if !out.status.success() {
+        bail!(
+            "{program} failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+fn require_cmd(name: &str) -> Result<()> {
+    if command_exists(name) {
+        Ok(())
+    } else {
+        bail!("missing {name}; run inside 'nix develop .#installer'")
+    }
+}
+
+fn is_mounted(path: &str) -> bool {
+    Command::new("mountpoint")
+        .arg("-q")
+        .arg(path)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+fn build_nix_config() -> String {
+    let existing = std::env::var("NIX_CONFIG").unwrap_or_default();
+    format!(
+        "{existing}
+experimental-features = nix-command flakes
+substituters = https://mirrors.ustc.edu.cn/nix-channels/store https://mirror.nju.edu.cn/nix-channels/store https://cache.nixos.org
+connect-timeout = 5
+stalled-download-timeout = 30
+download-attempts = 3"
+    )
+}
+
+fn reserved_owner(cidr: &str) -> Option<&'static str> {
+    for (suffix, owner) in [(".1/24", "wujie14"), (".2/24", "vm"), (".3/24", "Arch")] {
+        if cidr.ends_with(suffix) {
+            return Some(owner);
+        }
+    }
+    None
+}
+
+fn path_str(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+/// `date -Is`: local time with numeric offset.
+fn rfc3339_now() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0) as libc::time_t;
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    // SAFETY: localtime_r writes into `tm`; secs is a valid time_t.
+    unsafe { libc::localtime_r(&secs, &mut tm) };
+    let offset = tm.tm_gmtoff;
+    let sign = if offset < 0 { '-' } else { '+' };
+    let offset = offset.abs();
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{}{:02}:{:02}",
+        tm.tm_year + 1900,
+        tm.tm_mon + 1,
+        tm.tm_mday,
+        tm.tm_hour,
+        tm.tm_min,
+        tm.tm_sec,
+        sign,
+        offset / 3600,
+        (offset % 3600) / 60
+    )
+}
+
+fn print_help() {
+    println!("usage: loom [--backend PATH]");
+    println!("       loom list-disks|preflight|validate|plan ...");
+    println!("       loom --config FILE [--dry-run] [--progress] [--yes-erase] ...");
+    println!("  --backend PATH  TUI backend executable (default: $LOOM_BACKEND or");
+    println!("                  ~/nixos-config/installer/bin/loom)");
+    println!("  --config FILE   unattended install (see installer/example-config.json)");
+    println!("  --dry-run       evaluate only; no disk changes");
+    println!("  --progress      emit JSONL events on stdout");
+    println!("  -V, --version   print version");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn norm_bool_matches_backend_parser() {
+        for (value, want) in [
+            ("true", true),
+            ("yes", true),
+            ("1", true),
+            ("false", false),
+            ("no", false),
+            ("0", false),
+        ] {
+            assert_eq!(norm_bool(value).unwrap(), want, "{value}");
+        }
+        assert!(norm_bool("maybe").is_err());
+    }
+
+    #[test]
+    fn field_defaults_like_jq() {
+        let config = json!({"disk": false, "hostname": null, "meshIpv4": "10.0.0.2/24"});
+        assert_eq!(field(&config, "disk"), None);
+        assert_eq!(field(&config, "hostname"), None);
+        assert_eq!(field(&config, "meshIpv4").as_deref(), Some("10.0.0.2/24"));
+    }
+
+    #[test]
+    fn reserved_mesh_owners() {
+        assert_eq!(reserved_owner("10.0.0.1/24"), Some("wujie14"));
+        assert_eq!(reserved_owner("10.0.0.2/24"), Some("vm"));
+        assert_eq!(reserved_owner("10.0.0.3/24"), Some("Arch"));
+        assert_eq!(reserved_owner("10.0.0.4/24"), None);
+    }
+
+    #[test]
+    fn merged_output_keeps_stdout_and_stderr() {
+        let mut cmd = Command::new("bash");
+        cmd.args(["-c", "echo out; echo err >&2"]);
+        let (mut child, mut reader) = spawn_merged(cmd).unwrap();
+        let mut merged = String::new();
+        reader.read_to_string(&mut merged).unwrap();
+        assert!(child.wait().unwrap().success());
+        assert!(merged.contains("out"), "{merged}");
+        assert!(merged.contains("err"), "{merged}");
+    }
+
+    #[test]
+    fn rfc3339_has_offset() {
+        let now = rfc3339_now();
+        assert_eq!(now.len(), 25, "{now}");
+        assert!(matches!(&now[19..20], "+" | "-"), "{now}");
+        assert_eq!(&now[22..23], ":");
+    }
+}

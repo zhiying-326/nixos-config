@@ -27,9 +27,9 @@ jobs:
       - name: Check dead code
         run: nix develop -c deadnix --fail $(git ls-files '*.nix')
       - name: Shellcheck installer scripts
-        run: nix develop -c shellcheck -x install.sh installer/*.sh installer/lib/*.sh
+        run: nix develop -c shellcheck -x install.sh installer/*.sh
       - name: Installer regression tests
-        run: nix develop .#installer -c bash -c 'bash installer/test-progress.sh && bash installer/test-frontend.sh && bash installer/test-backend.sh'
+        run: nix develop .#installer -c bash -c 'bash installer/test-frontend.sh && bash installer/test-backend.sh'
 
   loom:
     runs-on: ubuntu-latest
