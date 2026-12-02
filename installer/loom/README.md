@@ -3,20 +3,23 @@
 > weave your system —— 把磁盘、配置、密钥……编织成一台可用的系统。
 
 Loom 是 [nixos-config](https://github.com/zhiying-326/nixos-config) 安装器的
-**ratatui 前端**，用来替代 gum TUI。用 Rust 写，练手 ratatui，同时给安装过程
-更好的体验（安装进度面板：步骤清单 + 进度条 + 滚动日志，不再交还终端干等）。
+**ratatui 前端**，用 Rust 写，给安装过程更好的体验（步骤清单 + 进度条 +
+滚动日志，不再交还终端干等）。
+
+> 2026-12-02 起 Loom 已并入 nixos-config 仓库的 `installer/loom/`
+> （subtree 合并，保留全部 git 历史）；原独立仓库已归档。
 
 ## 定位（明确边界）
 
 - **只做 nixos-config 的安装前端**，不做"通用安装器"，不接其他配置，不支持 Arch。
-- 新功能与 nixos-config 仓库**协同改动**（前端 + 后端协议一起演进）。
+- 前端与后端（`installer/backend.sh`）在同一仓库、同一 commit 下演进。
 - NixOS 配置高度私人化，"适配任意 flake"是伪命题；Loom 的复用性体现在
   前端/协议层，而非吞下任意配置。
 
 ## 架构
 
 ```text
-Loom（本仓库，ratatui 前端）
+Loom（installer/loom/，ratatui 前端）
   ├─ 问卷渲染 / 即时校验 / 密码掩码 / 进度面板
   ├─ M3：主题化 UI（阶段面包屑 / 磁盘卡片 / 密码强度计 / 环境面板）+ dry-run
   └─ 通过后端协议调用 ↓
@@ -58,25 +61,33 @@ memory 不足仅黄色警告；`r` 重跑校验 + 环境检查，`d` 切换 dry-
 
 ## 运行
 
+在 nixos-config 仓库根目录：
+
 ```bash
-nix develop -c cargo run                 # 默认后端 ~/nixos-config/installer/backend.sh
-nix build .#loom-static                  # 全静态 musl 二进制，任意 live ISO 直接跑
+nix build .#loom-static          # 全静态 musl 二进制（result/bin/loom）
+./installer/update-loom.sh       # 重建并覆盖仓库携带的 installer/bin/loom
+./installer/bin/loom --backend ./installer/backend.sh   # 用仓库自带二进制直接跑
 ```
 
-live ISO 上最简入口（nixos-config 仓库携带本项目的静态二进制，前后端同 commit）：
+开发运行（默认后端 `~/nixos-config/installer/backend.sh`）：
+
+```bash
+cd installer/loom
+nix develop ../..#loom -c cargo run -- --backend ../backend.sh
+```
+
+live ISO 上最简入口：
 
 ```bash
 curl -fsSL https://zhiying-326.github.io/nix | sudo bash
 ```
 
-手动跑：`nix develop .#installer -c loom --backend …/backend.sh`
-（低内存 live 环境先 `mount -o remount,size=10G /nix/.rw-store` + zram swap；
-installer shell 自 2026-11-30 起不再含 gum）。
+低内存 live 环境先 `mount -o remount,size=10G /nix/.rw-store` + zram swap。
 
 控制台字体：install.sh 与 **Loom 自身**都会在真实 VT 上尝试 `setfont` 加载
 backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆盖
-路径）；pty（图形终端 / ssh）上静默跳过。因此手动 `nix develop -c loom` 也
-能拿到 ╭╮╰╯/✓✗ 字形，不必经过 install.sh。
+路径）；pty（图形终端 / ssh）上静默跳过。因此手动运行仓库自带二进制也能
+拿到 ╭╮╰╯/✓✗ 字形，不必经过 install.sh。
 
 ## 路线
 
@@ -115,11 +126,15 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
 ## 开发 / 验证
 
 ```bash
+cd installer/loom
 cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
-nix build && nix flake check --no-build
 cargo build && python3 scripts/smoke-drive.py          # 无头全流程冒烟（假后端）
 python3 scripts/smoke-drive.py --fail                  # 失败路径：面板停留 + 错误日志
 python3 scripts/smoke-drive.py --dry-run               # dry-run：免 ERASE，5 步评估
+
+# 在仓库根目录：
+nix flake check --no-build
+nix build .#loom-static
 ```
 
 测试靶：`~/Projects/nixos-minimal`（nixos-config 结构精简版，装得快）+

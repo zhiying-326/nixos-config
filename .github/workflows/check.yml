@@ -17,6 +17,11 @@ jobs:
         run: nix flake check --no-build
       - name: Evaluate installer fixture
         run: ./installer/ci-eval.sh
+      - name: Bundled Loom binary matches source
+        run: |
+          want=$(sed -n 's/^version = "\(.*\)"/\1/p' installer/loom/Cargo.toml | head -n1)
+          got=$(./installer/bin/loom --version | awk '{print $2}')
+          test "$want" = "$got"
       - name: Check formatting
         run: nix develop -c nixfmt --check $(git ls-files '*.nix')
       - name: Check dead code
@@ -25,3 +30,26 @@ jobs:
         run: nix develop -c shellcheck -x install.sh installer/*.sh installer/lib/*.sh
       - name: Installer regression tests
         run: nix develop .#installer -c bash -c 'bash installer/test-progress.sh && bash installer/test-frontend.sh'
+
+  loom:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: installer/loom
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: installer/loom -> target
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      - run: cargo build
+      - name: Headless TUI smoke (success / dry-run / fail)
+        run: |
+          python3 scripts/smoke-drive.py
+          python3 scripts/smoke-drive.py --dry-run
+          python3 scripts/smoke-drive.py --fail

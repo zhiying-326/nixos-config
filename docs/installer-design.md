@@ -16,6 +16,10 @@
 > （tui.sh/ui.sh/--gum；backend 单独运行的密码提示改 bash read -s）；
 > `--loom` 保留兼容（no-op），`--config` 无人值守直连 backend.sh。
 > 下文早期 gum 流程描述按 v1 记录，现行行为以 install.sh 与 §15 为准。
+>
+> **仓库合并（2026-12-02）**：Loom 源码已并入本仓库 `installer/loom/`
+> （subtree 合并，保留 git 历史）；静态二进制仍随仓库携带
+> （`installer/bin/loom`），用 `./installer/update-loom.sh` 重建。
 
 ## 1. 背景
 

@@ -60,7 +60,7 @@ niri 的基础配置在 `home/wzy/files/niri/config.kdl`；DMS 生成的
 flake.nix                      # mkHost 通用构造器 + nixos-unstable + home-manager + agenix
 flake.lock                     # 已锁定输入
 install.sh                     # 交互式安装器 curl bootstrap（live ISO 内 sudo bash）
-installer/                     # Loom TUI + 无 TUI 后端 + 共享库（见 docs/installer-design.md）
+installer/                     # Loom 前端（loom/ Rust 源码）+ 无 TUI 后端 + 共享库（见 docs/installer-design.md）
 profiles/                      # 可选能力，由 host 显式 import
   desktop.nix                  # niri / Dux Shell / 输入法 / 字体
   mesh.nix                     # mihomo + EasyTier
@@ -129,18 +129,20 @@ docs/installer-design.md       # 交互式安装器设计 + 实现记录（v1 �
 curl -fsSL https://zhiying-326.github.io/nix | sudo bash   # Loom ratatui 前端
 ```
 
-默认前端是 [Loom](https://github.com/zhiying-326/Loom)（Rust/ratatui）：
+默认前端是 Loom（Rust/ratatui，源码在本仓库 `installer/loom/`，2026-12-02
+由原独立仓库 subtree 合并而来，历史保留）：
 问卷即时校验、密码掩码，安装时渲染**步骤清单 + 进度条 + 滚动日志**（不再交还
 终端干等）。gum 前端已移除；`--loom` 保留兼容旧命令（no-op）。
-二进制是全静态 musl 构建，随仓库携带（`installer/bin/loom`），
-与后端 bash 钉在同一 commit，`INSTALLER_REF` 可整体回退/复现。
+二进制是全静态 musl 构建，随仓库携带（`installer/bin/loom`，用
+`./installer/update-loom.sh` 从 `installer/loom` 重建），与后端 bash 同一
+commit，`INSTALLER_REF` 可整体回退/复现。
 在真实 TTY 上 `install.sh` 会先 `setfont` 加载随附的
 `installer/fonts/loom-console.psfu`（spleen 衍生，BSD-2-Clause）；Loom 启动时
-也会按 backend 旁的同一路径再尝试一次（`LOOM_CONSOLE_FONT` 可覆盖），所以手动
-`nix develop -c loom` 同样有效。live ISO 默认内核字体只有 CP437，没有圆角边框
-╭╮╰╯ 和 ✓✗ 等字形，不加载会显示成方框；图形终端 / ssh 等 pty 上无法修改宿主
-字体，静默跳过。退出键为 **Ctrl+Q**（Ctrl+C 不绑定，避免“打断”误触），
-Esc 统一为返回。
+也会按 backend 旁的同一路径再尝试一次（`LOOM_CONSOLE_FONT` 可覆盖），所以
+`./installer/bin/loom --backend ./installer/backend.sh` 手动运行同样有效。
+live ISO 默认内核字体只有 CP437，没有圆角边框 ╭╮╰╯ 和 ✓✗ 等字形，不加载会
+显示成方框；图形终端 / ssh 等 pty 上无法修改宿主字体，静默跳过。退出键为
+**Ctrl+Q**（Ctrl+C 不绑定，避免“打断”误触），Esc 统一为返回。
 
 > 短链是 GitHub Pages 上的固定转发页（仓库 `zhiying-326/zhiying-326.github.io`
 > 的 `nix` 文件，写一次不再维护），永远拉取主仓库 main 的最新 `install.sh`，
