@@ -1,0 +1,126 @@
+# Loom
+
+> weave your system —— 把磁盘、配置、密钥……编织成一台可用的系统。
+
+Loom 是 [nixos-config](https://github.com/zhiying-326/nixos-config) 安装器的
+**ratatui 前端**，用来替代 gum TUI。用 Rust 写，练手 ratatui，同时给安装过程
+更好的体验（安装进度面板：步骤清单 + 进度条 + 滚动日志，不再交还终端干等）。
+
+## 定位（明确边界）
+
+- **只做 nixos-config 的安装前端**，不做"通用安装器"，不接其他配置，不支持 Arch。
+- 新功能与 nixos-config 仓库**协同改动**（前端 + 后端协议一起演进）。
+- NixOS 配置高度私人化，"适配任意 flake"是伪命题；Loom 的复用性体现在
+  前端/协议层，而非吞下任意配置。
+
+## 架构
+
+```text
+Loom（本仓库，ratatui 前端）
+  ├─ 问卷渲染 / 即时校验 / 密码掩码 / 进度面板
+  ├─ M3：主题化 UI（阶段面包屑 / 磁盘卡片 / 密码强度计 / 环境面板）+ dry-run
+  └─ 通过后端协议调用 ↓
+
+nixos-config/installer/backend.sh（NixOS 后端，bash）
+  ├─ list-disks --json        候选磁盘（v1.1 含 tran 传输类型）
+  ├─ preflight --json         环境检查（v1.1，无需 root）
+  ├─ validate --config FILE   权威校验（复用安装期校验函数）
+  └─ --config FILE --yes-erase --progress [--dry-run]
+                              执行安装，stdout 流式 JSONL 进度事件
+```
+
+密码只走 `INSTALLER_*_PASSWORD` 环境变量（`Zeroizing<String>`），配置 JSON 不含密码。
+
+## 后端协议（v1.3）
+
+| 命令 | 输出 |
+|---|---|
+| `backend.sh list-disks --json` | `[{path,size,model,serial,tran}]`（tran 为 v1.1 新增，缺省 `""` 兼容旧后端） |
+| `backend.sh preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}`；id = root/arch/uefi/live/mnt/network/memory/tools，除 memory（仅警告）外均 fatal |
+| `backend.sh validate --config FILE` | `{ok, errors:[{field,msg}]}` |
+| `backend.sh --config FILE --yes-erase --progress` | 执行安装，stdout 流式 JSONL：`{type:step,id,label,state}` / `{type:log,line}` / `{type:progress,id,phase,done,total}`（v1.3；v1.2 无 phase 仍兼容）/ `{type:done,ok,msg}`；step state = start/done/skip/fail |
+| 同上 + `--dry-run` | 只跑 preflight/validate/prepare/facter/eval 五步，done msg `dry-run complete`，不动磁盘 |
+
+v1.3：运行中的步骤内按 **fetch/build 两阶段**持续发 `progress` 事件
+（fetch = 获取预构建包：网络下载 + 本地 store 复制，nix 把两者都计入 fetch
+批次头；build = 本地编译 derivation；两批合计即全部包。total=0 表示不确定）。
+前端步骤加权（install 占大头）+ 阶段加权混合（fetch 45% / build 55%；
+无构建时 fetch 单独承载、无 fetch 时 build 单独承载；build 头先于 fetch 头时
+保留 fetch 权重不预完成，fetch 区间可见），分数单调不回退——
+修复 v1.2 只解析下载行导致构建期 gauge 卡 ≈73% 的问题。`log` 同时流式转发命令
+实时输出（如 `copying path '/nix/store/…-name-version' from 'https…'…` /
+`building '/nix/store/…-name-version.drv'…`，保留 500 行环形缓冲）。
+
+安装期间 TUI 不退出：工作线程读 JSONL，UI 渲染步骤清单 + 进度条 + 日志。
+失败时停留在进度面板供排查（✗ 步骤 + 错误日志 + 日志滚动），成功后才进 Done（reboot 提示）。
+Summary 页后台线程跑 preflight（与安装同样的 mpsc 模式）：fatal 失败红色并阻止安装，
+memory 不足仅黄色警告；`r` 重跑校验 + 环境检查，`d` 切换 dry-run（免 ERASE 确认）。
+
+## 运行
+
+```bash
+nix develop -c cargo run                 # 默认后端 ~/nixos-config/installer/backend.sh
+nix build .#loom-static                  # 全静态 musl 二进制，任意 live ISO 直接跑
+```
+
+live ISO 上最简入口（nixos-config 仓库携带本项目的静态二进制，前后端同 commit）：
+
+```bash
+curl -fsSL https://zhiying-326.github.io/nix | sudo bash
+```
+
+手动跑：`nix develop .#installer -c loom --backend …/backend.sh`
+（低内存 live 环境先 `mount -o remount,size=10G /nix/.rw-store` + zram swap；
+installer shell 自 2026-11-30 起不再含 gum）。
+
+控制台字体：install.sh 与 **Loom 自身**都会在真实 VT 上尝试 `setfont` 加载
+backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆盖
+路径）；pty（图形终端 / ssh）上静默跳过。因此手动 `nix develop -c loom` 也
+能拿到 ╭╮╰╯/✓✗ 字形，不必经过 install.sh。
+
+## 路线
+
+- [x] **M1** 问卷流程替代 gum（已 VM 端到端验证：loomvm，LUKS+btrfs）
+- [x] **M2** 安装进度面板（JSONL 事件 + 步骤清单 + 进度条 + 日志，与仓库后端协同；
+      无头冒烟 + VM 真安装端到端通过：loomvm，LUKS+btrfs，装完可启动）
+- [x] **M3** 体验打磨 + dry-run + 环境面板（协议 v1.1 客户端）：
+      主题化 UI（仅索引色，live ISO Linux console 可渲染）——LOOM 品牌头 +
+      阶段面包屑（Disk─Options─Identity─Security─Review）、磁盘富卡片
+      （型号/传输徽章/相对容量条/USB 警告）、分段式 yes/no 开关、输入提示、
+      密码强度计 + 重复实时匹配提示、Summary 分区回顾 + preflight 环境面板
+      （fatal 阻止安装）、dry-run 模式（`d` 切换，免 ERASE，只评估不动盘）、
+      安装面板 ASCII spinner + 已用时间 + 单步耗时 + 失败横幅/日志滚动、
+      Done 绿卡（reboot/拔盘/登录三步）、最小终端尺寸守卫（60×20）
+- [x] **M3.1** 安装进度连续化（协议 v1.2）：`progress` 事件驱动进度条在 install
+      步骤内连续推进（总比例 = 已完成步骤 + 当前步骤批次分数，标签
+      `65% · 7/11 · 3/8`）；日志高亮 `/nix/store` 包名（hash/前缀弱化、
+      name-version 加粗），install 步骤下方显示正在复制的包名；
+      冒烟断言步间分数百分比帧 + 包名日志
+- [x] **M3.2** TTY 视觉对齐图形终端参考图 + 键位收尾：圆角边框在真实 live TTY
+      落地——nixos-config 随附 `installer/fonts/loom-console.psfu`（spleen BDF
+      衍生，`installer/fonts/make-font.py` 生成；内核 CP437 与 kbd/terminus
+      全部控制台字体均无 ╭╮╰╯/✓✗ 字形），`install.sh`（Loom 现为默认且唯一前端）
+      检测到真实 VT 时 setfont 加载（不依赖 TERM）；底部键bar 改为浅色条 + 加粗蓝键帽 + 黑字（console
+      属性字节背景仅 3 bit，暗灰条会 wrap 成黑）；退出键 **Ctrl+Q**（Ctrl+C
+      不绑定），Esc 统一返回（首屏 no-op）；loom-test VM 真 TTY 截图验证
+      （字形/圆角/键bar/Ctrl+Q 退出）
+- [x] **M3.3** 真进度（协议 v1.3）：后端按阶段（fetch/build）报计数，
+      前端步骤加权 + 阶段加权混合 + 单调地板，gauge 在下载/构建期持续前进
+      （标签未完成批次同显 `NN% · r/t · fetch 400/565 · build 51/329`，
+      完成阶段自动隐去），install 步下方包名行兼容 `building …drv`
+      （去 .drv 后缀）；环境探测两镜像并行 curl（最坏 16s→6s）；
+      冒烟断言 build 阶段 label + 权重边界间分数帧；loom-test VM 真安装
+      （nixos-minimal + 强制构建包）真 TTY 截图验证构建期 gauge 前进
+
+## 开发 / 验证
+
+```bash
+cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
+nix build && nix flake check --no-build
+cargo build && python3 scripts/smoke-drive.py          # 无头全流程冒烟（假后端）
+python3 scripts/smoke-drive.py --fail                  # 失败路径：面板停留 + 错误日志
+python3 scripts/smoke-drive.py --dry-run               # dry-run：免 ERASE，5 步评估
+```
+
+测试靶：`~/Projects/nixos-minimal`（nixos-config 结构精简版，装得快）+
+libvirt VM `loom-test`（UEFI/KVM/OpenGL，见 `~/VMs`）。

@@ -1,0 +1,1418 @@
+//! Wizard state machine: a linear, conditional question flow that mirrors
+//! the gum `tui.sh`, then hands the terminal to the backend for the install.
+//!
+//! Screens: Disk -> Encrypt -> Hostname -> Mesh -> [AgeKey -> MeshIpv4] ->
+//! [LuksPass] -> WzyPass -> RootPass -> Summary -> (install) -> Done.
+//!
+//! The frontend does format-level validation (hostname/CIDR shape, non-empty,
+//! password match); the backend `validate` is authoritative for environment
+//! checks (disk mounted/live/size, age key validity) and runs on entering
+//! Summary. M3 adds: stage breadcrumbs, password strength scoring, a dry-run
+//! mode, and a background `preflight` environment panel on Summary.
+
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use anyhow::Result;
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use tui_input::Input;
+use tui_input::backend::crossterm::to_input_request;
+use zeroize::Zeroizing;
+
+use crate::backend::{
+    self, Disk, EnvCheck, InstallConfig, InstallMsg, Passwords, ProgressEvent, ValidationReport,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    Disk,
+    Encrypt,
+    Hostname,
+    Mesh,
+    AgeKey,
+    MeshIpv4,
+    LuksPass,
+    WzyPass,
+    RootPass,
+    Summary,
+    Installing,
+    Done,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PassPhase {
+    First,
+    Repeat,
+}
+
+/// Coarse wizard stage for the header breadcrumb (M3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    Disk,
+    Options,
+    Identity,
+    Security,
+    Review,
+}
+
+impl Stage {
+    pub const ALL: [Stage; 5] = [
+        Stage::Disk,
+        Stage::Options,
+        Stage::Identity,
+        Stage::Security,
+        Stage::Review,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Stage::Disk => "Disk",
+            Stage::Options => "Options",
+            Stage::Identity => "Identity",
+            Stage::Security => "Security",
+            Stage::Review => "Review",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|&s| s == self).unwrap_or(0)
+    }
+}
+
+/// Screen -> breadcrumb stage; Installing/Done have no stage (status line).
+pub fn stage_of(screen: Screen) -> Option<Stage> {
+    match screen {
+        Screen::Disk => Some(Stage::Disk),
+        Screen::Encrypt | Screen::Mesh => Some(Stage::Options),
+        Screen::Hostname | Screen::AgeKey | Screen::MeshIpv4 => Some(Stage::Identity),
+        Screen::LuksPass | Screen::WzyPass | Screen::RootPass => Some(Stage::Security),
+        Screen::Summary => Some(Stage::Review),
+        Screen::Installing | Screen::Done => None,
+    }
+}
+
+/// Password strength bucket for the meter (never shown/logged: the password).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Strength {
+    Weak,
+    Fair,
+    Strong,
+}
+
+impl Strength {
+    pub fn label(self) -> &'static str {
+        match self {
+            Strength::Weak => "weak",
+            Strength::Fair => "fair",
+            Strength::Strong => "strong",
+        }
+    }
+}
+
+/// Score one point each for: length >= 8, length >= 12, mixed case, a digit,
+/// a symbol (max 5). 0-1 = weak, 2-3 = fair, 4-5 = strong.
+pub fn password_strength(s: &str) -> Strength {
+    let len = s.chars().count();
+    let mut score = 0;
+    if len >= 8 {
+        score += 1;
+    }
+    if len >= 12 {
+        score += 1;
+    }
+    let lower = s.chars().any(|c| c.is_ascii_lowercase());
+    let upper = s.chars().any(|c| c.is_ascii_uppercase());
+    if lower && upper {
+        score += 1;
+    }
+    if s.chars().any(|c| c.is_ascii_digit()) {
+        score += 1;
+    }
+    if s.chars().any(|c| !c.is_ascii_alphanumeric()) {
+        score += 1;
+    }
+    match score {
+        0..=1 => Strength::Weak,
+        2..=3 => Strength::Fair,
+        _ => Strength::Strong,
+    }
+}
+
+/// Live repeat-phase hint: the repeat input must stay a prefix of the first.
+pub fn repeat_matches(first: &str, repeat: &str) -> bool {
+    first.starts_with(repeat)
+}
+
+/// Everything the user has answered. Passwords live only in memory (zeroized).
+#[derive(Debug)]
+pub struct Answers {
+    pub disk: String,
+    pub encrypt: bool,
+    pub hostname: String,
+    pub mesh: bool,
+    pub mesh_ipv4: String,
+    pub age_key: String,
+    pub luks_pass: Zeroizing<String>,
+    pub wzy_pass: Zeroizing<String>,
+    pub root_pass: Zeroizing<String>,
+}
+
+impl Default for Answers {
+    fn default() -> Self {
+        Self {
+            disk: String::new(),
+            encrypt: true,
+            hostname: "wujie14".into(),
+            mesh: false,
+            mesh_ipv4: String::new(),
+            age_key: String::new(),
+            luks_pass: Zeroizing::new(String::new()),
+            wzy_pass: Zeroizing::new(String::new()),
+            root_pass: Zeroizing::new(String::new()),
+        }
+    }
+}
+
+/// Status of one install step in the progress checklist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepStatus {
+    Pending,
+    Running,
+    Done,
+    Skipped,
+    Failed,
+}
+
+/// One install step shown in the progress panel.
+#[derive(Debug, Clone)]
+pub struct StepView {
+    pub id: String,
+    pub label: String,
+    pub status: StepStatus,
+    /// When the backend reported `start` (for per-step durations).
+    pub started_at: Option<Instant>,
+    /// How long the step took once it finished (done/skip/fail).
+    pub took: Option<Duration>,
+    /// M3.1 (protocol v1.2): legacy batch progress from phase-less `progress`
+    /// events — (done, total). None until the first event; a total of 0 means
+    /// indeterminate. Reset when the step (re)starts.
+    pub progress: Option<(u64, u64)>,
+    /// v1.3: per-phase counters (fetch/build/copy) from phased `progress`
+    /// events; takes precedence over `progress` once present.
+    pub phases: Option<Phases>,
+    /// Monotonic floor for the fraction (batch totals can grow mid-step);
+    /// reset when the step (re)starts.
+    pub frac_floor: f64,
+}
+
+/// v1.3 intra-step phase counters: (done, total) per phase.
+/// fetch = prebuilt paths acquired (network download + local-store copy,
+/// nix counts both in the fetch batch header); build = local compilation.
+#[derive(Debug, Clone, Default)]
+pub struct Phases {
+    pub fetch: (u64, u64),
+    pub build: (u64, u64),
+}
+
+fn ratio_of((done, total): (u64, u64)) -> f64 {
+    if total > 0 {
+        (done as f64 / total as f64).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// v1.3: blend the two install phases — fetch 45%, build 55%. nix emits
+/// the build header BEFORE the fetch header: while build is running and
+/// fetch hasn't appeared, fetch's weight stays reserved (fetch_f=0) — a
+/// pre-completed fallback would inflate the monotonic floor and swallow
+/// the fetch ramp. Nothing-to-build flow: fetch alone carries the step
+/// once its batch completes.
+fn phase_fraction(p: &Phases) -> f64 {
+    let b_seen = p.build.1 > 0 || p.build.0 > 0;
+    let b_done = p.build.1 > 0 && p.build.0 >= p.build.1;
+    let f_seen = p.fetch.1 > 0 || p.fetch.0 > 0;
+    let fetch_f = if f_seen {
+        ratio_of(p.fetch)
+    } else if b_done {
+        1.0 // nothing to fetch: build alone carries the step
+    } else {
+        0.0
+    };
+    if b_seen {
+        0.45 * fetch_f + 0.55 * ratio_of(p.build)
+    } else if p.fetch.1 > 0 && p.fetch.0 >= p.fetch.1 {
+        1.0 // nothing to build: fetch alone carries the step
+    } else {
+        0.45 * fetch_f
+    }
+}
+
+/// v1.3: step weights for the overall gauge — quick steps stay small, the
+/// install (fetch+build+copy) dominates. Sum ≈ 100.
+pub fn step_weight(id: &str) -> f64 {
+    match id {
+        "preflight" | "validate" | "target" | "agekey" | "passwords" => 1.0,
+        "prepare" => 2.0,
+        "cleanup" => 3.0,
+        "facter" | "export" => 4.0,
+        "disko" => 6.0,
+        "eval" => 10.0,
+        "install" => 66.0,
+        _ => 1.0,
+    }
+}
+
+impl StepView {
+    /// Raw fraction (no floor): phased blend when v1.3 events arrived,
+    /// legacy batch otherwise. Indeterminate contributes 0.
+    pub fn raw_fraction(&self) -> f64 {
+        match &self.phases {
+            Some(p) => phase_fraction(p),
+            None => match self.progress {
+                Some(pt) => ratio_of(pt),
+                None => 0.0,
+            },
+        }
+    }
+
+    /// Fraction used by the gauge: never goes backwards within a step.
+    pub fn fraction(&self) -> f64 {
+        self.raw_fraction().max(self.frac_floor)
+    }
+}
+
+pub struct App {
+    pub should_quit: bool,
+    pub screen: Screen,
+    pub backend: PathBuf,
+    pub disks: Vec<Disk>,
+    pub disk_sel: usize,
+    pub disk_list_error: Option<String>,
+    pub answers: Answers,
+    pub hostname_input: Input,
+    pub age_input: Input,
+    pub ipv4_input: Input,
+    pub erase_input: Input,
+    pub pass_first: Input,
+    pub pass_repeat: Input,
+    pub pass_phase: PassPhase,
+    pub error: Option<String>,
+    pub validation: Option<ValidationReport>,
+    /// M3: evaluate-only mode (backend `--dry-run`, no disk changes).
+    pub dry_run: bool,
+    /// M3: environment panel state (preflight worker, drained like install).
+    pub env_checks: Option<Vec<EnvCheck>>,
+    pub env_error: Option<String>,
+    pub env_rx: Option<Receiver<Result<Vec<EnvCheck>, String>>>,
+    pub steps: Vec<StepView>,
+    pub install_log: Vec<String>,
+    pub install_rx: Option<Receiver<InstallMsg>>,
+    pub install_ok: Option<bool>,
+    /// M3: install clock for the elapsed mm:ss panel title.
+    pub install_started: Option<Instant>,
+    /// M3: ASCII spinner frame counter, advanced by `tick()`.
+    pub spinner_frame: usize,
+    /// M3: log scroll offset (lines above the tail) after a failed install.
+    pub log_scroll: usize,
+}
+
+impl App {
+    pub fn new(backend: PathBuf) -> Self {
+        let (disks, disk_list_error) = match backend::list_disks(&backend) {
+            Ok(d) => (d, None),
+            Err(e) => (Vec::new(), Some(format!("{e:#}"))),
+        };
+        Self {
+            should_quit: false,
+            screen: Screen::Disk,
+            backend,
+            disks,
+            disk_sel: 0,
+            disk_list_error,
+            answers: Answers::default(),
+            hostname_input: Input::new("wujie14".into()),
+            age_input: Input::default(),
+            ipv4_input: Input::default(),
+            erase_input: Input::default(),
+            pass_first: Input::default(),
+            pass_repeat: Input::default(),
+            pass_phase: PassPhase::First,
+            error: None,
+            validation: None,
+            dry_run: false,
+            env_checks: None,
+            env_error: None,
+            env_rx: None,
+            steps: Vec::new(),
+            install_log: Vec::new(),
+            install_rx: None,
+            install_ok: None,
+            install_started: None,
+            spinner_frame: 0,
+            log_scroll: 0,
+        }
+    }
+
+    /// Visible screens given the current answers (conditional steps included).
+    fn visible_screens(&self) -> Vec<Screen> {
+        use Screen::*;
+        let mut v = vec![Disk, Encrypt, Hostname, Mesh];
+        if self.answers.mesh {
+            v.push(AgeKey);
+            v.push(MeshIpv4);
+        }
+        if self.answers.encrypt {
+            v.push(LuksPass);
+        }
+        v.push(WzyPass);
+        v.push(RootPass);
+        v.push(Summary);
+        v
+    }
+
+    /// Position of the current screen among visible ones (1-based for display).
+    pub fn step_number(&self) -> (usize, usize) {
+        let v = self.visible_screens();
+        let idx = v.iter().position(|&s| s == self.screen).unwrap_or(0);
+        (idx + 1, v.len())
+    }
+
+    fn goto_next(&mut self) {
+        let v = self.visible_screens();
+        if let Some(idx) = v.iter().position(|&s| s == self.screen)
+            && idx + 1 < v.len()
+        {
+            self.enter_screen(v[idx + 1]);
+        }
+    }
+
+    fn go_back(&mut self) {
+        let v = self.visible_screens();
+        if let Some(idx) = v.iter().position(|&s| s == self.screen) {
+            if idx == 0 {
+                self.should_quit = true;
+            } else {
+                self.enter_screen(v[idx - 1]);
+            }
+        }
+    }
+
+    /// Enter a screen, (re)initializing its input state from the answers.
+    fn enter_screen(&mut self, s: Screen) {
+        self.screen = s;
+        self.error = None;
+        match s {
+            Screen::Hostname => self.hostname_input = Input::new(self.answers.hostname.clone()),
+            Screen::AgeKey => self.age_input = Input::new(self.answers.age_key.clone()),
+            Screen::MeshIpv4 => {
+                if self.answers.mesh_ipv4.is_empty() {
+                    self.answers.mesh_ipv4 = default_ipv4(&self.answers.hostname);
+                }
+                self.ipv4_input = Input::new(self.answers.mesh_ipv4.clone());
+            }
+            Screen::LuksPass | Screen::WzyPass | Screen::RootPass => {
+                self.pass_first.reset();
+                self.pass_repeat.reset();
+                self.pass_phase = PassPhase::First;
+            }
+            Screen::Summary => {
+                self.erase_input.reset();
+                self.refresh_checks();
+            }
+            _ => {}
+        }
+    }
+
+    /// (Re)run authoritative validation + spawn the background preflight
+    /// worker. Used on entering Summary and on the `r` re-check key.
+    fn refresh_checks(&mut self) {
+        self.validation = match backend::validate(&self.backend, &self.build_config()) {
+            Ok(r) => Some(r),
+            Err(e) => {
+                self.error = Some(format!("validate failed: {e:#}"));
+                None
+            }
+        };
+        self.env_checks = None;
+        self.env_error = None;
+        let backend = self.backend.clone();
+        let (tx, rx) = mpsc::channel();
+        self.env_rx = Some(rx);
+        thread::spawn(move || {
+            let result = backend::preflight(&backend).map_err(|e| format!("{e:#}"));
+            let _ = tx.send(result);
+        });
+    }
+
+    /// Drain the env-check worker result (non-blocking), like install msgs.
+    pub fn drain_env(&mut self) {
+        let Some(rx) = &self.env_rx else { return };
+        match rx.try_recv() {
+            Ok(Ok(checks)) => {
+                self.env_checks = Some(checks);
+                self.env_rx = None;
+            }
+            Ok(Err(e)) => {
+                self.env_error = Some(e);
+                self.env_rx = None;
+            }
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => {
+                self.env_error = Some("environment check worker stopped unexpectedly".into());
+                self.env_rx = None;
+            }
+        }
+    }
+
+    /// Why the install must not start yet (None = environment is ready).
+    /// Fatal preflight failures and a failed/missing preflight block; the
+    /// memory warning (fatal=false) does not.
+    pub fn env_block_reason(&self) -> Option<String> {
+        if self.env_rx.is_some() {
+            return Some("environment checks still running — wait a moment".into());
+        }
+        if let Some(e) = &self.env_error {
+            return Some(format!("environment check failed: {e}"));
+        }
+        match &self.env_checks {
+            Some(checks) => checks
+                .iter()
+                .find(|c| c.fatal && !c.ok)
+                .map(|c| format!("environment not ready: {} ({})", c.label, c.detail)),
+            None => Some("environment checks unavailable — press r to retry".into()),
+        }
+    }
+
+    /// Advance time-based animation once per main-loop iteration, even when
+    /// no key events arrive. Elapsed times are derived from Instants at render.
+    pub fn tick(&mut self) {
+        self.spinner_frame = self.spinner_frame.wrapping_add(1);
+    }
+
+    /// Current breadcrumb stage (None on Installing/Done).
+    pub fn stage(&self) -> Option<Stage> {
+        stage_of(self.screen)
+    }
+
+    /// Elapsed install time for the panel title.
+    pub fn install_elapsed(&self) -> Option<Duration> {
+        self.install_started.map(|t| t.elapsed())
+    }
+
+    /// Label of the failed step, for the red failure banner.
+    pub fn failed_step(&self) -> Option<&str> {
+        self.steps
+            .iter()
+            .find(|s| s.status == StepStatus::Failed)
+            .map(|s| s.label.as_str())
+    }
+
+    /// v1.3: overall install progress for the gauge — weight-resolved steps
+    /// (Done|Skipped) plus the weighted fraction of the Running step, over
+    /// the total weight. A finished step counts as resolved, so its fraction
+    /// is no longer added. Clamped to 0..=1; 0 when no steps.
+    pub fn overall_ratio(&self) -> f64 {
+        let total_w: f64 = self.steps.iter().map(|s| step_weight(&s.id)).sum();
+        if total_w <= 0.0 {
+            return 0.0;
+        }
+        let acc: f64 = self
+            .steps
+            .iter()
+            .map(|s| match s.status {
+                StepStatus::Done | StepStatus::Skipped => step_weight(&s.id),
+                StepStatus::Running => step_weight(&s.id) * s.fraction(),
+                _ => 0.0,
+            })
+            .sum();
+        (acc / total_w).clamp(0.0, 1.0)
+    }
+
+    /// v1.3: batches of the Running step for the gauge label — every phase
+    /// with data (fetch/build/copy interleave in real installs), in phase
+    /// order; legacy phase-less events report "batch". Empty when no step
+    /// runs or no phase has data yet.
+    pub fn active_batches(&self) -> Vec<(&'static str, u64, u64)> {
+        let Some(s) = self.steps.iter().find(|s| s.status == StepStatus::Running) else {
+            return Vec::new();
+        };
+        if let Some(p) = &s.phases {
+            let mut v = Vec::new();
+            for (ph, (d, t)) in [("fetch", p.fetch), ("build", p.build)] {
+                if d > 0 || t > 0 {
+                    v.push((ph, d, t));
+                }
+            }
+            return v;
+        }
+        s.progress
+            .filter(|&(_, total)| total > 0)
+            .map(|(done, total)| vec![("batch", done, total)])
+            .unwrap_or_default()
+    }
+
+    /// Gauge label suffix: unfinished batches side by side
+    /// (` · fetch 400/565 · build 51/329`). Completed phases drop out to keep
+    /// the label narrow on small terminals; an indeterminate total (copies
+    /// arriving before the fetch header) shows `?`.
+    pub fn batch_suffix(&self) -> String {
+        let mut out = String::new();
+        for (ph, d, t) in self.active_batches() {
+            if t > 0 && d >= t {
+                continue;
+            }
+            if t > 0 {
+                out.push_str(&format!(" · {ph} {d}/{t}"));
+            } else {
+                out.push_str(&format!(" · {ph} {d}/?"));
+            }
+        }
+        out
+    }
+
+    pub fn build_config(&self) -> InstallConfig {
+        let a = &self.answers;
+        InstallConfig {
+            disk: a.disk.clone(),
+            encrypt: a.encrypt,
+            hostname: a.hostname.clone(),
+            mesh: a.mesh,
+            mesh_ipv4: if a.mesh {
+                Some(a.mesh_ipv4.clone())
+            } else {
+                None
+            },
+            age_key: if a.mesh {
+                Some(a.age_key.clone())
+            } else {
+                None
+            },
+            confirm: "ERASE".into(),
+        }
+    }
+
+    /// Canonical install step checklist (mirrors backend run_install phases).
+    /// Dry-run keeps only the five evaluate-only steps (protocol v1.1).
+    fn init_steps(&self) -> Vec<StepView> {
+        let mut ids: Vec<(&str, &str)> = vec![
+            ("preflight", "Preflight checks"),
+            ("validate", "Validate answers"),
+            ("prepare", "Prepare configuration"),
+            ("facter", "Detect hardware"),
+            ("eval", "Pre-wipe evaluation"),
+            ("disko", "Partition & format"),
+            ("target", "Copy config to target"),
+        ];
+        if self.answers.mesh {
+            ids.push(("agekey", "Copy age key"));
+        }
+        ids.push(("install", "Install system"));
+        ids.push(("passwords", "Set user passwords"));
+        ids.push(("export", "Export config repo"));
+        ids.push(("cleanup", "Unmount & finish"));
+        if self.dry_run {
+            ids.truncate(5);
+        }
+        ids.into_iter()
+            .map(|(id, label)| StepView {
+                id: id.into(),
+                label: label.into(),
+                status: StepStatus::Pending,
+                started_at: None,
+                took: None,
+                progress: None,
+                phases: None,
+                frac_floor: 0.0,
+            })
+            .collect()
+    }
+
+    /// Drain pending install messages from the worker thread (non-blocking).
+    pub fn drain_install(&mut self) {
+        let msgs: Vec<InstallMsg> = match &self.install_rx {
+            Some(rx) => {
+                let mut v = Vec::new();
+                while let Ok(m) = rx.try_recv() {
+                    v.push(m);
+                }
+                v
+            }
+            None => return,
+        };
+        for m in msgs {
+            self.apply_install_msg(m);
+        }
+    }
+
+    fn apply_install_msg(&mut self, msg: InstallMsg) {
+        match msg {
+            InstallMsg::Event(ProgressEvent::Step { id, label, state }) => {
+                let status = match state.as_str() {
+                    "start" => StepStatus::Running,
+                    "done" => StepStatus::Done,
+                    "skip" => StepStatus::Skipped,
+                    "fail" => StepStatus::Failed,
+                    _ => StepStatus::Pending,
+                };
+                if let Some(step) = self.steps.iter_mut().find(|s| s.id == id) {
+                    step.status = status;
+                    if !label.is_empty() {
+                        step.label = label;
+                    }
+                    match status {
+                        StepStatus::Running => {
+                            step.started_at = Some(Instant::now());
+                            step.took = None;
+                            step.progress = None;
+                            step.phases = None;
+                            step.frac_floor = 0.0;
+                        }
+                        StepStatus::Done | StepStatus::Skipped | StepStatus::Failed => {
+                            step.took = step.started_at.map(|t| t.elapsed());
+                        }
+                        StepStatus::Pending => {}
+                    }
+                }
+            }
+            InstallMsg::Event(ProgressEvent::Log { line }) => {
+                self.install_log.push(line);
+                if self.install_log.len() > 500 {
+                    self.install_log.remove(0);
+                }
+            }
+            InstallMsg::Event(ProgressEvent::Progress {
+                id,
+                done,
+                total,
+                phase,
+            }) => {
+                if let Some(step) = self.steps.iter_mut().find(|s| s.id == id) {
+                    match phase.as_deref() {
+                        Some(ph @ ("fetch" | "build")) => {
+                            let p = step.phases.get_or_insert_with(Phases::default);
+                            match ph {
+                                "fetch" => p.fetch = (done, total),
+                                _ => p.build = (done, total),
+                            }
+                        }
+                        _ => step.progress = Some((done, total)),
+                    }
+                    step.frac_floor = step.frac_floor.max(step.raw_fraction());
+                }
+            }
+            InstallMsg::Event(ProgressEvent::Done { ok, msg }) => {
+                if !ok && !msg.is_empty() {
+                    self.install_log.push(format!("ERROR: {msg}"));
+                }
+            }
+            InstallMsg::Finished(ok) => {
+                if !ok {
+                    for s in &mut self.steps {
+                        if s.status == StepStatus::Running {
+                            s.status = StepStatus::Failed;
+                        }
+                    }
+                }
+                self.install_rx = None;
+                self.install_ok = Some(ok);
+                // On failure stay on the progress panel so the failed step
+                // and the log remain visible; only success goes to Done.
+                if ok {
+                    self.screen = Screen::Done;
+                }
+            }
+            InstallMsg::Error(e) => {
+                self.install_log.push(format!("ERROR: {e}"));
+                self.install_rx = None;
+                self.install_ok = Some(false);
+            }
+        }
+    }
+
+    pub fn handle_event(&mut self, event: Event) -> Result<()> {
+        let Event::Key(key) = event else {
+            return Ok(());
+        };
+        if key.kind != KeyEventKind::Press {
+            return Ok(());
+        }
+        // Ctrl-Q quits, except during an active install (quitting mid-wipe is
+        // unsafe; the backend child must finish). A finished-but-failed
+        // install keeps the panel up for review and may be quit.
+        // Ctrl-C is deliberately unbound: it reads as "interrupt", not "quit".
+        if key.code == KeyCode::Char('q') && key.modifiers.contains(KeyModifiers::CONTROL) {
+            if self.screen != Screen::Installing || self.install_rx.is_none() {
+                self.should_quit = true;
+            }
+            return Ok(());
+        }
+        self.error = None;
+        match self.screen {
+            Screen::Disk => self.on_disk(key.code),
+            Screen::Encrypt => self.on_toggle(key.code, ToggleTarget::Encrypt),
+            Screen::Mesh => self.on_toggle(key.code, ToggleTarget::Mesh),
+            Screen::Hostname | Screen::AgeKey | Screen::MeshIpv4 => self.on_text(key),
+            Screen::LuksPass | Screen::WzyPass | Screen::RootPass => self.on_password(key),
+            Screen::Summary => self.on_summary(key),
+            Screen::Installing => {
+                // Ignore keys while the backend runs; once finished (failed),
+                // allow scrolling the log and quitting after review.
+                if self.install_rx.is_none() {
+                    match key.code {
+                        KeyCode::Esc | KeyCode::Char('q') => self.should_quit = true,
+                        KeyCode::Up | KeyCode::Char('k') => {
+                            self.log_scroll = (self.log_scroll + 1).min(self.install_log.len());
+                        }
+                        KeyCode::Down | KeyCode::Char('j') => {
+                            self.log_scroll = self.log_scroll.saturating_sub(1);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Screen::Done => self.on_done(key.code),
+        }
+        Ok(())
+    }
+
+    fn on_disk(&mut self, code: KeyCode) {
+        match code {
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.disk_sel = self.disk_sel.saturating_sub(1);
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                if !self.disks.is_empty() {
+                    self.disk_sel = (self.disk_sel + 1).min(self.disks.len() - 1);
+                }
+            }
+            KeyCode::Enter => {
+                if self.disks.is_empty() {
+                    self.error = Some("no usable target disk".into());
+                    return;
+                }
+                self.answers.disk = self.disks[self.disk_sel].path.clone();
+                // Authoritative disk check right after selection (like the gum flow).
+                match backend::validate(&self.backend, &self.build_config()) {
+                    Ok(r) => {
+                        if let Some(e) = r.errors.iter().find(|e| e.field == "disk") {
+                            self.error = Some(e.msg.clone());
+                        } else {
+                            self.goto_next();
+                        }
+                    }
+                    Err(e) => self.error = Some(format!("validate failed: {e:#}")),
+                }
+            }
+            // Esc means "back"; the first screen has nowhere to go back to.
+            // Quitting is the global Ctrl-Q, so Esc is a no-op here.
+            KeyCode::Esc => {}
+            _ => {}
+        }
+    }
+
+    fn on_toggle(&mut self, code: KeyCode, target: ToggleTarget) {
+        let val = match target {
+            ToggleTarget::Encrypt => &mut self.answers.encrypt,
+            ToggleTarget::Mesh => &mut self.answers.mesh,
+        };
+        match code {
+            KeyCode::Left | KeyCode::Right | KeyCode::Char(' ') => *val = !*val,
+            KeyCode::Char('y') => *val = true,
+            KeyCode::Char('n') => *val = false,
+            KeyCode::Enter => self.goto_next(),
+            KeyCode::Esc => self.go_back(),
+            _ => {}
+        }
+    }
+
+    fn on_text(&mut self, key: KeyEvent) {
+        // Dispatch by screen to the right input field.
+        let screen = self.screen;
+        match key.code {
+            KeyCode::Enter => self.advance_text(screen),
+            KeyCode::Esc => self.go_back(),
+            _ => {
+                if let Some(req) = to_input_request(&Event::Key(key)) {
+                    match screen {
+                        Screen::Hostname => self.hostname_input.handle(req),
+                        Screen::AgeKey => self.age_input.handle(req),
+                        Screen::MeshIpv4 => self.ipv4_input.handle(req),
+                        _ => None,
+                    };
+                }
+            }
+        }
+    }
+
+    fn advance_text(&mut self, screen: Screen) {
+        match screen {
+            Screen::Hostname => {
+                let v = self.hostname_input.value().to_string();
+                if !hostname_valid(&v) {
+                    self.error = Some(
+                        "invalid hostname (start with a letter; letters, digits, hyphen)".into(),
+                    );
+                    return;
+                }
+                self.answers.hostname = v;
+                self.goto_next();
+            }
+            Screen::AgeKey => {
+                let v = self.age_input.value().to_string();
+                if v.is_empty() {
+                    self.error = Some("age key path must not be empty".into());
+                    return;
+                }
+                self.answers.age_key = v;
+                self.goto_next();
+            }
+            Screen::MeshIpv4 => {
+                let v = self.ipv4_input.value().to_string();
+                if !cidr_shape_valid(&v) {
+                    self.error = Some("invalid IPv4 CIDR (e.g. 10.126.126.4/24)".into());
+                    return;
+                }
+                self.answers.mesh_ipv4 = v;
+                self.goto_next();
+            }
+            _ => {}
+        }
+    }
+
+    fn on_password(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Enter => self.advance_password(),
+            KeyCode::Esc => {
+                if self.pass_phase == PassPhase::Repeat {
+                    self.pass_phase = PassPhase::First;
+                    self.pass_first.reset();
+                    self.pass_repeat.reset();
+                } else {
+                    self.go_back();
+                }
+            }
+            _ => {
+                if let Some(req) = to_input_request(&Event::Key(key)) {
+                    if self.pass_phase == PassPhase::First {
+                        self.pass_first.handle(req);
+                    } else {
+                        self.pass_repeat.handle(req);
+                    }
+                }
+            }
+        }
+    }
+
+    fn advance_password(&mut self) {
+        let first = self.pass_first.value().to_string();
+        match self.pass_phase {
+            PassPhase::First => {
+                if first.is_empty() {
+                    self.error = Some("password must not be empty".into());
+                    return;
+                }
+                self.pass_phase = PassPhase::Repeat;
+                self.pass_repeat.reset();
+            }
+            PassPhase::Repeat => {
+                if self.pass_repeat.value() != first {
+                    self.error = Some("passwords do not match, try again".into());
+                    self.pass_phase = PassPhase::First;
+                    self.pass_first.reset();
+                    self.pass_repeat.reset();
+                    return;
+                }
+                let secret = Zeroizing::new(first);
+                match self.screen {
+                    Screen::LuksPass => self.answers.luks_pass = secret,
+                    Screen::WzyPass => self.answers.wzy_pass = secret,
+                    Screen::RootPass => self.answers.root_pass = secret,
+                    _ => {}
+                }
+                self.goto_next();
+            }
+        }
+    }
+
+    fn on_summary(&mut self, key: KeyEvent) {
+        match key.code {
+            // Hotkeys only while the confirm input is empty, so disk basenames
+            // containing 'd'/'r' (e.g. "vda") can still be typed as confirm.
+            KeyCode::Char('d') if self.erase_input.value().is_empty() => {
+                self.dry_run = !self.dry_run;
+            }
+            KeyCode::Char('r') if self.erase_input.value().is_empty() => {
+                self.refresh_checks();
+            }
+            KeyCode::Enter => {
+                if !self.dry_run {
+                    let ans = self.erase_input.value();
+                    let base = self
+                        .answers
+                        .disk
+                        .rsplit('/')
+                        .next()
+                        .unwrap_or("")
+                        .to_string();
+                    if ans != "ERASE" && ans != base {
+                        self.error = Some("type ERASE (or the disk name) to confirm".into());
+                        return;
+                    }
+                }
+                if !self.validation.as_ref().map(|r| r.ok).unwrap_or(false) {
+                    self.error = Some("fix the validation errors first (Esc to go back)".into());
+                    return;
+                }
+                // Fatal env failures block both real installs and dry runs.
+                if let Some(reason) = self.env_block_reason() {
+                    self.error = Some(reason);
+                    return;
+                }
+                let config = self.build_config();
+                let passwords = Passwords {
+                    luks: self.answers.luks_pass.clone(),
+                    wzy: self.answers.wzy_pass.clone(),
+                    root: self.answers.root_pass.clone(),
+                };
+                self.steps = self.init_steps();
+                self.install_log.clear();
+                self.log_scroll = 0;
+                self.spinner_frame = 0;
+                match backend::spawn_install_progress(
+                    &self.backend,
+                    &config,
+                    &passwords,
+                    self.dry_run,
+                ) {
+                    Ok(rx) => {
+                        self.install_rx = Some(rx);
+                        self.install_started = Some(Instant::now());
+                        self.screen = Screen::Installing;
+                    }
+                    Err(e) => self.error = Some(format!("failed to start install: {e:#}")),
+                }
+            }
+            KeyCode::Esc => self.go_back(),
+            _ => {
+                if let Some(req) = to_input_request(&Event::Key(key)) {
+                    self.erase_input.handle(req);
+                }
+            }
+        }
+    }
+
+    fn on_done(&mut self, code: KeyCode) {
+        match code {
+            KeyCode::Enter => {
+                // Dry-run success never reboots: nothing was installed.
+                if self.install_ok == Some(true) && !self.dry_run {
+                    // Reboot into the new system (best effort; needs root).
+                    let _ = std::process::Command::new("reboot").status();
+                }
+                self.should_quit = true;
+            }
+            KeyCode::Esc | KeyCode::Char('q') => self.should_quit = true,
+            _ => {}
+        }
+    }
+}
+
+enum ToggleTarget {
+    Encrypt,
+    Mesh,
+}
+
+/// Convention: wujie14=.1, vm=.2, Arch=.3, new nodes from .4.
+fn default_ipv4(hostname: &str) -> String {
+    let last = match hostname {
+        "wujie14" => "1",
+        "vm" => "2",
+        "Arch" => "3",
+        _ => "4",
+    };
+    format!("10.126.126.{last}/24")
+}
+
+/// Same rule as the backend `hostname_valid` (flake attribute name).
+fn hostname_valid(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.is_empty() || b.len() > 63 || !b[0].is_ascii_alphabetic() {
+        return false;
+    }
+    if !b.last().unwrap().is_ascii_alphanumeric() {
+        return false;
+    }
+    b.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'-')
+}
+
+/// Lightweight CIDR shape check; the backend does the authoritative host-bit check.
+fn cidr_shape_valid(s: &str) -> bool {
+    let Some((ip, prefix)) = s.split_once('/') else {
+        return false;
+    };
+    let Ok(prefix) = prefix.parse::<u32>() else {
+        return false;
+    };
+    if prefix > 32 {
+        return false;
+    }
+    let octets: Vec<&str> = ip.split('.').collect();
+    if octets.len() != 4 {
+        return false;
+    }
+    octets.iter().all(|o| {
+        !o.is_empty() && o.len() <= 3 && o.bytes().all(|c| c.is_ascii_digit()) && {
+            let Ok(n) = o.parse::<u32>() else {
+                return false;
+            };
+            n <= 255
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hostname_rules() {
+        assert!(hostname_valid("wujie14"));
+        assert!(hostname_valid("a"));
+        assert!(hostname_valid("new-node-2"));
+        assert!(!hostname_valid("1bad"));
+        assert!(!hostname_valid(""));
+        assert!(!hostname_valid("bad-"));
+        assert!(!hostname_valid("has space"));
+    }
+
+    #[test]
+    fn cidr_shape() {
+        assert!(cidr_shape_valid("10.126.126.4/24"));
+        assert!(cidr_shape_valid("0.0.0.0/0"));
+        assert!(!cidr_shape_valid("10.126.126.4"));
+        assert!(!cidr_shape_valid("10.126.126.256/24"));
+        assert!(!cidr_shape_valid("10.126.126.4/33"));
+    }
+
+    #[test]
+    fn ipv4_convention() {
+        assert_eq!(default_ipv4("wujie14"), "10.126.126.1/24");
+        assert_eq!(default_ipv4("vm"), "10.126.126.2/24");
+        assert_eq!(default_ipv4("Arch"), "10.126.126.3/24");
+        assert_eq!(default_ipv4("newnode"), "10.126.126.4/24");
+    }
+
+    #[test]
+    fn password_strength_scoring() {
+        assert_eq!(password_strength(""), Strength::Weak);
+        assert_eq!(password_strength("testpw"), Strength::Weak);
+        assert_eq!(password_strength("testpw1"), Strength::Weak); // 7 chars + digit
+        assert_eq!(password_strength("testpw12"), Strength::Fair); // len>=8 + digit
+        assert_eq!(password_strength("Test1234"), Strength::Fair); // + mixed case
+        assert_eq!(password_strength("abcdefghijklmnop"), Strength::Fair); // len>=12 only
+        assert_eq!(password_strength("Str0ng!Passw0rd"), Strength::Strong); // all five
+        assert_eq!(password_strength("Correct-Horse-9"), Strength::Strong);
+    }
+
+    #[test]
+    fn repeat_match_is_prefix() {
+        assert!(repeat_matches("hunter2", ""));
+        assert!(repeat_matches("hunter2", "hunt"));
+        assert!(repeat_matches("hunter2", "hunter2"));
+        assert!(!repeat_matches("hunter2", "hunter3"));
+        assert!(!repeat_matches("hunter2", "hunter22"));
+    }
+
+    #[test]
+    fn stage_mapping() {
+        assert_eq!(stage_of(Screen::Disk), Some(Stage::Disk));
+        assert_eq!(stage_of(Screen::Encrypt), Some(Stage::Options));
+        assert_eq!(stage_of(Screen::Mesh), Some(Stage::Options));
+        assert_eq!(stage_of(Screen::Hostname), Some(Stage::Identity));
+        assert_eq!(stage_of(Screen::AgeKey), Some(Stage::Identity));
+        assert_eq!(stage_of(Screen::MeshIpv4), Some(Stage::Identity));
+        assert_eq!(stage_of(Screen::LuksPass), Some(Stage::Security));
+        assert_eq!(stage_of(Screen::WzyPass), Some(Stage::Security));
+        assert_eq!(stage_of(Screen::RootPass), Some(Stage::Security));
+        assert_eq!(stage_of(Screen::Summary), Some(Stage::Review));
+        assert_eq!(stage_of(Screen::Installing), None);
+        assert_eq!(stage_of(Screen::Done), None);
+        assert_eq!(Stage::Review.index(), 4);
+    }
+
+    #[test]
+    fn dry_run_step_list_is_five() {
+        // Nonexistent backend: App::new degrades to a disk-list error, which
+        // is fine for exercising the pure step-list logic.
+        let mut app = App::new(PathBuf::from("/nonexistent-loom-backend"));
+        app.dry_run = true;
+        let steps = app.init_steps();
+        let ids: Vec<&str> = steps.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["preflight", "validate", "prepare", "facter", "eval"]);
+        app.dry_run = false;
+        assert_eq!(app.init_steps().len(), 11);
+        app.answers.mesh = true;
+        assert_eq!(app.init_steps().len(), 12);
+    }
+
+    // --- M3.1: continuous gauge math -------------------------------------
+
+    /// App with the canonical 11-step checklist, no backend needed.
+    fn gauge_app() -> App {
+        let mut app = App::new(PathBuf::from("/nonexistent-loom-backend"));
+        app.steps = app.init_steps();
+        app
+    }
+
+    fn step_msg(id: &str, state: &str) -> InstallMsg {
+        InstallMsg::Event(ProgressEvent::Step {
+            id: id.into(),
+            label: String::new(),
+            state: state.into(),
+        })
+    }
+
+    fn progress_msg(id: &str, done: u64, total: u64) -> InstallMsg {
+        InstallMsg::Event(ProgressEvent::Progress {
+            id: id.into(),
+            done,
+            total,
+            phase: None,
+        })
+    }
+
+    fn phased_msg(id: &str, phase: &str, done: u64, total: u64) -> InstallMsg {
+        InstallMsg::Event(ProgressEvent::Progress {
+            id: id.into(),
+            done,
+            total,
+            phase: Some(phase.into()),
+        })
+    }
+
+    // Weights without agekey: 1+1+2+4+10+6+1+66+1+4+3 = 99.
+    const W99: f64 = 99.0;
+
+    fn assert_ratio(app: &App, expected: f64) {
+        let r = app.overall_ratio();
+        assert!(
+            (r - expected).abs() < 1e-9,
+            "ratio {r} != expected {expected}"
+        );
+    }
+
+    #[test]
+    fn gauge_math_at_boundaries_and_mid_step() {
+        let mut app = gauge_app();
+        assert_ratio(&app, 0.0);
+        let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
+        // Resolve the first 6 steps -> weight 24/99.
+        for id in ids.iter().take(6) {
+            app.apply_install_msg(step_msg(id, "start"));
+            app.apply_install_msg(step_msg(id, "done"));
+        }
+        assert_ratio(&app, 24.0 / W99);
+        // target (weight 1) running, legacy batch 3/10.
+        app.apply_install_msg(step_msg(&ids[6], "start"));
+        assert_ratio(&app, 24.0 / W99); // no progress yet
+        app.apply_install_msg(progress_msg(&ids[6], 3, 10));
+        assert_ratio(&app, 24.3 / W99);
+        assert_eq!(app.active_batches(), vec![("batch", 3, 10)]);
+        // Finishing counts it as resolved; the fraction is not added.
+        app.apply_install_msg(step_msg(&ids[6], "done"));
+        assert_ratio(&app, 25.0 / W99);
+        assert!(app.active_batches().is_empty());
+        // Skipped counts as resolved too (install weight 66).
+        app.apply_install_msg(step_msg(&ids[7], "skip"));
+        assert_ratio(&app, 91.0 / W99);
+    }
+
+    #[test]
+    fn gauge_math_indeterminate_and_clamped() {
+        let mut app = gauge_app();
+        let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
+        for id in ids.iter().take(7) {
+            app.apply_install_msg(step_msg(id, "done"));
+        }
+        app.apply_install_msg(step_msg(&ids[7], "start")); // install
+        // total=0 -> indeterminate, fraction 0.
+        app.apply_install_msg(progress_msg(&ids[7], 5, 0));
+        assert_ratio(&app, 25.0 / W99);
+        assert!(app.active_batches().is_empty());
+        // done > total clamps to 1 (never overshoot the step).
+        app.apply_install_msg(progress_msg(&ids[7], 12, 8));
+        assert_ratio(&app, 91.0 / W99);
+        // Unknown step ids are ignored.
+        app.apply_install_msg(progress_msg("no-such-step", 1, 2));
+        assert_ratio(&app, 91.0 / W99);
+        // Restarting a step clears stale batch progress.
+        app.apply_install_msg(step_msg(&ids[7], "start"));
+        assert_ratio(&app, 25.0 / W99);
+    }
+
+    #[test]
+    fn gauge_math_monotonic_within_batch() {
+        let mut app = gauge_app();
+        let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
+        for id in ids.iter().take(7) {
+            app.apply_install_msg(step_msg(id, "done"));
+        }
+        app.apply_install_msg(step_msg(&ids[7], "start")); // install
+        let mut prev = app.overall_ratio();
+        for done in 1..=8 {
+            app.apply_install_msg(progress_msg(&ids[7], done, 8));
+            let r = app.overall_ratio();
+            assert!(r >= prev, "ratio went backwards: {r} < {prev}");
+            prev = r;
+        }
+        // Full batch == the install-resolved boundary, no double counting.
+        assert_ratio(&app, 91.0 / W99);
+        app.apply_install_msg(step_msg(&ids[7], "done"));
+        assert_ratio(&app, 91.0 / W99);
+    }
+
+    #[test]
+    fn gauge_phases_build_moves_the_bar() {
+        let mut app = gauge_app();
+        let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
+        for id in ids.iter().take(7) {
+            app.apply_install_msg(step_msg(id, "done"));
+        }
+        app.apply_install_msg(step_msg(&ids[7], "start"));
+        // fetch ramp with build header already seen: both batches show.
+        app.apply_install_msg(phased_msg(&ids[7], "build", 0, 4));
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 4, 8));
+        assert_ratio(&app, (25.0 + 66.0 * 0.45 * 0.5) / W99);
+        assert_eq!(app.batch_suffix(), " · fetch 4/8 · build 0/4");
+        // fetch 8/8 -> 45% of install weight; completed fetch drops out.
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 8));
+        assert_ratio(&app, (25.0 + 66.0 * 0.45) / W99);
+        assert_eq!(app.active_batches(), vec![("fetch", 8, 8), ("build", 0, 4)]);
+        // build 1/4 -> the bar moves during the build (the old 73% stall).
+        app.apply_install_msg(phased_msg(&ids[7], "build", 1, 4));
+        let r = app.overall_ratio();
+        assert!(r > (25.0 + 66.0 * 0.45) / W99);
+        assert_ratio(&app, (25.0 + 66.0 * (0.45 + 0.55 * 0.25)) / W99);
+        assert_eq!(app.batch_suffix(), " · build 1/4");
+        // build complete -> install fully resolved; no suffix left.
+        app.apply_install_msg(phased_msg(&ids[7], "build", 4, 4));
+        assert_ratio(&app, 91.0 / W99);
+        assert_eq!(app.batch_suffix(), "");
+    }
+
+    #[test]
+    fn gauge_build_header_before_fetch_header_keeps_fetch_ramp() {
+        // Real nix order: copy (local) lines, build header, THEN fetch header.
+        // The fetch ramp must stay visible (floor must not lock the fallback).
+        let mut app = gauge_app();
+        let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
+        for id in ids.iter().take(7) {
+            app.apply_install_msg(step_msg(id, "done"));
+        }
+        app.apply_install_msg(step_msg(&ids[7], "start"));
+        app.apply_install_msg(phased_msg(&ids[7], "build", 0, 329));
+        assert_ratio(&app, 25.0 / W99); // fetch weight reserved, not pre-completed
+        app.apply_install_msg(phased_msg(&ids[7], "build", 100, 329));
+        let mid = app.overall_ratio();
+        assert_ratio(&app, (25.0 + 66.0 * 0.55 * (100.0 / 329.0)) / W99);
+        // fetch header arrives: continuous at the switch, then ramp adds 45%.
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 0, 565));
+        assert_ratio(&app, mid);
+        assert_eq!(app.batch_suffix(), " · fetch 0/565 · build 100/329");
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 282, 565));
+        assert_ratio(
+            &app,
+            (25.0 + 66.0 * (0.45 * (282.0 / 565.0) + 0.55 * (100.0 / 329.0))) / W99,
+        );
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 565, 565));
+        app.apply_install_msg(phased_msg(&ids[7], "build", 329, 329));
+        assert_ratio(&app, 91.0 / W99);
+        // No-fetch flow: build alone carries 55%, completion falls back to 100%.
+        let mut app2 = gauge_app();
+        for id in ids.iter().take(7) {
+            app2.apply_install_msg(step_msg(id, "done"));
+        }
+        app2.apply_install_msg(step_msg(&ids[7], "start"));
+        app2.apply_install_msg(phased_msg(&ids[7], "build", 2, 4));
+        assert_ratio(&app2, (25.0 + 66.0 * 0.55 * 0.5) / W99);
+        app2.apply_install_msg(phased_msg(&ids[7], "build", 4, 4));
+        assert_ratio(&app2, 91.0 / W99);
+    }
+
+    #[test]
+    fn gauge_local_copies_before_fetch_header() {
+        // Local-store copies can arrive before the fetch header: fetch
+        // done>0/total=0 renders `?`, then the header lands and the ramp
+        // completes; build carries 55% throughout.
+        let mut app = gauge_app();
+        let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
+        for id in ids.iter().take(7) {
+            app.apply_install_msg(step_msg(id, "done"));
+        }
+        app.apply_install_msg(step_msg(&ids[7], "start"));
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 3, 0));
+        app.apply_install_msg(phased_msg(&ids[7], "build", 0, 4));
+        assert_ratio(&app, 25.0 / W99);
+        assert_eq!(app.batch_suffix(), " · fetch 3/? · build 0/4");
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 3, 5));
+        assert_ratio(&app, (25.0 + 66.0 * 0.45 * (3.0 / 5.0)) / W99);
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 5, 5));
+        app.apply_install_msg(phased_msg(&ids[7], "build", 4, 4));
+        assert_ratio(&app, 91.0 / W99);
+    }
+
+    #[test]
+    fn gauge_phases_no_build_redistributes_and_floor_holds() {
+        let mut app = gauge_app();
+        let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
+        for id in ids.iter().take(7) {
+            app.apply_install_msg(step_msg(id, "done"));
+        }
+        app.apply_install_msg(step_msg(&ids[7], "start"));
+        // Nothing to build: fetch ramps at 45%, then carries the whole step
+        // once its batch completes.
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 4, 8));
+        assert_ratio(&app, (25.0 + 66.0 * 0.45 * 0.5) / W99);
+        app.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 8));
+        assert_ratio(&app, 91.0 / W99);
+        // A second fetch batch growing the total must not move the bar back.
+        let mut app2 = gauge_app();
+        for id in ids.iter().take(7) {
+            app2.apply_install_msg(step_msg(id, "done"));
+        }
+        app2.apply_install_msg(step_msg(&ids[7], "start"));
+        app2.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 8));
+        let held = app2.overall_ratio();
+        app2.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 16));
+        assert_ratio(&app2, held);
+    }
+
+    #[test]
+    fn ctrl_q_quits_ctrl_c_unbound_esc_not_quit_on_disk() {
+        let mut app = gauge_app();
+        let ctrl = |c: char| Event::Key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL));
+        app.handle_event(ctrl('c')).unwrap();
+        assert!(
+            !app.should_quit,
+            "Ctrl-C must not quit (reads as interrupt)"
+        );
+        app.handle_event(Event::Key(KeyCode::Esc.into())).unwrap();
+        assert!(!app.should_quit, "Esc on the first screen is a no-op");
+        app.handle_event(ctrl('q')).unwrap();
+        assert!(app.should_quit);
+    }
+
+    #[test]
+    fn ctrl_q_disabled_while_install_runs() {
+        let mut app = gauge_app();
+        app.screen = Screen::Installing;
+        let (_tx, rx) = std::sync::mpsc::channel();
+        app.install_rx = Some(rx);
+        let ev = Event::Key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL));
+        app.handle_event(ev).unwrap();
+        assert!(!app.should_quit, "quitting mid-wipe is unsafe");
+    }
+}
