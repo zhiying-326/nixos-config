@@ -61,6 +61,11 @@ norm_bool() {
 # 复用 lib 里的安装期校验函数，保证与真实安装同一套权威判断。
 
 cmd_list_disks() {
+  local rust_bin="$SRC_DIR/installer/bin/loom"
+  if [ "${INSTALLER_RUST_BACKEND:-1}" != "0" ] && [ -x "$rust_bin" ] \
+    && "$rust_bin" backend list-disks --help >/dev/null 2>&1; then
+    exec "$rust_bin" backend list-disks "$@"
+  fi
   while [ $# -gt 0 ]; do
     case "$1" in
       --json) ;;
@@ -132,6 +137,11 @@ cmd_validate() {
 # 环境报告（不安装、不需 root/live）：preflight_report 每行一个检查 JSON，
 # 这里组装成 {"checks":[...]}。检查失败不改退出码，结果都在 JSON 里。
 cmd_preflight() {
+  local rust_bin="$SRC_DIR/installer/bin/loom"
+  if [ "${INSTALLER_RUST_BACKEND:-1}" != "0" ] && [ -x "$rust_bin" ] \
+    && "$rust_bin" backend preflight --help >/dev/null 2>&1; then
+    exec "$rust_bin" backend preflight "$@"
+  fi
   while [ $# -gt 0 ]; do
     case "$1" in
       --json) ;;
