@@ -54,8 +54,8 @@ in
   config = lib.mkMerge [
     {
       # 首次安装时使用的 NixOS 版本，升级后不要改。
-      # 2026-11 全盘重装，状态全新，随安装版本升到 26.11。
-      system.stateVersion = "26.11";
+      # 2026-12 全盘重装，状态全新，随安装版本升到 27.05。
+      system.stateVersion = "27.05";
 
       # hosts/wujie14/ 的 flake attr 就是 hostname；nh os switch 默认按本机
       # hostname 选 attr，两者一致。本目录就是安装器生成的配置（与实机磁盘
