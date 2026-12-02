@@ -71,7 +71,9 @@
 
       # 安装器在 hosts/<hostname>/ 生成 settings.nix + hardware-report.json，
       # 这个目录就自动成为 nixosConfigurations.<hostname>。已提交到仓库的
-      # 真机配置也会被 nix flake check / CI 覆盖。
+      # 真机配置（含 wujie14）也走这条路径，被 nix flake check / CI 覆盖；
+      # 不再另设 staticHosts——它只会被同名 generated host 覆盖，且
+      # hardware.nix 依赖 hardware-report.json，重复声明救不了缺文件的场景。
       generatedHostNames = builtins.filter (
         name:
         builtins.pathExists (hostsDir + "/${name}/settings.nix")
@@ -86,17 +88,9 @@
           };
         }) generatedHostNames
       );
-      staticHosts = {
-        # 真机：MECHREVO 无界14，btrfs 子卷 + LUKS，systemd-boot
-        wujie14 = mkHost {
-          hostname = "wujie14";
-          extraModules = [ ./hosts/wujie14 ];
-        };
-      };
     in
     {
-      # generatedHosts 同名时覆盖 staticHosts（重装后以新生成的配置为准）。
-      nixosConfigurations = staticHosts // generatedHosts;
+      nixosConfigurations = generatedHosts;
 
       formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt;
 

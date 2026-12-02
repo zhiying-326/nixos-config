@@ -425,7 +425,7 @@ generatedHostNames = builtins.filter (
   && builtins.pathExists (./hosts + "/${name}/hardware-report.json")
 ) (builtins.attrNames (builtins.readDir ./hosts));
 
-nixosConfigurations = staticHosts // builtins.listToAttrs (
+nixosConfigurations = builtins.listToAttrs (
   map (name: {
     name = name;
     value = mkHost { hostname = name; extraModules = [ (./hosts + "/${name}") ]; };
