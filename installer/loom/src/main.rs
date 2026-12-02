@@ -50,11 +50,16 @@ fn backend_path_from_args() -> Result<PathBuf> {
                     args.next().context("--backend needs a path")?,
                 ));
             }
+            "-V" | "--version" => {
+                println!("loom {}", env!("CARGO_PKG_VERSION"));
+                std::process::exit(0);
+            }
             "-h" | "--help" => {
                 println!("loom — weave your system (ratatui installer frontend)");
                 println!("usage: loom [--backend PATH]");
                 println!("  --backend PATH  backend executable (default: $LOOM_BACKEND or");
                 println!("                  ~/nixos-config/installer/backend.sh)");
+                println!("  -V, --version   print version");
                 println!("  LOOM_CONSOLE_FONT  console font loaded on a Linux VT (default:");
                 println!("                  <backend dir>/fonts/loom-console.psfu)");
                 std::process::exit(0);

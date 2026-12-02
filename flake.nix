@@ -92,6 +92,29 @@
     {
       nixosConfigurations = generatedHosts;
 
+      # Loom（安装器前端）源码在 installer/loom/；静态二进制随仓库携带
+      # （installer/bin/loom），用 ./installer/update-loom.sh 重建。
+      packages.${system} =
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          loomVersion = (builtins.fromTOML (builtins.readFile ./installer/loom/Cargo.toml)).package.version;
+        in
+        {
+          default = self.packages.${system}.loom-static;
+          loom = pkgs.rustPlatform.buildRustPackage {
+            pname = "loom";
+            version = loomVersion;
+            src = ./installer/loom;
+            cargoLock.lockFile = ./installer/loom/Cargo.lock;
+          };
+          loom-static = pkgs.pkgsStatic.rustPlatform.buildRustPackage {
+            pname = "loom-static";
+            version = loomVersion;
+            src = ./installer/loom;
+            cargoLock.lockFile = ./installer/loom/Cargo.lock;
+          };
+        };
+
       formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt;
 
       # 仓库自带的编辑环境：nix develop 或 direnv 进目录自动加载。
@@ -134,6 +157,19 @@
               pkgs.gptfdisk
               pkgs.dosfstools
             ];
+          };
+
+          # Loom Rust 开发环境：cd installer/loom && nix develop ../..#loom
+          loom = pkgs.mkShell {
+            packages = with pkgs; [
+              rustc
+              cargo
+              clippy
+              rustfmt
+              rust-analyzer
+              nixfmt
+            ];
+            RUST_SRC_PATH = "${pkgs.rustPlatform.rustLibSrc}";
           };
         };
 
