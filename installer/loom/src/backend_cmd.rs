@@ -5,8 +5,9 @@
 //! probes `loom backend <cmd> --help` and delegates when available, keeping
 //! the old bash implementations as a fallback.
 
+use std::os::unix::fs::FileTypeExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::thread;
 
 use anyhow::{Context, Result, bail};
@@ -24,6 +25,7 @@ pub fn main<I: Iterator<Item = String>>(mut args: I) -> Result<()> {
     match command.as_str() {
         "list-disks" => list_disks_cmd(args),
         "preflight" => preflight_cmd(args),
+        "validate" => validate_cmd(args),
         "plan" => plan_cmd(args),
         "-h" | "--help" => {
             println!("loom backend — installer backend commands");
@@ -32,6 +34,9 @@ pub fn main<I: Iterator<Item = String>>(mut args: I) -> Result<()> {
                 "  list-disks --json              candidate disks (path/size/model/serial/tran)"
             );
             println!("  preflight --json               environment checks (no root needed)");
+            println!(
+                "  validate --config FILE         field-level answers validation {{ok, errors}}"
+            );
             println!(
                 "  plan --config FILE [--dry-run] --json  install step plan (protocol {PROTOCOL})"
             );
@@ -71,6 +76,307 @@ fn parse_json_only<I: Iterator<Item = String>>(args: I, help: &str) -> Result<()
         }
     }
     Ok(())
+}
+
+/// `validate --config FILE`: the authoritative field-level checks used by the
+/// install path. Always emits a JSON report, even when the checks fail.
+fn validate_cmd<I: Iterator<Item = String>>(mut args: I) -> Result<()> {
+    let mut config = None;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--config" => {
+                config = Some(PathBuf::from(args.next().context("--config needs a file")?));
+            }
+            "-h" | "--help" => {
+                println!("usage: loom backend validate --config FILE");
+                return Ok(());
+            }
+            other => bail!("unknown argument: {other} (see --help)"),
+        }
+    }
+    let config = config.context("validate needs --config FILE")?;
+    let report = match read_config_object(&config) {
+        Some(value) => {
+            require_command("lsblk")?;
+            require_command("findmnt")?;
+            validate_config(&value)?
+        }
+        None => json!({
+            "ok": false,
+            "errors": [{
+                "field": "config",
+                "msg": "cannot read config or not a JSON object",
+            }],
+        }),
+    };
+    println!("{}", serde_json::to_string(&report)?);
+    Ok(())
+}
+
+fn read_config_object(path: &Path) -> Option<Value> {
+    let data = std::fs::read(path).ok()?;
+    let value: Value = serde_json::from_slice(&data).ok()?;
+    value.is_object().then_some(value)
+}
+
+/// Mirrors backend.sh cmd_validate() (installer/lib/settings.sh semantics).
+fn validate_config(config: &Value) -> Result<Value> {
+    let disk = jq_field(config, "disk");
+    let hostname = jq_field(config, "hostname").unwrap_or_else(|| "wujie14".to_string());
+    let encrypt = match config.get("encrypt") {
+        Some(value) => jq_string(value),
+        None => "true".to_string(),
+    };
+    let mesh = match config.get("mesh") {
+        Some(value) => jq_string(value),
+        None => "false".to_string(),
+    };
+    let mesh_ipv4 = jq_field(config, "meshIpv4");
+    let age_key = jq_field(config, "ageKey");
+
+    let mut errors = Vec::new();
+    if !hostname_valid(&hostname) {
+        errors.push(validation_error(
+            "hostname",
+            "invalid hostname (start with a letter; letters, digits, hyphen)",
+        ));
+    }
+    if !matches!(encrypt.as_str(), "true" | "false") {
+        errors.push(validation_error("encrypt", "must be true/false"));
+    }
+    if !matches!(mesh.as_str(), "true" | "false") {
+        errors.push(validation_error("mesh", "must be true/false"));
+    }
+    if let Err(msg) = validate_disk(disk.as_deref()) {
+        errors.push(validation_error("disk", &msg));
+    }
+    if mesh == "true" {
+        for cmd in ["age", "age-keygen", "nix"] {
+            require_command(cmd)?;
+        }
+        match mesh_ipv4.as_deref() {
+            None => errors.push(validation_error(
+                "meshIpv4",
+                "mesh requires an EasyTier static IPv4 (CIDR)",
+            )),
+            Some(cidr) if !ipv4_valid(cidr) => errors.push(validation_error(
+                "meshIpv4",
+                "invalid IPv4 (need a usable host address in CIDR form)",
+            )),
+            Some(_) => {}
+        }
+        if let Err(msg) = check_age_key(age_key.as_deref()) {
+            errors.push(validation_error("ageKey", &msg));
+        }
+    }
+    Ok(json!({"ok": errors.is_empty(), "errors": errors}))
+}
+
+fn validation_error(field: &str, msg: &str) -> Value {
+    json!({"field": field, "msg": msg})
+}
+
+/// `jq -r` stringification: strings bare, everything else compact JSON.
+fn jq_string(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// `jq -r '.field // empty'`: null and false count as empty.
+fn jq_field(config: &Value, key: &str) -> Option<String> {
+    config
+        .get(key)
+        .filter(|v| !matches!(v, Value::Null | Value::Bool(false)))
+        .map(jq_string)
+}
+
+/// `^[a-zA-Z]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`
+fn hostname_valid(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if !bytes.first().is_some_and(u8::is_ascii_alphabetic) || bytes.len() > 63 {
+        return false;
+    }
+    if bytes.len() == 1 {
+        return true;
+    }
+    let Some((last, rest)) = bytes.split_last() else {
+        return false;
+    };
+    last.is_ascii_alphanumeric()
+        && rest[1..]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+}
+
+const MIN_DISK_BYTES: u64 = 20 * 1024 * 1024 * 1024;
+
+/// Mirrors installer/lib/disks.sh validate_disk(); first failure only.
+fn validate_disk(disk: Option<&str>) -> Result<(), String> {
+    let disk = disk.ok_or_else(|| "no target disk selected".to_string())?;
+    if !(disk.starts_with("/dev/disk/by-id/") || disk.starts_with("/dev/disk/by-path/")) {
+        return Err(format!(
+            "target disk must use a /dev/disk/by-id/ or by-path/ path: {disk}"
+        ));
+    }
+    let is_block = std::fs::metadata(disk)
+        .map(|m| m.file_type().is_block_device())
+        .unwrap_or(false);
+    if !is_block {
+        return Err(format!(
+            "target disk does not exist or is not a block device: {disk}"
+        ));
+    }
+    let real = std::fs::canonicalize(disk)
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|_| format!("target disk does not exist or is not a block device: {disk}"))?;
+    let kind = run_stdout("lsblk", &["-dnro", "TYPE", &real]).unwrap_or_default();
+    if kind != "disk" {
+        return Err(format!(
+            "not a whole disk (whole-disk install only): {disk}"
+        ));
+    }
+    if run_stdout("lsblk", &["-dnro", "RO", &real]).as_deref() == Some("1") {
+        return Err(format!("device is read-only: {disk}"));
+    }
+    let Ok(size) = run_stdout("lsblk", &["-bdnro", "SIZE", &real])
+        .unwrap_or_default()
+        .parse::<u64>()
+    else {
+        return Err(format!("cannot determine target disk size: {disk}"));
+    };
+    if size < MIN_DISK_BYTES {
+        return Err(format!(
+            "target disk is too small (need at least 20 GiB for the desktop closure): {disk} ({} GiB)",
+            size / 1024 / 1024 / 1024
+        ));
+    }
+    if let Some(live) = live_disk() {
+        let live_real = std::fs::canonicalize(&live)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| live.clone());
+        if real == live_real {
+            return Err(format!("target is the live boot disk; refusing: {live}"));
+        }
+    }
+    if disk_has_mounts(&real) {
+        return Err(format!(
+            "target has mounted partitions (incl. swap); umount first: {disk}"
+        ));
+    }
+    Ok(())
+}
+
+fn disk_has_mounts(real: &str) -> bool {
+    run_stdout("lsblk", &["-nro", "MOUNTPOINTS", real]).is_some_and(|out| !out.trim().is_empty())
+}
+
+/// Mirrors installer/lib/settings.sh ipv4_valid(): CIDR shape, octets <= 255,
+/// prefix <= 32, and (prefix < 31) a usable host address.
+fn ipv4_valid(cidr: &str) -> bool {
+    let Some((ip, prefix)) = cidr.split_once('/') else {
+        return false;
+    };
+    if prefix.is_empty() || prefix.len() > 2 || !prefix.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let Ok(prefix) = prefix.parse::<u8>() else {
+        return false;
+    };
+    if prefix > 32 {
+        return false;
+    }
+    let prefix = u32::from(prefix);
+    let mut octets = [0u32; 4];
+    let parts: Vec<&str> = ip.split('.').collect();
+    if parts.len() != 4 {
+        return false;
+    }
+    for (octet, part) in octets.iter_mut().zip(parts) {
+        if part.is_empty() || part.len() > 3 || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+        let Ok(value) = part.parse::<u16>() else {
+            return false;
+        };
+        if value > 255 {
+            return false;
+        }
+        *octet = u32::from(value);
+    }
+    if prefix < 31 {
+        let ipint = (octets[0] << 24) | (octets[1] << 16) | (octets[2] << 8) | octets[3];
+        let mask: u32 = if prefix == 0 {
+            0
+        } else {
+            u32::MAX << (32 - prefix)
+        };
+        let host = ipint & !mask;
+        host != 0 && host != !mask
+    } else {
+        true
+    }
+}
+
+/// Mirrors installer/lib/secrets.sh check_age_key() (no caching side effects).
+fn check_age_key(age_key: Option<&str>) -> Result<(), String> {
+    let key =
+        age_key.ok_or_else(|| "mesh requires an age key (--age-key / TUI path)".to_string())?;
+    if std::fs::File::open(key).is_err() {
+        return Err(format!("age key missing or unreadable: {key}"));
+    }
+    let pubkey = run_stdout("age-keygen", &["-y", key])
+        .ok_or_else(|| format!("{key} is not a valid age identity"))?;
+    let src = src_dir().map_err(|_| "cannot read secrets/agenix-rules.nix".to_string())?;
+    let rules = src.join("secrets/agenix-rules.nix");
+    let Some(rules) = rules.to_str() else {
+        return Err("cannot read secrets/agenix-rules.nix".to_string());
+    };
+    // Same expression as the bash implementation; keep the two in sync.
+    const APPLY: &str = "r: builtins.concatStringsSep \"\\n\" (builtins.concatLists (map (s: s.publicKeys) (builtins.attrValues r)))";
+    let recipients = run_stdout("nix", &["eval", "--raw", "-f", rules, "--apply", APPLY])
+        .ok_or_else(|| "cannot read secrets/agenix-rules.nix".to_string())?;
+    if !recipients.lines().any(|line| line == pubkey) {
+        return Err(format!(
+            "age key public key does not match agenix-rules.nix recipients: {pubkey}"
+        ));
+    }
+    for secret in ["mihomo-config.yaml.age", "easytier-network.env.age"] {
+        let path = src.join("secrets").join(secret);
+        let ok = Command::new("age")
+            .args(["-d", "-i", key])
+            .arg(&path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        if !ok {
+            return Err(format!(
+                "age key cannot decrypt secrets/{secret} (key/secrets mismatch)"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Repo root for secrets/agenix-rules.nix: INSTALLER_SRC_DIR (set by
+/// backend.sh), the bundled `installer/bin/loom` layout, or the cwd.
+fn src_dir() -> Result<PathBuf> {
+    if let Some(dir) = std::env::var_os("INSTALLER_SRC_DIR") {
+        return Ok(PathBuf::from(dir));
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(repo) = exe.parent().and_then(Path::parent).and_then(Path::parent)
+        && repo.join("secrets/agenix-rules.nix").is_file()
+    {
+        return Ok(repo.to_path_buf());
+    }
+    let cwd = std::env::current_dir().context("cannot determine current directory")?;
+    if cwd.join("secrets/agenix-rules.nix").is_file() {
+        return Ok(cwd);
+    }
+    bail!("cannot locate repo root; set INSTALLER_SRC_DIR")
 }
 
 #[derive(Debug, Deserialize)]
@@ -630,5 +936,99 @@ mod tests {
             .map(|s| s["weight"].as_u64().unwrap())
             .collect();
         assert_eq!(weights, [1, 1, 2, 4, 10, 6, 1, 66, 1, 4, 3]);
+    }
+
+    #[test]
+    fn hostname_rules_match_bash_regex() {
+        for name in ["a", "wujie14", "x1", "a-b", "A9-z"] {
+            assert!(hostname_valid(name), "{name}");
+        }
+        for name in ["", "1abc", "-abc", "abc-", "a_b", "a.b", "ünicode"] {
+            assert!(!hostname_valid(name), "{name}");
+        }
+        assert!(hostname_valid(&"a".repeat(63)));
+        assert!(!hostname_valid(&"a".repeat(64)));
+    }
+
+    #[test]
+    fn ipv4_rules_match_bash_validator() {
+        for cidr in [
+            "10.0.0.5/24",
+            "192.168.1.1/24",
+            "010.000.000.005/24",
+            "10.0.0.0/31",
+            "10.0.0.7/32",
+            "0.0.0.1/0",
+        ] {
+            assert!(ipv4_valid(cidr), "{cidr}");
+        }
+        for cidr in [
+            "",
+            "10.0.0.5",
+            "10.0.0.5/",
+            "10.0.0.5/24/1",
+            "10.0.0/24",
+            "10.0.0.256/24",
+            "10.0.0.5/33",
+            "10.0.0.5/024",
+            "10.0.0.0/24",
+            "10.0.0.255/24",
+        ] {
+            assert!(!ipv4_valid(cidr), "{cidr}");
+        }
+    }
+
+    #[test]
+    fn jq_field_treats_null_and_false_as_empty() {
+        let config = json!({
+            "disk": false,
+            "hostname": null,
+            "meshIpv4": "10.0.0.5/24",
+            "count": 3,
+            "flag": true,
+        });
+        assert_eq!(jq_field(&config, "disk"), None);
+        assert_eq!(jq_field(&config, "hostname"), None);
+        assert_eq!(
+            jq_field(&config, "meshIpv4").as_deref(),
+            Some("10.0.0.5/24")
+        );
+        assert_eq!(jq_field(&config, "count").as_deref(), Some("3"));
+        assert_eq!(jq_field(&config, "flag").as_deref(), Some("true"));
+        assert_eq!(jq_field(&config, "missing"), None);
+    }
+
+    #[test]
+    fn validate_config_reports_fields_in_bash_order() {
+        let report = validate_config(&json!({
+            "hostname": "1bad",
+            "encrypt": "yes",
+            "mesh": "maybe",
+        }))
+        .unwrap();
+        let errors = report["errors"].as_array().unwrap();
+        let fields: Vec<&str> = errors
+            .iter()
+            .map(|e| e["field"].as_str().unwrap())
+            .collect();
+        assert_eq!(fields, ["hostname", "encrypt", "mesh", "disk"]);
+        assert_eq!(
+            errors[0]["msg"],
+            "invalid hostname (start with a letter; letters, digits, hyphen)"
+        );
+        assert_eq!(errors[1]["msg"], "must be true/false");
+        assert_eq!(errors[2]["msg"], "must be true/false");
+        assert_eq!(errors[3]["msg"], "no target disk selected");
+        assert_eq!(report["ok"], false);
+    }
+
+    #[test]
+    fn validate_config_defaults() {
+        let report = validate_config(&json!({})).unwrap();
+        let errors = report["errors"].as_array().unwrap();
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0]["field"], "disk");
+        assert_eq!(errors[0]["msg"], "no target disk selected");
+        assert_eq!(report["ok"], false);
     }
 }
