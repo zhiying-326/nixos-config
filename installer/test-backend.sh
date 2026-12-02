@@ -121,7 +121,7 @@ echo '{"disk":"/dev/disk/by-id/x","encrypt":false,"hostname":"vm","mesh":false}'
 fails "install needs erase confirmation" "$LOOM" --config "$TMP/no-confirm.json"
 
 # ---- help 退出码 ----
-for sub in list-disks preflight validate plan backend relay; do
+for sub in list-disks preflight validate plan backend; do
   if "$LOOM" "$sub" --help >/dev/null 2>&1; then ok; else fail "$sub --help failed"; fi
 done
 

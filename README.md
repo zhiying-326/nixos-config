@@ -253,8 +253,8 @@ stdout+stderr 合并后**逐行实时流式**转发（按 `\n` 与 `\r` 双切�
 `id` 是当前运行步骤（`step_start` 记录、`step_done` 清空）；disko 若输出
 同类行同样归到 disko 步骤。命令非零退出会向上传播，安装失败时发
 `{"type":"done","ok":false,...}`。普通模式（不带 `--progress`）把合并输出
-原样写到终端与日志。回归测试在 `installer/loom`：`cargo test`（relay 解析
-单元测试 + `tests/relay_cli.rs` 集成测试，无需 root/磁盘）。
+原样写到终端与日志。回归测试在 `installer/loom`：`cargo test`（relay 解析/分帧单元测试，
+无需 root/磁盘）。
 
 > 状态：v1 已实现并通过本地 eval/shellcheck/格式化检查；Rust 后端
 > （`loom --config`，desktop + LUKS，mesh=false）在 VM 里完成安装、LUKS

@@ -25,16 +25,13 @@ use crate::app::{App, Screen};
 type Tui = Terminal<CrosstermBackend<Stdout>>;
 
 fn main() -> Result<()> {
-    // Non-TUI modes used by the installer: `backend`/query aliases, `relay`
-    // (stream filter), and the install flags (`--config ...`) that turn this
-    // same binary into the backend executable.
+    // Non-TUI modes used by the installer: `backend`/query aliases and the
+    // install flags (`--config ...`) that turn this same binary into the
+    // backend executable.
     let args: Vec<String> = std::env::args().skip(1).collect();
     let first = args.first().map(String::as_str);
     if first == Some("backend") {
         return backend_cmd::main(args.into_iter().skip(1));
-    }
-    if first == Some("relay") {
-        return relay::main(args.into_iter().skip(1));
     }
     if matches!(
         first,
