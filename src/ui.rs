@@ -683,15 +683,7 @@ fn render_install(frame: &mut Frame, area: Rect, app: &App) {
     let percent = (ratio * 100.0).round() as u32;
     let mut label = format!("{percent}% · {resolved}/{total}");
     label.push_str(&app.batch_suffix());
-    let gauge = Gauge::default()
-        .ratio(ratio)
-        .gauge_style(if ratio >= 1.0 {
-            theme::ok()
-        } else {
-            theme::accent()
-        })
-        .label(label);
-    frame.render_widget(gauge, gauge_area);
+    render_gauge(frame, gauge_area, ratio, label);
 
     // Log tail auto-scrolls; after failure log_scroll moves the window up.
     let height = log_area.height.saturating_sub(2) as usize;
@@ -710,6 +702,26 @@ fn render_install(frame: &mut Frame, area: Rect, app: &App) {
         Paragraph::new(log_lines)
             .block(theme::card_inner().title(Span::styled(log_title, theme::hint()))),
         log_area,
+    );
+}
+
+/// Fill bar + centred label, drawn separately: `Gauge`'s own label swaps
+/// fg/bg for the cells that overlap the filled bar, so a label crossing the
+/// fill boundary makes one character brighter than the rest. An empty widget
+/// label suppresses that, and the standalone label is styled uniformly.
+fn render_gauge(frame: &mut Frame, area: Rect, ratio: f64, label: String) {
+    let gauge = Gauge::default()
+        .ratio(ratio)
+        .gauge_style(if ratio >= 1.0 {
+            theme::ok()
+        } else {
+            theme::accent()
+        })
+        .label("");
+    frame.render_widget(gauge, area);
+    frame.render_widget(
+        Paragraph::new(Span::styled(label, theme::gauge_label())).alignment(Alignment::Center),
+        area,
     );
 }
 
@@ -988,6 +1000,36 @@ mod tests {
         // Non-copying store references do not count.
         let log: Vec<String> = vec!["built /nix/store/aaaa-foo-1.0".into()];
         assert_eq!(latest_package(&log), None);
+    }
+
+    #[test]
+    fn gauge_label_is_uniform_even_across_the_fill_boundary() {
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+
+        // 52% fill puts the boundary inside the centred label: with Gauge's
+        // built-in label the chars over the bar would get fg Reset on a cyan
+        // background (one glyph visibly brighter/highlighted).
+        let label = "52% · 7/11 · fetch 900/1000".to_string();
+        let mut terminal = Terminal::new(TestBackend::new(80, 1)).unwrap();
+        terminal
+            .draw(|f| render_gauge(f, f.area(), 0.52, label.clone()))
+            .unwrap();
+        let buf = terminal.backend().buffer();
+        let lw = label.chars().count() as u16;
+        let start = (0..=buf.area.width.saturating_sub(lw))
+            .find(|&x| {
+                label
+                    .chars()
+                    .enumerate()
+                    .all(|(i, ch)| buf[(x + i as u16, 0)].symbol().chars().eq([ch]))
+            })
+            .expect("label is rendered");
+        for x in start..start + lw {
+            let cell = &buf[(x, 0)];
+            assert_eq!(cell.fg, Color::White, "cell {x} ({:?}) fg", cell.symbol());
+            assert_eq!(cell.bg, Color::Reset, "cell {x} ({:?}) bg", cell.symbol());
+        }
     }
 
     #[test]

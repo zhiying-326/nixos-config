@@ -263,7 +263,7 @@ pub fn spawn_install_progress(
             .env("INSTALLER_ROOT_PASSWORD", root.as_str())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
@@ -272,6 +272,26 @@ pub fn spawn_install_progress(
                 return;
             }
         };
+        // Drain stderr concurrently and surface it as log lines. The backend
+        // turns command output into JSON log events, but a bash-level failure
+        // (syntax error, missing command before the first step) only reaches
+        // stderr; without this the UI would show "installation failed" with
+        // an empty log. Read it in a thread so neither pipe can fill up.
+        let stderr_thread = child.stderr.take().map(|stderr| {
+            let tx = tx.clone();
+            thread::spawn(move || {
+                for line in BufReader::new(stderr).lines() {
+                    let Ok(line) = line else { break };
+                    if !line.is_empty()
+                        && tx
+                            .send(InstallMsg::Event(ProgressEvent::Log { line }))
+                            .is_err()
+                    {
+                        break;
+                    }
+                }
+            })
+        });
         if let Some(stdout) = child.stdout.take() {
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { break };
@@ -283,6 +303,9 @@ pub fn spawn_install_progress(
             }
         }
         let ok = child.wait().map(|s| s.success()).unwrap_or(false);
+        if let Some(thread) = stderr_thread {
+            let _ = thread.join();
+        }
         let _ = std::fs::remove_file(&path);
         let _ = tx.send(InstallMsg::Finished(ok));
     });
@@ -425,6 +448,67 @@ mod tests {
             serde_json::from_str::<ProgressEvent>(r#"{"type":"done","ok":true}"#).unwrap(),
             ProgressEvent::Done { .. }
         ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn install_streams_backend_stderr_as_log_lines() {
+        use std::io::Write;
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("loom-stderr-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let backend = dir.join("fake-backend.sh");
+        // Use the bash found on PATH as the shebang: Nix's build sandbox has
+        // no /usr/bin/env (or /bin), so "#!/usr/bin/env bash" cannot spawn.
+        let bash = std::env::var_os("PATH")
+            .and_then(|paths| {
+                std::env::split_paths(&paths)
+                    .map(|p| p.join("bash"))
+                    .find(|p| p.is_file())
+            })
+            .expect("bash on PATH");
+        let mut f = std::fs::File::create(&backend).unwrap();
+        writeln!(f, "#!{}", bash.display()).unwrap();
+        writeln!(f, "echo '{{\"type\":\"log\",\"line\":\"from stdout\"}}'").unwrap();
+        writeln!(f, "echo 'bash crash detail' >&2").unwrap();
+        drop(f);
+        std::fs::set_permissions(&backend, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let cfg = InstallConfig {
+            disk: "/dev/vda".into(),
+            encrypt: false,
+            hostname: "test".into(),
+            mesh: false,
+            mesh_ipv4: None,
+            age_key: None,
+            confirm: "ERASE".into(),
+        };
+        let rx = spawn_install_progress(&backend, &cfg, &Passwords::default(), false).unwrap();
+        let mut logs = Vec::new();
+        let mut finished = None;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while finished.is_none() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "backend did not finish"
+            );
+            match rx.recv_timeout(std::time::Duration::from_millis(500)) {
+                Ok(InstallMsg::Event(ProgressEvent::Log { line })) => logs.push(line),
+                Ok(InstallMsg::Finished(ok)) => finished = Some(ok),
+                Ok(_) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(e) => panic!("install channel: {e}"),
+            }
+        }
+        assert_eq!(finished, Some(true));
+        assert!(logs.iter().any(|l| l == "from stdout"), "logs: {logs:?}");
+        assert!(
+            logs.iter().any(|l| l == "bash crash detail"),
+            "stderr line missing from logs: {logs:?}"
+        );
+        let _ = std::fs::remove_file(&backend);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

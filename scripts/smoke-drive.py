@@ -82,7 +82,63 @@ try:
 except ChildProcessError:
     status = 0
 
-txt = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]|\x1b[()][0-9A-B]|\x1b[=>]", b"", buf).decode(errors="replace")
+class Screen:
+    """Reconstruct pty rows from ratatui's incremental output.
+
+    Ratatui only prints the cells that changed between frames, so a plain
+    ANSI strip loses unchanged cells inside a run (e.g. the spaces/slashes
+    of the gauge label). Tracking MoveTo + text rebuilds each row; snapshot
+    a row whenever a text run ends, so assertions see complete lines.
+    Only the sequences crossterm emits here are handled (CSI H/m/h/l).
+    """
+    def __init__(self, width, height):
+        self.w, self.h = width, height
+        self.lines = []
+        self.grid = [[" "] * width for _ in range(height)]
+        self.x = self.y = 0
+
+    def feed(self, data):
+        s = data.decode(errors="replace")
+        dirty = False
+        i = 0
+
+        def snapshot():
+            if dirty and 0 <= self.y < self.h:
+                line = "".join(self.grid[self.y]).rstrip()
+                if not self.lines or self.lines[-1] != line:
+                    self.lines.append(line)
+
+        while i < len(s):
+            if s[i] == "\x1b":
+                snapshot()
+                m = re.match(r"\x1b\[([0-9;?]*)([a-zA-Z])", s[i:])
+                if m:
+                    if m.group(2) == "H":
+                        parts = m.group(1).split(";")
+                        row = int(parts[0]) if parts[0] else 1
+                        col = int(parts[1]) if len(parts) > 1 and parts[1] else 1
+                        self.y, self.x = row - 1, col - 1
+                    i += m.end()
+                    continue
+                m = re.match(r"\x1b[()][0-9A-B]|\x1b[=>]", s[i:])
+                i += m.end() if m else 1
+                continue
+            ch = s[i]
+            if ch == "\r":
+                self.x = 0
+            elif ch == "\n":
+                self.y += 1
+            elif 0 <= self.y < self.h and 0 <= self.x < self.w:
+                self.grid[self.y][self.x] = ch
+                self.x += 1
+                dirty = True
+            i += 1
+        snapshot()
+
+
+screen = Screen(100, 40)
+screen.feed(buf)
+txt = "\n".join(screen.lines)
 flat = re.sub(r"\s+", "", txt)
 exit_code = os.waitstatus_to_exitcode(status)
 
