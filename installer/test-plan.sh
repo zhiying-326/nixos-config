@@ -39,6 +39,9 @@ check "dry-run keeps first five" \
   "preflight,validate,prepare,facter,eval" \
   "$(plan --config "$TMP/mesh.json" --dry-run | jq -r '[.steps[].id] | join(",")')"
 check "dry-run flag" "true" "$(plan --dry-run | jq -r .dryRun)"
+check "bash fallback step ids" \
+  "preflight,validate,prepare,facter,eval,disko,target,install,passwords,export,cleanup" \
+  "$(INSTALLER_RUST_BACKEND=0 "$BACKEND" plan | jq -r '[.steps[].id] | join(",")')"
 
 if plan --bogus >/dev/null 2>&1; then
   fail "unknown argument must fail"

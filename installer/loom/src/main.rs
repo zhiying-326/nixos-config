@@ -1,5 +1,6 @@
 mod app;
 mod backend;
+mod backend_cmd;
 mod relay;
 mod theme;
 mod ui;
@@ -23,8 +24,11 @@ use crate::app::{App, Screen};
 type Tui = Terminal<CrosstermBackend<Stdout>>;
 
 fn main() -> Result<()> {
-    // The installer backend pipes command output through `loom relay` in
-    // --progress mode; it is a plain stream filter, never a TUI.
+    // Non-TUI modes used by installer/backend.sh: `backend` (query commands
+    // migrated to Rust) and `relay` (progress stream filter).
+    if std::env::args().nth(1).as_deref() == Some("backend") {
+        return backend_cmd::main(std::env::args().skip(2));
+    }
     if std::env::args().nth(1).as_deref() == Some("relay") {
         return relay::main(std::env::args().skip(2));
     }

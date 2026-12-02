@@ -146,7 +146,14 @@ cmd_preflight() {
 
 # 协议 v1.4：安装步骤计划。前端据此渲染清单和加权 gauge，不再硬编码步骤。
 # 只读 config（mesh 决定是否含 agekey），--dry-run 只返回前 5 步；不安装、不需 root。
+# Rust backend 迁移 phase 1：随附二进制支持 `backend plan` 时直接委托；
+# 旧二进制或 INSTALLER_RUST_BACKEND=0 时走下面的 bash 实现。
 cmd_plan() {
+  local rust_bin="$SRC_DIR/installer/bin/loom"
+  if [ "${INSTALLER_RUST_BACKEND:-1}" != "0" ] && [ -x "$rust_bin" ] \
+    && "$rust_bin" backend plan --help >/dev/null 2>&1; then
+    exec "$rust_bin" backend plan "$@"
+  fi
   local config="" dry_run=false mesh=false
   while [ $# -gt 0 ]; do
     case "$1" in
