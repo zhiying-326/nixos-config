@@ -1,49 +1,15 @@
-//! `loom relay`: stream a command's output as JSONL log/progress events.
+//! In-process relay for install command output.
 //!
-//! The installer backend runs long commands (disko/nixos-install) and, in
-//! `--progress` mode, pipes their merged stdout+stderr here. Keeping this in
-//! Rust replaces the fragile bash `tr`/`while read` pipeline: CR and LF both
+//! The installer runs long commands (disko/nixos-install) and, in
+//! `--progress` mode, feeds their merged stdout+stderr here: CR and LF both
 //! split lines, control bytes are dropped, every line is logged with a local
 //! timestamp, and nix's fetch/build headers and counters become progress
-//! events (same semantics as the old bash parser, including clamping).
+//! events (including clamping to the batch total).
 
-use std::fs::OpenOptions;
-use std::io::{self, Read, Write};
-use std::path::PathBuf;
+use std::io::{Read, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use anyhow::{Context, Result, bail};
-
-/// `loom relay --step ID --log PATH` (reads stdin, writes JSONL to stdout).
-pub fn main<I: Iterator<Item = String>>(args: I) -> Result<()> {
-    let mut step = String::new();
-    let mut log = None;
-    let mut args = args;
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--step" => step = args.next().context("--step needs a value")?,
-            "--log" => log = Some(PathBuf::from(args.next().context("--log needs a path")?)),
-            "-h" | "--help" => {
-                println!("loom relay — stream stdin as JSONL log/progress events");
-                println!("usage: loom relay --step ID --log PATH");
-                return Ok(());
-            }
-            other => bail!("unknown relay argument: {other}"),
-        }
-    }
-    let path = log.context("relay needs --log PATH")?;
-    let mut log = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)
-        .with_context(|| format!("open log {}", path.display()))?;
-    let mut relay = Relay::new(step);
-    let stdin = io::stdin();
-    let mut input = stdin.lock();
-    let stdout = io::stdout();
-    let mut out = stdout.lock();
-    relay.stream(&mut input, &mut out, &mut log)
-}
+use anyhow::Result;
 
 /// Progress state and parsers for one running step.
 pub(crate) struct Relay {

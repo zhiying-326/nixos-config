@@ -548,7 +548,7 @@ dry-run，不产生任何磁盘修改（仍需 root/live 环境）。
 有数千行）；命令非零退出会向上传播并发 `{"type":"done","ok":false}`。
 普通模式（非 `--progress`）把合并输出原样写到终端与日志。密码仍绝不进
 argv、子进程环境（读入后立即移除）或流式输出。回归测试：`installer/loom`
-的 `cargo test`（relay 解析单元测试 + `tests/relay_cli.rs` 集成测试）。
+的 `cargo test`（relay 解析/分帧单元测试）。
 
 ## 10. 安全与错误处理
 
