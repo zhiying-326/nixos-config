@@ -99,6 +99,8 @@ fn backend_path_from_args(args: Vec<String>) -> Result<PathBuf> {
                 println!("  -V, --version   print version");
                 println!("  LOOM_CONSOLE_FONT  console font loaded on a Linux VT (default:");
                 println!("                  <backend dir>/fonts/loom-console.psfu)");
+                println!("  LOOM_FONT_SCALE    1/2: force console font size (default: auto —");
+                println!("                  doubled on framebuffers >= 1200px tall)");
                 std::process::exit(0);
             }
             other => bail!("unknown argument: {other} (see --help)"),
@@ -134,6 +136,35 @@ fn console_font_path(backend: &Path) -> PathBuf {
     }
 }
 
+/// Pixel height of the primary framebuffer (EFI/simpledrm fbcon on the live
+/// ISO), e.g. "2560,1600" in /sys/class/graphics/fb0/virtual_size.
+fn framebuffer_height() -> Option<u32> {
+    let text = std::fs::read_to_string("/sys/class/graphics/fb0/virtual_size").ok()?;
+    text.trim()
+        .split_once(',')
+        .and_then(|(_, h)| h.trim().parse().ok())
+}
+
+/// The bundled font is 8x16: fine on 1080p, but physically tiny on HiDPI
+/// laptop panels (2560x1600 -> 320x100 cells). Double it (setfont -d ->
+/// 16x32) once the framebuffer is >= 1200px tall; 4K doubled still gives
+/// 240x67 cells, the classic 1080p layout.
+fn scale_for_height(height: Option<u32>) -> u32 {
+    match height {
+        Some(h) if h >= 1200 => 2,
+        _ => 1,
+    }
+}
+
+/// LOOM_FONT_SCALE=1/2 forces the scale; otherwise auto-detect.
+fn font_scale() -> u32 {
+    match std::env::var("LOOM_FONT_SCALE").as_deref() {
+        Ok("1") => 1,
+        Ok("2") => 2,
+        _ => scale_for_height(framebuffer_height()),
+    }
+}
+
 /// Load the console font when the process is attached to a real VT. On a
 /// pty `setfont` cannot open the console and exits non-zero; that is the
 /// normal case for a graphical terminal or ssh, so both streams are nulled
@@ -144,6 +175,7 @@ fn load_console_font(backend: &Path) {
     let Ok(font) = console_font_path(backend).canonicalize() else {
         return;
     };
+    let doubled = font_scale() == 2;
     // PATH normally has setfont (nix develop keeps the live ISO's system
     // path); the absolute fallbacks cover a devShell that drops it.
     let setfonts = [
@@ -153,7 +185,11 @@ fn load_console_font(backend: &Path) {
         "/bin/setfont",
     ];
     for exe in setfonts {
-        let ok = std::process::Command::new(exe)
+        let mut cmd = std::process::Command::new(exe);
+        if doubled {
+            cmd.arg("-d");
+        }
+        let ok = cmd
             .arg(&font)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -215,6 +251,17 @@ fn run(terminal: &mut Tui, mut app: App) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidpi_framebuffer_doubles_the_font() {
+        assert_eq!(scale_for_height(Some(1600)), 2);
+        assert_eq!(scale_for_height(Some(1440)), 2);
+        assert_eq!(scale_for_height(Some(2160)), 2);
+        assert_eq!(scale_for_height(Some(1200)), 2);
+        assert_eq!(scale_for_height(Some(1080)), 1);
+        assert_eq!(scale_for_height(Some(768)), 1);
+        assert_eq!(scale_for_height(None), 1);
+    }
 
     #[test]
     fn console_font_sits_next_to_the_backend() {
