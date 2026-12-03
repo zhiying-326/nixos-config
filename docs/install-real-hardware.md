@@ -100,24 +100,30 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    高分屏（帧缓冲像素高 ≥1200，如 2560×1600）自动加载原生 16×32 控制台字体
    （圆弧平滑，非像素翻倍）；`LOOM_FONT_SCALE=1/2` 可强制指定。
 
-   > **claude-code 不再需要代理**：nixpkgs 默认从 `downloads.claude.ai` 下载
-   > （中国大陆直连 403，旁路由分流规则也常漏掉 anthropic 域名）。本仓库已
-   > 改从 npm 平台包取**同一二进制**（`modules/system.nix` 的 overlay，已逐字节
-   > 验证与 CDN 版一致）：npmmirror 国内直连，npmjs 兜底。安装器的 CDN 探测
-   > 只是信息性警告，不会阻断安装。
+   > **claude-code 需要不被 Anthropic 封锁的代理出口**：nixpkgs 原版包从
+   > `downloads.claude.ai` 下载（无国内镜像；版本/哈希随 nixpkgs 自动更新，
+   > 零维护）。中国大陆直连 403；**HK 出口节点也被 Anthropic 封锁**（JP/US/SG
+   > 实测 200）。安装器会在**擦盘前**探测该 CDN，失败直接报错退出，不会清盘。
    >
-   > 若**其它**下载被墙，两个可选手段：
+   > 本环境的旁路由（OpenWrt/OpenClash）已配好自定义规则
+   > （`/etc/openclash/custom/openclash_custom_rules.list`，LuCI 里需要启用
+   > “自定义规则”）：
    >
-   > - 显式代理（自动注入 nix-daemon；旁路由的混合端口通常要认证，建议用
-   >   开了 allow-lan 的局域网机器）：
-   >   `curl -fsSL https://zhiying-326.github.io/nix | sudo HTTPS_PROXY=http://192.168.110.85:7890 bash`
-   > - U 盘离线缓存：在能下载的机器上
-   >   `nix copy --to file:///path/to/usb/nix-cache .#nixosConfigurations.wujie14.pkgs.<包名>`，
-   >   live 端加 `INSTALLER_EXTRA_SUBSTITUTERS=file:///tmp/usb/nix-cache`。
+   > ```yaml
+   > rules:
+   >   - DOMAIN-SUFFIX,claude.ai,🇺🇸 [A/0.2x] US RS
+   >   - DOMAIN-SUFFIX,anthropic.com,🇺🇸 [A/0.2x] US RS
+   > ```
    >
-   > 旁路由排障要点：ping 通 ≠ TCP 被代理；规则漏配的域名走 DIRECT；IPv6
-   > 可能绕过旁路由（`sysctl -w net.ipv6.conf.all.disable_ipv6=1`）。安装器
-   > 警告带 remote_ip，fake-ip（198.18.x.x）说明 DNS 已被旁路由接管。
+   > 注意缩进要与文件里已有规则一致（否则 YAML 解析失败、整段被跳过）；
+   > 订阅更新后节点改名就换成其它 JP/US/SG 节点。默认自动选择组会选延迟
+   > 最低的 HK 节点，所以必须用上面的规则钉住。
+   >
+   > 备选：显式代理 `sudo HTTPS_PROXY=http://<局域网主机>:7890 bash`（自动
+   > 注入 nix-daemon；旁路由混合端口通常要认证，建议用开了 allow-lan 的
+   > 机器）；U 盘离线缓存 `INSTALLER_EXTRA_SUBSTITUTERS=file:///tmp/usb/nix-cache`
+   > （先在能下载的机器上 `nix copy --to file://... .#nixosConfigurations.wujie14.pkgs.claude-code`）。
+   > 配置里去掉 claude-code 时可 `INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过探测。
 
 3. TUI 依次选择：目标盘（选 2.05T Topmore，by-id；会显示现有分区）→ LUKS（默认开）
    → 是否 mesh → hostname → age key 路径 / EasyTier IP（mesh）→ LUKS/wzy/root 密码

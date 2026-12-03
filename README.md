@@ -36,10 +36,10 @@ TUI 依次选择目标整盘 → LUKS → 是否 mesh → hostname → age key /
 `settings.nix` + `hardware-report.json`），安装 `#<hostname>`，并把 repo
 复制到目标 `/home/wzy/nixos-config`（`INSTALLER_EXPORT_HOME=0` 可关闭）。
 
-> claude-code 已改从 npmmirror 取同一二进制（无需代理，见 `modules/system.nix`
-> 的 overlay）。其它下载若被墙可加
-> `sudo HTTPS_PROXY=http://<局域网主机>:7890 bash`，安装器会自动注入
-> nix-daemon，详见 [docs/install-real-hardware.md](docs/install-real-hardware.md)。
+> claude-code 从 downloads.claude.ai 下载（大陆直连 403，HK 出口也被封）：
+> 旁路由需让 claude.ai/anthropic.com 走 JP/US/SG 节点（OpenClash 规则已配好，
+> 见 docs），或加 `sudo HTTPS_PROXY=http://<局域网主机>:7890 bash`。安装器会
+> 在擦盘前探测，详见 [docs/install-real-hardware.md](docs/install-real-hardware.md)。
 
 mesh 需要 U 盘上的 age 私钥：只读挂载到 `/tmp/usb`（不要挂 `/mnt`），在 TUI
 的 “age key 路径” 填 `/tmp/usb/keys.txt`。完整步骤和公钥校验命令见
