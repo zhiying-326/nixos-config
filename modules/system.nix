@@ -44,7 +44,6 @@
   # 只放行必需的 unfree 包
   nixpkgs.config.allowUnfreePackages = [
     "claude-code"
-    "claude-code-bin"
     "obsidian"
     "vscode"
     "vscode-deepseek" # continue.nix 里包装过的 vscode
