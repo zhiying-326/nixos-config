@@ -100,62 +100,24 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    高分屏（帧缓冲像素高 ≥1200，如 2560×1600）自动加载原生 16×32 控制台字体
    （圆弧平滑，非像素翻倍）；`LOOM_FONT_SCALE=1/2` 可强制指定。
 
-   > **claude-code 下载需要代理（部分地区直连 403）**：`claude-code` 的源码包
-   > 只能从 `downloads.claude.ai` 下载（无国内镜像），中国大陆直连会被 403
-   > 拒绝。安装器 preflight 会在**擦盘前**探测该 CDN，被拒绝时直接报错退出，
-   > 不会清盘。三种解决方式任选：
+   > **claude-code 不再需要代理**：nixpkgs 默认从 `downloads.claude.ai` 下载
+   > （中国大陆直连 403，旁路由分流规则也常漏掉 anthropic 域名）。本仓库已
+   > 改从 npm 平台包取**同一二进制**（`modules/system.nix` 的 overlay，已逐字节
+   > 验证与 CDN 版一致）：npmmirror 国内直连，npmjs 兜底。安装器的 CDN 探测
+   > 只是信息性警告，不会阻断安装。
    >
-   > **方式 1：显式 HTTP 代理（推荐）**。用局域网里已开代理的机器（如 Arch
-   > 本机的 mihomo，需 `allow-lan: true` 且监听 `0.0.0.0`）：
+   > 若**其它**下载被墙，两个可选手段：
    >
-   > ```bash
-   > curl -fsSL https://zhiying-326.github.io/nix | sudo HTTPS_PROXY=http://192.168.110.85:7890 bash
-   > ```
+   > - 显式代理（自动注入 nix-daemon；旁路由的混合端口通常要认证，建议用
+   >   开了 allow-lan 的局域网机器）：
+   >   `curl -fsSL https://zhiying-326.github.io/nix | sudo HTTPS_PROXY=http://192.168.110.85:7890 bash`
+   > - U 盘离线缓存：在能下载的机器上
+   >   `nix copy --to file:///path/to/usb/nix-cache .#nixosConfigurations.wujie14.pkgs.<包名>`，
+   >   live 端加 `INSTALLER_EXTRA_SUBSTITUTERS=file:///tmp/usb/nix-cache`。
    >
-   > 安装器会自动把代理注入 live 环境的 nix-daemon 并重启它（固定输出下载
-   > 发生在 daemon 里，客户端环境变量传不进去）。`INSTALLER_PROXY` 是等价别名。
-   >
-   > **方式 2：旁路由透明代理**。改网关即可、无需环境变量，但注意几个坑：
-   > - **ping 通 ≠ TCP 被代理**：ICMP 和 TCP 443 走不同路径，ping 通 Google
-   >   不能证明 HTTPS 代理生效。
-   > - **规则漏配**：旁路由的分流规则若没把 `downloads.claude.ai`（或
-   >   anthropic/claude 类别）划进代理，会走 DIRECT 然后 403。Google 能通
-   >   不代表这个域名也通。
-   > - **IPv6 绕过**：旁路由通常只接管 IPv4；live ISO 若从主路由拿到 IPv6，
-   >   curl 会优先走 IPv6 直连。可临时禁用：
-   >   `sysctl -w net.ipv6.conf.all.disable_ipv6=1`。
-   >
-   > 在 live ISO 里用这条命令看实际结果（安装器的报错也会带 remote_ip）：
-   >
-   > ```bash
-   > curl -sS -o /dev/null -w 'code=%{http_code} ip=%{remote_ip}\n' --max-time 10 \
-   >   -I https://downloads.claude.ai/claude-code-releases/stable
-   > ```
-   >
-   > `code=200` 才算通；403 说明出口仍被区域封锁（查规则/出口节点）；
-   > `ip=198.18.x.x` 是 fake-ip（正常，需旁路由接管 TCP）；超时/解析失败
-   > 查 DNS 与 IPv6。
-   >
-   > **方式 3：U 盘离线缓存（不依赖 live 环境的网络）**。在能下载的机器
-   > （如 Arch 本机）上把 claude-code 闭包拷进 U 盘的二进制缓存：
-   >
-   > ```bash
-   > cd ~/nixos-config   # 用仓库锁定的 nixpkgs，版本才与安装时一致
-   > nix copy --to file:///path/to/usb/nix-cache \
-   >   .#nixosConfigurations.wujie14.pkgs.claude-code
-   > ```
-   >
-   > live ISO 里挂载 U 盘后（见上一节，`/tmp/usb`）：
-   >
-   > ```bash
-   > curl -fsSL https://zhiying-326.github.io/nix | \
-   >   sudo INSTALLER_EXTRA_SUBSTITUTERS=file:///tmp/usb/nix-cache \
-   >        INSTALLER_SKIP_CLAUDE_CHECK=1 bash
-   > ```
-   >
-   > 固定输出 derivation 按哈希匹配，nix 会直接从 U 盘缓存取 claude.zst，
-   > 不再访问 CDN。`INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过擦盘前的 CDN 探测
-   > （配置里已去掉 claude-code 时也可用它）。
+   > 旁路由排障要点：ping 通 ≠ TCP 被代理；规则漏配的域名走 DIRECT；IPv6
+   > 可能绕过旁路由（`sysctl -w net.ipv6.conf.all.disable_ipv6=1`）。安装器
+   > 警告带 remote_ip，fake-ip（198.18.x.x）说明 DNS 已被旁路由接管。
 
 3. TUI 依次选择：目标盘（选 2.05T Topmore，by-id；会显示现有分区）→ LUKS（默认开）
    → 是否 mesh → hostname → age key 路径 / EasyTier IP（mesh）→ LUKS/wzy/root 密码

@@ -50,6 +50,34 @@
     "vscode-deepseek" # continue.nix 里包装过的 vscode
   ];
 
+  # claude-code：nixpkgs 默认从 downloads.claude.ai 下载 claude.zst（无镜像，
+  # 中国大陆直连 403，旁路由分流规则也常漏掉 anthropic 域名）。改从 npm
+  # 平台包取同一二进制（已逐字节验证与 CDN 版 sha256 一致）：npmmirror
+  # 国内直连，npmjs 兜底，安装时不再依赖代理。nixpkgs 更新版本后需同步
+  # 更新 hash（版本变了 tgz 就变）：
+  #   curl -sL https://registry.npmmirror.com/@anthropic-ai/claude-code-linux-x64/<version> | jq .dist
+  #   nix hash convert --hash-algo sha256 --to sri <sha256>
+  nixpkgs.overlays = [
+    (final: prev: {
+      claude-code = prev.claude-code.overrideAttrs (old: {
+        src = final.fetchurl {
+          urls = [
+            "https://registry.npmmirror.com/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-${old.version}.tgz"
+            "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-${old.version}.tgz"
+          ];
+          hash = "sha256-HIny8eC+6TdCz/jekYH8B8cCzgZR8Ukrs7l0h9OoSvE=";
+        };
+        # tgz 解包后 cwd 是 package/，里面就是原生 claude ELF；
+        # 其余（autoPatchelfHook、wrapProgram、dontStrip）保持不变。
+        dontUnpack = false;
+        installPhase = builtins.replaceStrings
+          [ "unzstd -q $src -o $out/bin/claude" ]
+          [ "install -m 755 claude $out/bin/claude" ]
+          old.installPhase;
+      });
+    })
+  ];
+
   # 国内下载 Node / Rust 工具链使用的镜像（与 Arch 上保持一致）
   environment.sessionVariables = {
     EDITOR = "nvim";
