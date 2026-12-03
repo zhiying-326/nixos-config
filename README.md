@@ -36,6 +36,11 @@ TUI 依次选择目标整盘 → LUKS → 是否 mesh → hostname → age key /
 `settings.nix` + `hardware-report.json`），安装 `#<hostname>`，并把 repo
 复制到目标 `/home/wzy/nixos-config`（`INSTALLER_EXPORT_HOME=0` 可关闭）。
 
+mesh 需要 U 盘上的 age 私钥：只读挂载到 `/tmp/usb`（不要挂 `/mnt`），在 TUI
+的 “age key 路径” 填 `/tmp/usb/keys.txt`。完整步骤和公钥校验命令见
+[docs/install-real-hardware.md](docs/install-real-hardware.md) 的
+「在 live ISO 里使用 U 盘上的 age key」一节。
+
 - **只评估不写盘**：在 Loom 汇总屏按 `d`。CLI 的 `--dry-run` 只在
   `--config` 无人值守模式下有效；裸 `install.sh --dry-run` 会被明确拒绝。
 - **无人值守**（config 不含密码，密码只经环境变量）：

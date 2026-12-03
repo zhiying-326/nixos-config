@@ -34,6 +34,55 @@
   `#wujie14`。
 - 调优已大致对齐；主要剩余差异是分区标签与 flake host 名。仍可按需走路径 B。
 
+## 在 live ISO 里使用 U 盘上的 age key
+
+mesh（mihomo/EasyTier）需要 `/var/lib/age/keys.txt`。私钥不在仓库里，安装时从
+离线备份提供。Live ISO 不会自动挂载 U 盘，手动只读挂到 `/tmp/usb`（tmpfs）；
+**不要挂到 `/mnt`**：`/mnt` 是安装目标，`install.sh` 也会拒绝已挂载的 `/mnt`。
+
+1. 先确认 U 盘的数据分区和文件系统：
+
+   ```bash
+   lsblk -f
+   ```
+
+   Ventoy U 盘通常有一个 exfat 的 `Ventoy` 数据分区（另一个 `VTOYEFI` 不要用）；
+   label 不唯一时用 `/dev/disk/by-id/usb-...-part1`。密钥文件按本例在根目录。
+
+2. 只读挂载并确认文件：
+
+   ```bash
+   mkdir -p /tmp/usb
+   mount -o ro /dev/disk/by-label/Ventoy /tmp/usb
+   ls -l /tmp/usb/keys.txt
+   ```
+
+3. （可选）确认备份公钥与仓库接收者一致。先进入仓库（路径 A 的安装器会自动
+   clone；手工路径 B 已经克隆/复制了 repo）：
+
+   ```bash
+   cd /path/to/nixos-config
+   nix shell nixpkgs#age -c age-keygen -y /tmp/usb/keys.txt
+   grep -o 'age1[0-9a-z]*' secrets/agenix-rules.nix | head -1
+   ```
+
+   两行输出应相同。安装器在 TUI 提交后也会自动做这项校验。
+
+4. 两条安装路径的用法：
+
+   - **路径 A（Loom）**：TUI 的 “age key 路径” 填 `/tmp/usb/keys.txt`。校验通过
+     后安装器先缓存到 `/run`（0600），再复制到目标 `/var/lib/age/keys.txt`
+     （0600 root）；之后可以拔掉 U 盘。
+   - **路径 B（手工）**：在首次启动前执行（`nixos-install` 之后也可以）：
+
+     ```bash
+     install -d -m 700 -o root -g root /mnt/var/lib/age
+     install -m 600 -o root -g root /tmp/usb/keys.txt /mnt/var/lib/age/keys.txt
+     ```
+
+不启用 mesh 时不需要 age key。使用完可以 `umount /tmp/usb`。不要把 `keys.txt`
+复制进仓库或 Nix store。
+
 ## 路径 A：交互式安装器（curl + Loom）
 
 **前提**：x86_64 + **UEFI** 启动 + 联网 + **Secure Boot 关闭** + 内存 ≥8 GiB
@@ -66,14 +115,13 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 > `10.126.126.1/24`（约定 wujie14=.1）。mesh=true 尚未做过安装器真机端到端，
 > 建议先跑一遍 dry-run（不动磁盘）：Loom 汇总屏按 `d` 切换 Dry run 再 Enter。
 
-**mesh 需要 age 私钥**：私钥**不在仓库里**（平时离线备份在 NAS/U盘），安装器也不
-内置——安装时你现场提供备份副本：插 U 盘（若未自动挂载，手动
-`mkdir -p /tmp/usb && mount /dev/disk/by-id/usb-...-part1 /tmp/usb`，**不要挂到
-/mnt 下**）、挂载 NAS（NFS/SMB）或先 scp 到 live 环境，然后在 TUI 的 “age key 路径” 填该文件路径。
-安装器从该路径读取、校验（公钥匹配 `secrets/agenix-rules.nix` 且能解密现有
-secrets），校验通过后先缓存到 `/run`（0600）再复制到目标
-`/var/lib/age/keys.txt`（0600 root）；即使源 U 盘中途拔掉也不会影响安装。
-不装 mesh 则不需要。mesh + 不启用 LUKS 会警告（key 将明文落盘）。
+**mesh 需要 age 私钥**：私钥不在仓库里，安装时从离线备份提供。U 盘的挂载方式
+见上一节「在 live ISO 里使用 U 盘上的 age key」；在 TUI 的 “age key 路径” 填
+该文件路径（例如 `/tmp/usb/keys.txt`）。安装器会校验公钥匹配
+`secrets/agenix-rules.nix` 且能解密现有 secrets，通过后先缓存到 `/run`
+（0600）再复制到目标 `/var/lib/age/keys.txt`（0600 root）；即使源 U 盘中途
+拔掉也不会影响安装。不装 mesh 则不需要。mesh + 不启用 LUKS 会警告（key 将
+明文落盘）。
 
 **低内存（≲8 GiB）会 OOM**：minimal ISO 的可写 store 是 ~50%RAM 的 tmpfs 且无 swap。
 安装器 preflight 会检测并警告；运行前先手动缓解（或加内存）：
@@ -210,11 +258,12 @@ host 共用）；root 禁止 SSH 登录（`PermitRootLogin = "no"`），日常�
 LUKS 密码是安装时单独指定的。
 
 系统密钥（mihomo 配置、EasyTier 网络密钥）由 agenix 加密，新机器必须在
-首次启动前恢复 age 私钥，否则 activation 无法解密 `/run/agenix/*`：
+首次启动前恢复 age 私钥，否则 activation 无法解密 `/run/agenix/*`（U 盘挂载
+见前文「在 live ISO 里使用 U 盘上的 age key」，下面以 `/tmp/usb/keys.txt` 为例）：
 
 ```bash
 install -d -m 700 -o root -g root /mnt/var/lib/age
-install -m 600 -o root -g root /path/to/age-keys.txt /mnt/var/lib/age/keys.txt
+install -m 600 -o root -g root /tmp/usb/keys.txt /mnt/var/lib/age/keys.txt
 ```
 
 `/var/lib/age` 在根子卷上，initrd 阶段 activation 可以直接读取，不需要把
