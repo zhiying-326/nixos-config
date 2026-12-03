@@ -1337,10 +1337,22 @@ fn is_mounted(path: &str) -> bool {
 
 fn build_nix_config() -> String {
     let existing = std::env::var("NIX_CONFIG").unwrap_or_default();
+    // INSTALLER_EXTRA_SUBSTITUTERS 排在最前：如 U 盘离线缓存
+    // file:///tmp/usb/nix-cache（提供 claude.zst 等被墙 FOD）。
+    let extra = std::env::var("INSTALLER_EXTRA_SUBSTITUTERS").unwrap_or_default();
+    let extra = extra.trim();
+    let substituters = format!(
+        "{}https://mirrors.ustc.edu.cn/nix-channels/store https://mirror.nju.edu.cn/nix-channels/store https://cache.nixos.org",
+        if extra.is_empty() {
+            String::new()
+        } else {
+            format!("{extra} ")
+        }
+    );
     format!(
         "{existing}
 experimental-features = nix-command flakes
-substituters = https://mirrors.ustc.edu.cn/nix-channels/store https://mirror.nju.edu.cn/nix-channels/store https://cache.nixos.org
+substituters = {substituters}
 connect-timeout = 5
 stalled-download-timeout = 30
 download-attempts = 3"
@@ -1398,6 +1410,8 @@ fn print_help() {
     println!("  -V, --version   print version");
     println!("env: HTTPS_PROXY / INSTALLER_PROXY  proxy for downloads (claude-code CDN");
     println!("     is region-blocked on direct connections from some regions)");
+    println!("     INSTALLER_EXTRA_SUBSTITUTERS  extra binary caches, e.g. a USB");
+    println!("     file:///tmp/usb/nix-cache seeding claude.zst offline");
 }
 
 #[cfg(test)]

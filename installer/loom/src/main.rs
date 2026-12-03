@@ -100,7 +100,7 @@ fn backend_path_from_args(args: Vec<String>) -> Result<PathBuf> {
                 println!("  LOOM_CONSOLE_FONT  console font loaded on a Linux VT (default:");
                 println!("                  <backend dir>/fonts/loom-console.psfu)");
                 println!("  LOOM_FONT_SCALE    1/2: force console font size (default: auto —");
-                println!("                  doubled on framebuffers >= 1200px tall)");
+                println!("                  native 16x32 font on framebuffers >= 1200px tall)");
                 std::process::exit(0);
             }
             other => bail!("unknown argument: {other} (see --help)"),
@@ -116,23 +116,30 @@ fn backend_path_from_args(args: Vec<String>) -> Result<PathBuf> {
     Ok(PathBuf::from(home).join("nixos-config/installer/bin/loom"))
 }
 
-/// Default console font: `installer/fonts/loom-console.psfu`. The backend is
-/// `installer/bin/loom` (or `installer/backend.sh` for older checkouts), so
-/// step out of `bin/` when present.
-fn default_console_font_path(backend: &Path) -> PathBuf {
+/// Default console fonts: `installer/fonts/loom-console.psfu` (8x16) and
+/// `loom-console-16x32.psfu` (native Spleen 16x32 for HiDPI — smooth arcs,
+/// no `setfont -d` pixel doubling). The backend is `installer/bin/loom`
+/// (or `installer/backend.sh` for older checkouts), so step out of `bin/`
+/// when present.
+fn default_console_font_path(backend: &Path, scale: u32) -> PathBuf {
     let dir = backend.parent().unwrap_or_else(|| Path::new("."));
     let dir = if dir.file_name().and_then(|n| n.to_str()) == Some("bin") {
         dir.parent().unwrap_or(dir)
     } else {
         dir
     };
-    dir.join("fonts/loom-console.psfu")
+    let name = if scale == 2 {
+        "loom-console-16x32.psfu"
+    } else {
+        "loom-console.psfu"
+    };
+    dir.join("fonts").join(name)
 }
 
-fn console_font_path(backend: &Path) -> PathBuf {
+fn console_font_path(backend: &Path, scale: u32) -> PathBuf {
     match std::env::var_os("LOOM_CONSOLE_FONT") {
         Some(path) => PathBuf::from(path),
-        None => default_console_font_path(backend),
+        None => default_console_font_path(backend, scale),
     }
 }
 
@@ -146,8 +153,8 @@ fn framebuffer_height() -> Option<u32> {
 }
 
 /// The bundled font is 8x16: fine on 1080p, but physically tiny on HiDPI
-/// laptop panels (2560x1600 -> 320x100 cells). Double it (setfont -d ->
-/// 16x32) once the framebuffer is >= 1200px tall; 4K doubled still gives
+/// laptop panels (2560x1600 -> 320x100 cells). Switch to the native 16x32
+/// variant once the framebuffer is >= 1200px tall; 4K at 16x32 still gives
 /// 240x67 cells, the classic 1080p layout.
 fn scale_for_height(height: Option<u32>) -> u32 {
     match height {
@@ -170,12 +177,18 @@ fn font_scale() -> u32 {
 /// normal case for a graphical terminal or ssh, so both streams are nulled
 /// and the status ignored. Missing font or missing `setfont` is a no-op.
 fn load_console_font(backend: &Path) {
+    let scale = font_scale();
+    let mut path = console_font_path(backend, scale);
+    // Old checkout without the 16x32 variant: fall back to the 8x16 font
+    // (small but correct glyphs) instead of failing.
+    if scale == 2 && !path.exists() {
+        path = console_font_path(backend, 1);
+    }
     // canonicalize also resolves a relative backend/font path against the
     // current directory; a missing font is a no-op.
-    let Ok(font) = console_font_path(backend).canonicalize() else {
+    let Ok(font) = path.canonicalize() else {
         return;
     };
-    let doubled = font_scale() == 2;
     // PATH normally has setfont (nix develop keeps the live ISO's system
     // path); the absolute fallbacks cover a devShell that drops it.
     let setfonts = [
@@ -185,11 +198,7 @@ fn load_console_font(backend: &Path) {
         "/bin/setfont",
     ];
     for exe in setfonts {
-        let mut cmd = std::process::Command::new(exe);
-        if doubled {
-            cmd.arg("-d");
-        }
-        let ok = cmd
+        let ok = std::process::Command::new(exe)
             .arg(&font)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -266,15 +275,19 @@ mod tests {
     #[test]
     fn console_font_sits_next_to_the_backend() {
         assert_eq!(
-            default_console_font_path(Path::new("/repo/installer/backend.sh")),
+            default_console_font_path(Path::new("/repo/installer/backend.sh"), 1),
             PathBuf::from("/repo/installer/fonts/loom-console.psfu")
         );
         assert_eq!(
-            default_console_font_path(Path::new("/repo/installer/bin/loom")),
+            default_console_font_path(Path::new("/repo/installer/bin/loom"), 1),
             PathBuf::from("/repo/installer/fonts/loom-console.psfu")
         );
         assert_eq!(
-            default_console_font_path(Path::new("backend.sh")),
+            default_console_font_path(Path::new("/repo/installer/bin/loom"), 2),
+            PathBuf::from("/repo/installer/fonts/loom-console-16x32.psfu")
+        );
+        assert_eq!(
+            default_console_font_path(Path::new("backend.sh"), 1),
             PathBuf::from("fonts/loom-console.psfu")
         );
     }

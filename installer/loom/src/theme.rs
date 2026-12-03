@@ -4,8 +4,8 @@
 //! Linux console of a NixOS live ISO. No truecolor, no nerd-font glyphs, no
 //! braille; the spinner stays ASCII. Rounded borders and ✓ ✗ ▶ ○ – need the
 //! bundled console font (nixos-config installer/fonts/loom-console.psfu,
-//! loaded by install.sh and loom itself via setfont, doubled with -d on
-//! framebuffers >= 1200px tall): the stock kernel CP437 font —
+//! loaded by install.sh and loom itself via setfont; a native 16x32 variant
+//! is used on framebuffers >= 1200px tall): the stock kernel CP437 font —
 //! and every kbd/terminus console font — lacks those glyphs. Accent cyan,
 //! success green, warning yellow, danger red, hints dark gray; the footer
 //! keybar is a light strip with dark text (the console attribute byte has
