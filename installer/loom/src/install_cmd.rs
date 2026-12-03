@@ -645,21 +645,22 @@ impl Installer {
             bail!("no network; run nmtui to connect first");
         }
         self.inherit_proxy_to_nix_daemon()?;
-        // claude-code 只能从 downloads.claude.ai 下载（无镜像，部分地区直连
-        // 403）；在 disko 清盘前探测，避免装到一半才失败。dry-run 不下载，跳过。
+        // claude-code 已改从 npm 镜像构建（见 modules/system.nix overlay），
+        // CDN 探测仅作信息性警告：提示其它直连下载可能仍需代理。
         if !self.answers.dry_run {
             let (claude_ok, claude_detail) = claude_cdn_check();
-            if !claude_ok {
-                bail!("{claude_detail}");
+            if claude_ok {
+                self.ui.log(&format!("claude-code CDN: {claude_detail}"))?;
+            } else {
+                self.ui.warn(&claude_detail);
             }
-            self.ui.log(&format!("claude-code CDN: {claude_detail}"))?;
         }
         self.ui.log(&format!(
             "preflight passed (live={fstype}, UEFI, x86_64, network OK)"
         ))
     }
 
-    /// live ISO 的 nix 是 daemon 模式：固定输出下载（claude.zst 等）发生在
+    /// live ISO 的 nix 是 daemon 模式：固定输出下载（被墙的 FOD 等）发生在
     /// nix-daemon 的环境里，客户端的 https_proxy 传不进去。把代理写进 systemd
     /// manager 环境并重启 nix-daemon，fetchurl 的 impureEnvVars 才拿得到。
     /// 单用户模式（无 daemon）直接继承客户端环境，无需处理。
@@ -1408,10 +1409,10 @@ fn print_help() {
     println!("  --dry-run       evaluate only; no disk changes");
     println!("  --progress      emit JSONL events on stdout");
     println!("  -V, --version   print version");
-    println!("env: HTTPS_PROXY / INSTALLER_PROXY  proxy for downloads (claude-code CDN");
-    println!("     is region-blocked on direct connections from some regions)");
+    println!("env: HTTPS_PROXY / INSTALLER_PROXY  optional proxy for region-blocked");
+    println!("     downloads (claude-code itself comes from the npm mirror)");
     println!("     INSTALLER_EXTRA_SUBSTITUTERS  extra binary caches, e.g. a USB");
-    println!("     file:///tmp/usb/nix-cache seeding claude.zst offline");
+    println!("     file:///tmp/usb/nix-cache seeding downloads offline");
 }
 
 #[cfg(test)]

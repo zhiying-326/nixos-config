@@ -74,6 +74,8 @@ check "preflight fields" "true" "$(printf '%s' "$pre" \
   | jq 'all(.checks[]; has("label") and has("ok") and has("detail") and has("fatal"))')"
 check "preflight memory non-fatal" "false" \
   "$(printf '%s' "$pre" | jq -r '.checks[] | select(.id=="memory") | .fatal')"
+check "preflight claude non-fatal" "false" \
+  "$(printf '%s' "$pre" | jq -r '.checks[] | select(.id=="claude") | .fatal')"
 fails "preflight unknown argument" "$LOOM" preflight --bogus
 
 # ---- validate：字段级错误和顺序 ----

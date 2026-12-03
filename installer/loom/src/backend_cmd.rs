@@ -652,9 +652,9 @@ fn preflight_checks() -> Vec<Value> {
     let (claude_ok, claude_detail) = claude_cdn_check();
     checks.push(check(
         "claude",
-        "Claude Code CDN reachable",
+        "Claude Code CDN (informational)",
         claude_ok,
-        true,
+        false,
         &claude_detail,
     ));
 
@@ -732,12 +732,12 @@ fn default_unknown(s: &str) -> &str {
     if s.is_empty() { "unknown" } else { s }
 }
 
-/// claude-code 的固定输出 derivation 只从 downloads.claude.ai 下载（无镜像）。
-/// 该 CDN 对部分地区直连返回 403（如中国大陆无代理）；必须在擦盘前探测，
-/// 否则 nixos-install 会在 disko 清盘之后才失败。INSTALLER_SKIP_CLAUDE_CHECK=1
-/// 可跳过（例如配置里已去掉 claude-code，或改用 U 盘离线缓存）。
-/// 诊断信息带 remote_ip 与 curl 错误：旁路由透明代理下可区分规则漏配
-/// （403）、DNS 污染/IPv6 绕过（连接失败）与 fake-ip（198.18.x.x）。
+/// downloads.claude.ai 对部分地区直连返回 403（如中国大陆无代理，旁路由
+/// 规则也常漏掉 anthropic 域名）。本仓库的 claude-code 已改从 npm 镜像
+/// （npmmirror）取同一二进制，不再依赖该 CDN；此探测仅作信息性警告，
+/// 提示其它 CDN 直连下载可能仍需代理。INSTALLER_SKIP_CLAUDE_CHECK=1 可跳过。
+/// 诊断信息带 remote_ip 与 curl 错误：可区分规则漏配（403）、DNS/IPv6
+/// 绕过（连接失败）与 fake-ip（198.18.x.x）。
 pub(crate) fn claude_cdn_check() -> (bool, String) {
     if std::env::var("INSTALLER_SKIP_CLAUDE_CHECK").as_deref() == Ok("1") {
         return (true, "skipped (INSTALLER_SKIP_CLAUDE_CHECK=1)".into());
@@ -774,7 +774,7 @@ pub(crate) fn claude_cdn_check() -> (bool, String) {
         "403" | "451" => (
             false,
             format!(
-                "downloads.claude.ai returned {code}{ip_note} — region-blocked, or the proxy exit/rule still goes direct. Use an explicit HTTPS_PROXY=http://<host>:7890, check the side-router rules for downloads.claude.ai, or seed a USB cache (INSTALLER_EXTRA_SUBSTITUTERS); see docs/install-real-hardware.md"
+                "downloads.claude.ai returned {code}{ip_note} (region-blocked). Informational: this repo builds claude-code from the npm mirror, so no proxy is needed for it; other CDN-only downloads may still need HTTPS_PROXY"
             ),
         ),
         "" | "000" => {
@@ -786,7 +786,7 @@ pub(crate) fn claude_cdn_check() -> (bool, String) {
             (
                 false,
                 format!(
-                    "downloads.claude.ai unreachable{ip_note}: {detail} — check DNS/IPv6 (a side router usually only proxies IPv4; try sysctl -w net.ipv6.conf.all.disable_ipv6=1) or set HTTPS_PROXY; see docs/install-real-hardware.md"
+                    "downloads.claude.ai unreachable{ip_note}: {detail}. Informational: claude-code comes from the npm mirror; other CDN-only downloads may need HTTPS_PROXY or IPv4 (a side router usually only proxies IPv4)"
                 ),
             )
         }

@@ -229,6 +229,12 @@ def main():
     selected += [cp for cp in OPTIONAL if cp in glyphs and cp not in selected]
     if len(selected) > 512:
         raise SystemExit("more than 512 glyphs; kernel console limit")
+    # The kernel KDFONTOP only accepts 256/512 glyphs. kbd rounds up for
+    # width-8 fonts but NOT wider ones: a 301-glyph 16x32 font fails with
+    # EINVAL on kernel 7.x (seen on real hardware). Pad with blank glyphs
+    # (no unicode entries) so the file loads everywhere as-is.
+    target = 256 if len(selected) <= 256 else 512
+    pad = target - len(selected)
 
     name = (
         "loom-console.psfu"
@@ -239,15 +245,17 @@ def main():
     charsize = height * ((width + 7) // 8)
     with open(out, "wb") as f:
         f.write(struct.pack("<4sIIIIIII", b"\x72\xb5\x4a\x86", 0, 32, 1,
-                            len(selected), charsize, height, width))
+                            target, charsize, height, width))
         for cp in selected:
             f.write(bitmaps[cp])
+        f.write(bytes(charsize * pad))
         for cp in selected:
             if cp >= 32:
                 f.write(chr(cp).encode("utf-8") + b"\xff")
             else:
                 f.write(b"\xff")
-    print(f"wrote {out}: {len(selected)} glyphs, {width}x{height}, PSF2+unicode")
+        f.write(b"\xff" * pad)
+    print(f"wrote {out}: {target} glyphs ({len(selected)} used), {width}x{height}, PSF2+unicode")
 
 
 if __name__ == "__main__":
