@@ -19,6 +19,8 @@
   # NixOS 的 tunMode 只给 CAP_NET_ADMIN；auto-detect-interface 绑定物理网卡
   #（SO_BINDTODEVICE）还需要 CAP_NET_RAW，否则所有出站连接都会失败。
   systemd.services.mihomo = {
+    # age key 缺失时 secret 不会解密；与 easytier 一致，安静跳过而不是报 failed。
+    unitConfig.ConditionPathExists = config.age.secrets.mihomo-config.path;
     serviceConfig = {
       AmbientCapabilities = [ "CAP_NET_RAW" ];
       CapabilityBoundingSet = [ "CAP_NET_RAW" ];

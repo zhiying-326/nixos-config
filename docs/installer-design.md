@@ -1,13 +1,13 @@
 # NixOS 交互式安装器设计文档（v1）
 
-> 状态：v1 已实现（`install.sh` + `installer/` + `hosts/installer/`）；VM 端到端
+> 状态：v1 已实现（`install.sh` + `installer/` + `hosts/template/`）；VM 端到端
 > （Rust `loom --config`，desktop + LUKS，mesh=false）已跑通，mesh=true / 真机全场景待做
 > 日期：2026-11-28；2026-12-02 后端迁移到 Rust（v0.5.0）
 > 目标：为这份 flake 提供一个类似发行版安装器的交互式安装体验
 > 实现记录与对 §13 待验证问题的结论见文末 §15。
 >
 > **v1.1 变更**：安装器现在生成 `hosts/<hostname>/`（不再固定使用
-> `hosts/installer`），flake 自动发现带 `settings.nix` + `hardware-report.json`
+> `hosts/template`），flake 自动发现带 `settings.nix` + `hardware-report.json`
 > 的目录并暴露为 `nixosConfigurations.<hostname>`；安装使用 `#<hostname>`，
 > 安装后还会把 repo 复制到目标 `~/nixos-config` 并覆盖同名 host 目录。
 > 下文部分早期名称/路径按 v1 记录，以 §15 和当前代码为准。
@@ -193,7 +193,7 @@ installer/
   update-loom.sh                   # 重建 installer/bin/loom
   test-frontend.sh                 # install.sh 分派回归
   test-backend.sh                  # 后端协议回归
-hosts/installer/                   # 模板（不直接作为 flake host）
+hosts/template/                   # 模板（不直接作为 flake host）
   default.nix                      # 模板：desktop + ssh-keys + installer.* 选项
   hardware.nix                     # hardware.facter.reportPath（nixpkgs 内置模块）
   disk.nix                         # 参数化磁盘布局（LUKS 可选）
@@ -207,9 +207,9 @@ modules/ssh-keys.nix               # wujie14 与生成的 host 共用 SSH 公钥
 docs/installer-design.md
 ```
 
-`hosts/installer/` 只是模板；`hosts/<hostname>/` 由安装器生成，提交后 flake
+`hosts/template/` 只是模板；`hosts/<hostname>/` 由安装器生成，提交后 flake
 自动把它暴露为 `nixosConfigurations.<hostname>`。
-`hosts/installer/` 是模板；安装器生成 `hosts/<hostname>/settings.nix` 与
+`hosts/template/` 是模板；安装器生成 `hosts/<hostname>/settings.nix` 与
 `hardware-report.json`，这些生成目录应提交到仓库（作为设备配置）。
 
 ## 7. Bootstrap 设计
@@ -286,7 +286,7 @@ nix develop .#installer -c ./installer/tui.sh
 
 ## 8. 配置生成
 
-### 8.1 `hosts/<hostname>/default.nix`（模板 `hosts/installer/default.nix`）
+### 8.1 `hosts/<hostname>/default.nix`（模板 `hosts/template/default.nix`）
 
 固定部分（从模板复制）：
 
@@ -410,7 +410,7 @@ nixos-facter -o /tmp/hardware-report.json
 /mnt/etc/nixos/hosts/<hostname>/hardware-report.json
 ```
 
-生成的 `hosts/<hostname>/hardware.nix`（模板来自 `hosts/installer/hardware.nix`；
+生成的 `hosts/<hostname>/hardware.nix`（模板来自 `hosts/template/hardware.nix`；
 模块是 **nixpkgs 内置**的 `hardware.facter`，无需额外 flake input）：
 
 ```nix
@@ -451,7 +451,7 @@ nixosConfigurations = builtins.listToAttrs (
 ```text
 1. 校验 settings / disk / LUKS / age key
 2. 生成 /tmp/installer-src 的副本
-3. 从 hosts/installer 模板生成 hosts/<hostname>/，写入 settings.nix
+3. 从 hosts/template 模板生成 hosts/<hostname>/，写入 settings.nix
 4. 运行 nixos-facter 生成 hosts/<hostname>/hardware-report.json
 5. disko --mode destroy,format,mount
 6. 复制 install source 到 /mnt/etc/nixos
@@ -608,7 +608,7 @@ argv、子进程环境（读入后立即移除）或流式输出。回归测试�
 |---|---|
 | M0 | 设计文档、仓库骨架、preflight、磁盘枚举、dry-run |
 | M1 | disko + btrfs + systemd-boot + nixos-install 在 VM 跑通 |
-| M2 | LUKS、nixos-facter、hosts/installer 模板 |
+| M2 | LUKS、nixos-facter、hosts/template 模板 |
 | M3 | age key、mesh、密码设置 |
 | M4 | gum TUI、curl bootstrap、错误处理 |
 | M5 | VM 全场景测试、文档 |
@@ -770,7 +770,7 @@ q35 + OVMF（非安全启动）UEFI、官方 NixOS 27.05pre minimal ISO
 
 ### 机型自适应调优与安装后流程（2026-11-28 补充）
 
-- `hosts/installer/hardware.nix`（模板，复制到生成的 host）从 facter 报告读 CPU 厂商做自适应：
+- `hosts/template/hardware.nix`（模板，复制到生成的 host）从 facter 报告读 CPU 厂商做自适应：
   facter 在裸机已自动设 `amd_pstate=active`（内核≥6.3）/amd·intel microcode/
   按 vmx·svm 加载 kvm；另显式补 `kvm-amd`/`kvm-intel`、自带 sof/alsa 固件。
   zram=min(RAM/2, 8 GiB) 用 `memoryPercent=50`+`memoryMax=8GiB`（zram 模块取较小值），
