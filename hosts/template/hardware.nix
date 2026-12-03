@@ -13,7 +13,8 @@ let
 in
 {
   # 硬件事实由安装器在 live 环境运行 `nixos-facter -o hardware-report.json`
-  # 生成（不提交）。模块是 nixpkgs 内置的 hardware.facter，无需额外 flake input；
+  # 生成，随生成的 host 目录提交（flake 暴露 host 依赖它；模板本身不含）。
+  # 模块是 nixpkgs 内置的 hardware.facter，无需额外 flake input；
   # 它只产生内核模块/固件/CPU 等配置，不生成 fileSystems，与 disko 不冲突。
   hardware.facter.reportPath = ./hardware-report.json;
 
