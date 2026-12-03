@@ -137,6 +137,10 @@ in
   # ---------------------------------------------------------------------------
   # 字体
   # ---------------------------------------------------------------------------
+  # 生成 /usr/share/fonts 等传统字体路径：nix-ld 跑的预编译二进制 /
+  # AppImage 不走 Nix profile，靠 fontDir 才能找到字体。
+  fonts.fontDir.enable = true;
+
   fonts.packages = with pkgs; [
     noto-fonts
     noto-fonts-cjk-sans
