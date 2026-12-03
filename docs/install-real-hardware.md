@@ -97,6 +97,23 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    ```
 
    默认即 Loom ratatui 前端（安装进度面板），唯一交互前端（gum 已移除）。
+   高分屏（帧缓冲像素高 ≥1200，如 2560×1600）自动加载双倍控制台字体
+   （`setfont -d`，16×32）；`LOOM_FONT_SCALE=1/2` 可强制指定。
+
+   > **claude-code 下载需要代理（部分地区直连 403）**：`claude-code` 的源码包
+   > 只能从 `downloads.claude.ai` 下载（无国内镜像），中国大陆直连会被 403
+   > 拒绝。安装器 preflight 会在**擦盘前**探测该 CDN，被拒绝时直接报错退出，
+   > 不会清盘。解决：用局域网里已开代理的机器（如 Arch 本机的 mihomo，需
+   > `allow-lan: true` 且监听 `0.0.0.0`）：
+   >
+   > ```bash
+   > curl -fsSL https://zhiying-326.github.io/nix | sudo HTTPS_PROXY=http://192.168.110.85:7890 bash
+   > ```
+   >
+   > 安装器会自动把代理注入 live 环境的 nix-daemon 并重启它（固定输出下载
+   > 发生在 daemon 里，客户端环境变量传不进去）。`INSTALLER_PROXY` 是等价
+   > 别名。配置里若已去掉 claude-code，可 `INSTALLER_SKIP_CLAUDE_CHECK=1`
+   > 跳过探测。
 
 3. TUI 依次选择：目标盘（选 2.05T Topmore，by-id；会显示现有分区）→ LUKS（默认开）
    → 是否 mesh → hostname → age key 路径 / EasyTier IP（mesh）→ LUKS/wzy/root 密码

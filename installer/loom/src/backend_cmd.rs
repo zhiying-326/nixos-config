@@ -19,6 +19,7 @@ use crate::backend::Disk;
 pub const PROTOCOL: &str = "1.4";
 
 pub fn main<I: Iterator<Item = String>>(mut args: I) -> Result<()> {
+    normalize_proxy_env();
     let Some(command) = args.next() else {
         bail!("loom backend needs a subcommand (list-disks|preflight|plan; see --help)");
     };
@@ -648,6 +649,15 @@ fn preflight_checks() -> Vec<Value> {
         net_detail,
     ));
 
+    let (claude_ok, claude_detail) = claude_cdn_check();
+    checks.push(check(
+        "claude",
+        "Claude Code CDN reachable",
+        claude_ok,
+        true,
+        &claude_detail,
+    ));
+
     let mem_kib = read_mem_total_kib();
     match mem_kib {
         Some(kib) if kib < 8 * 1024 * 1024 => checks.push(check(
@@ -720,6 +730,79 @@ fn check(id: &str, label: &str, ok: bool, fatal: bool, detail: &str) -> Value {
 
 fn default_unknown(s: &str) -> &str {
     if s.is_empty() { "unknown" } else { s }
+}
+
+/// claude-code 的固定输出 derivation 只从 downloads.claude.ai 下载（无镜像）。
+/// 该 CDN 对部分地区直连返回 403（如中国大陆无代理）；必须在擦盘前探测，
+/// 否则 nixos-install 会在 disko 清盘之后才失败。INSTALLER_SKIP_CLAUDE_CHECK=1
+/// 可跳过（例如配置里已去掉 claude-code）。
+pub(crate) fn claude_cdn_check() -> (bool, String) {
+    if std::env::var("INSTALLER_SKIP_CLAUDE_CHECK").as_deref() == Ok("1") {
+        return (true, "skipped (INSTALLER_SKIP_CLAUDE_CHECK=1)".into());
+    }
+    let code = Command::new("curl")
+        .args([
+            "-sS",
+            "-o",
+            "/dev/null",
+            "-w",
+            "%{http_code}",
+            "--max-time",
+            "8",
+            "-I",
+            "https://downloads.claude.ai/claude-code-releases/stable",
+        ])
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    match code.as_str() {
+        "200" => (true, "downloads.claude.ai reachable".into()),
+        "403" | "451" => (
+            false,
+            format!(
+                "downloads.claude.ai returned {code} (region-blocked); claude-code cannot download without a proxy. Re-run with HTTPS_PROXY=http://<LAN-host>:7890 (see docs/install-real-hardware.md)"
+            ),
+        ),
+        "" => (
+            false,
+            "downloads.claude.ai unreachable; claude-code download will fail — check network or set HTTPS_PROXY".into(),
+        ),
+        other => (
+            false,
+            format!("downloads.claude.ai returned HTTP {other}; claude-code download may fail"),
+        ),
+    }
+}
+
+/// 代理环境变量规范化：INSTALLER_PROXY（安装器别名）→ http(s)_proxy，并补齐
+/// 大小写变体（curl 读小写、部分工具读大写），https 缺省时借用 http。
+/// nix-daemon 侧的注入另见 install_cmd::Installer::inherit_proxy_to_nix_daemon。
+///
+/// SAFETY: 只在进程入口（任何线程启动前）调用，set_var 无并发读写。
+pub(crate) fn normalize_proxy_env() {
+    let get = |names: &[&str]| {
+        names
+            .iter()
+            .find_map(|n| std::env::var(n).ok().filter(|v| !v.is_empty()))
+    };
+    if let Some(p) = get(&["INSTALLER_PROXY"]) {
+        unsafe {
+            std::env::set_var("http_proxy", &p);
+            std::env::set_var("https_proxy", &p);
+        }
+    }
+    let http = get(&["http_proxy", "HTTP_PROXY"]);
+    let Some(https) = get(&["https_proxy", "HTTPS_PROXY"]).or_else(|| http.clone()) else {
+        return;
+    };
+    let http = http.unwrap_or_else(|| https.clone());
+    unsafe {
+        std::env::set_var("http_proxy", &http);
+        std::env::set_var("HTTP_PROXY", &http);
+        std::env::set_var("https_proxy", &https);
+        std::env::set_var("HTTPS_PROXY", &https);
+    }
 }
 
 /// Two mirrors in parallel, 6s cap each (same as checks.sh).

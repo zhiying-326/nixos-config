@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use crate::backend_cmd::{
-    check_age_key, command_exists, hostname_valid, ipv4_valid, network_check, read_mem_total_kib,
-    run_stdout, src_dir, validate_disk,
+    check_age_key, claude_cdn_check, command_exists, hostname_valid, ipv4_valid, network_check,
+    normalize_proxy_env, read_mem_total_kib, run_stdout, src_dir, validate_disk,
 };
 use crate::relay::{Relay, timestamp};
 
@@ -31,6 +31,7 @@ const DEFAULT_LOG: &str = "/tmp/nixos-installer.log";
 /// `loom --config ...` entry point. Parse/startup failures also emit a
 /// protocol `done:false` event when `--progress` is present, like backend.sh.
 pub fn main<I: Iterator<Item = String>>(args: I) -> Result<()> {
+    normalize_proxy_env();
     let args: Vec<String> = args.collect();
     let progress = args.iter().any(|a| a == "--progress");
     let answers = match Answers::parse(&args) {
@@ -643,9 +644,57 @@ impl Installer {
         if !net_ok {
             bail!("no network; run nmtui to connect first");
         }
+        self.inherit_proxy_to_nix_daemon()?;
+        // claude-code 只能从 downloads.claude.ai 下载（无镜像，部分地区直连
+        // 403）；在 disko 清盘前探测，避免装到一半才失败。dry-run 不下载，跳过。
+        if !self.answers.dry_run {
+            let (claude_ok, claude_detail) = claude_cdn_check();
+            if !claude_ok {
+                bail!("{claude_detail}");
+            }
+            self.ui.log(&format!("claude-code CDN: {claude_detail}"))?;
+        }
         self.ui.log(&format!(
             "preflight passed (live={fstype}, UEFI, x86_64, network OK)"
         ))
+    }
+
+    /// live ISO 的 nix 是 daemon 模式：固定输出下载（claude.zst 等）发生在
+    /// nix-daemon 的环境里，客户端的 https_proxy 传不进去。把代理写进 systemd
+    /// manager 环境并重启 nix-daemon，fetchurl 的 impureEnvVars 才拿得到。
+    /// 单用户模式（无 daemon）直接继承客户端环境，无需处理。
+    fn inherit_proxy_to_nix_daemon(&mut self) -> Result<()> {
+        let https = std::env::var("https_proxy").unwrap_or_default();
+        if https.is_empty() {
+            return Ok(());
+        }
+        let daemon_active = Command::new("systemctl")
+            .args(["is-active", "--quiet", "nix-daemon.service"])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !daemon_active {
+            return Ok(());
+        }
+        let http = std::env::var("http_proxy").unwrap_or_else(|_| https.clone());
+        let mut args = vec![
+            "set-environment".to_string(),
+            format!("http_proxy={http}"),
+            format!("https_proxy={https}"),
+            format!("HTTP_PROXY={http}"),
+            format!("HTTPS_PROXY={https}"),
+        ];
+        if let Ok(no_proxy) = std::env::var("no_proxy") {
+            args.push(format!("no_proxy={no_proxy}"));
+        }
+        self.run_cmd("systemctl", &args)?;
+        self.run_cmd(
+            "systemctl",
+            &["restart".into(), "nix-daemon.service".into()],
+        )?;
+        self.ui
+            .log("nix-daemon restarted with proxy environment (FOD downloads use the proxy)")?;
+        Ok(())
     }
 
     fn validate_answers(&mut self) -> Result<()> {
@@ -1347,6 +1396,8 @@ fn print_help() {
     println!("  --dry-run       evaluate only; no disk changes");
     println!("  --progress      emit JSONL events on stdout");
     println!("  -V, --version   print version");
+    println!("env: HTTPS_PROXY / INSTALLER_PROXY  proxy for downloads (claude-code CDN");
+    println!("     is region-blocked on direct connections from some regions)");
 }
 
 #[cfg(test)]

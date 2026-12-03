@@ -6,6 +6,9 @@
 #   https://raw.githubusercontent.com/zhiying-326/nixos-config/main/install.sh
 # 可选环境变量：INSTALLER_REF（tag/分支/commit SHA，默认 main）、INSTALLER_REPO、
 # INSTALLER_SRC（仅限 /tmp、/var/tmp 或 /run/nixos-installer-*）。
+# HTTPS_PROXY / INSTALLER_PROXY：下载代理。claude-code 只能从 downloads.claude.ai
+# 下载，部分地区直连 403；安装器会在擦盘前探测并自动把代理注入 nix-daemon。
+# LOOM_FONT_SCALE=1/2：强制控制台字体大小（默认按帧缓冲分辨率自动，>=1200px 高翻倍）。
 # 可选标志：Loom ratatui 前端（仓库自带静态二进制）是唯一交互前端；
 # --loom 保留兼容（no-op）；gum 前端已移除（--gum 报错）。
 #
@@ -34,6 +37,9 @@ Usage: curl -fsSL https://zhiying-326.github.io/nix | sudo bash [-s -- FLAGS]
   -h, --help     show this help
 The legacy gum TUI (--gum) has been removed.
 Env: INSTALLER_REF / INSTALLER_REPO / INSTALLER_SRC (see script header)
+     HTTPS_PROXY / INSTALLER_PROXY  download proxy (claude-code CDN is
+       region-blocked on direct connections from some regions)
+     LOOM_FONT_SCALE=1/2  force console font size (default: auto by resolution)
 EOF
   }
   for a in "$@"; do
@@ -156,14 +162,30 @@ download-attempts = 3"
     name=$(tty <&"$fd" 2>/dev/null) || continue
     case "$name" in /dev/tty[0-9]*) vt=$name; break ;; esac
   done
+  # HiDPI 帧缓冲（如 2560x1600）下 8x16 字体物理尺寸过小：像素高度 >=1200
+  # 时用 setfont -d 双倍放大（16x32）。LOOM_FONT_SCALE=1/2 可强制指定。
+  font_scale=${LOOM_FONT_SCALE:-}
+  if [ -z "$font_scale" ]; then
+    font_scale=1
+    if [ -r /sys/class/graphics/fb0/virtual_size ]; then
+      fb_h=$(cut -d, -f2 /sys/class/graphics/fb0/virtual_size)
+      if [ "${fb_h:-0}" -ge 1200 ] 2>/dev/null; then
+        font_scale=2
+      fi
+    fi
+  fi
+  font_args=()
+  if [ "$font_scale" = 2 ]; then
+    font_args+=(-d)
+  fi
   if command -v setfont >/dev/null 2>&1; then
     if [ -n "$vt" ]; then
-      setfont -C "$vt" ./installer/fonts/loom-console.psfu \
+      setfont -C "$vt" "${font_args[@]}" ./installer/fonts/loom-console.psfu \
         || printf 'warning: setfont failed; rounded borders may render as boxes\n' >&2
     else
       # 取不到 /dev/ttyN（例如 stdout/stderr 被重定向，stdin 是 /dev/tty）：
       # 直接尝试一次。真实 VT 上会成功；pty 上失败且无副作用，静默处理。
-      setfont ./installer/fonts/loom-console.psfu 2>/dev/null || true
+      setfont "${font_args[@]}" ./installer/fonts/loom-console.psfu 2>/dev/null || true
     fi
   fi
   exec nix develop .#installer -c ./installer/bin/loom --backend ./installer/bin/loom
