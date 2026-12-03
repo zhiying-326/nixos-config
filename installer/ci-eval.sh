@@ -21,9 +21,9 @@ rm -rf "$REPO/.git" "$REPO/.direnv" "$REPO/result" "$REPO"/result-*
 rm -rf "$REPO/hosts/$HOST"
 mkdir -p "$REPO/hosts/$HOST"
 cp -a \
-  "$REPO_ROOT/hosts/installer/default.nix" \
-  "$REPO_ROOT/hosts/installer/hardware.nix" \
-  "$REPO_ROOT/hosts/installer/disk.nix" \
+  "$REPO_ROOT/hosts/template/default.nix" \
+  "$REPO_ROOT/hosts/template/hardware.nix" \
+  "$REPO_ROOT/hosts/template/disk.nix" \
   "$REPO/hosts/$HOST/"
 
 cat >"$REPO/hosts/$HOST/hardware-report.json" <<'JSON'

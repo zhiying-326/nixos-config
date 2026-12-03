@@ -86,7 +86,7 @@ mount -o remount,size=10G /nix/.rw-store
 ```
 
 装的是 `<hostname>` 主机，配置在目标盘 `/etc/nixos/hosts/<hostname>`；生成目录里
-的 `default.nix`/`hardware.nix`/`disk.nix` 来自 `hosts/installer` 模板，`settings.nix`
+的 `default.nix`/`hardware.nix`/`disk.nix` 来自 `hosts/template` 模板，`settings.nix`
 和 `hardware-report.json` 是现场生成。`NH_FLAKE` 已覆盖为
 `/etc/nixos#<hostname>`，日后升级：
 
@@ -204,8 +204,9 @@ nixos-install --flake /mnt/etc/nixos#wujie14 --no-root-passwd \
 nixos-enter --root /mnt -c 'passwd wzy; passwd root'
 ```
 
-SSH 默认只允许密钥登录（`wzy` 和 root 的 `authorizedKeys` 在
-`modules/ssh-keys.nix`，wujie14 与生成的 host 共用）；密码只用于本地图形登录、sudo 和 keyring 解锁。
+SSH 只允许 `wzy` 密钥登录（公钥在 `modules/ssh-keys.nix`，wujie14 与生成的
+host 共用）；root 禁止 SSH 登录（`PermitRootLogin = "no"`），日常运维用
+`wzy` + sudo。密码只用于本地图形登录、sudo 和 keyring 解锁。
 LUKS 密码是安装时单独指定的。
 
 系统密钥（mihomo 配置、EasyTier 网络密钥）由 agenix 加密，新机器必须在
@@ -309,8 +310,10 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    secret-tool store --label='MiMo'     provider mimo
    ```
 
-3. mihomo geodata 现已配置为首次启动自动从 jsDelivr 拉取（`geox-url`），
-   无需手动拷 dat；jsDelivr 不可达时仍可手动放 dat 到 `/var/lib/private/mihomo/`。
+3. mihomo geodata（`geoip.dat`、`geosite.dat`、`country.mmdb`、
+   `GeoLite2-ASN.mmdb`）已配置为首次启动自动从 jsDelivr 的
+   `meta-rules-dat@release` 镜像拉取（`geox-url`），不再直连 GitHub；
+   无需手动拷 dat。jsDelivr 不可达时仍可手动放 dat 到 `/var/lib/private/mihomo/`。
    手动放的文件需要 `chmod 666`：服务以 DynamicUser 运行，root 属主的只读文件
    会让 `geo-auto-update` 报 `permission denied`。
 
@@ -399,7 +402,7 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    --exclude='.direnv' --exclude='result*' ~/nixos-config/ /etc/nixos/`
    后 `nh os switch`，再开新终端。此后直接改仓库 → `nh os switch` →
    commit/push，不再 rsync；新文件须先 `git add` 才被 git flake 看见，
-   `/etc/nixos` 留作已知良好备份。安装器模板（`hosts/installer`）不改，
+   `/etc/nixos` 留作已知良好备份。安装器模板（`hosts/template`）不改，
    新装机仍默认 `/etc/nixos`。
 
 ## 清盘范围与双系统
