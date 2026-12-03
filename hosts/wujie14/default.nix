@@ -3,9 +3,11 @@ let
   cfg = config.installer;
 in
 {
-  # 安装器 host 模板：安装时复制为 hosts/<hostname>/，并生成该目录下的
-  # settings.nix 与 hardware-report.json（不提交模板本身的生成文件）。
-  # flake 会自动把带这两个文件的 hosts/<name> 暴露为 nixosConfigurations.<name>。
+  # hosts/wujie14：真机配置。安装时由 loom 从 hosts/template 复制
+  # default/hardware/disk 三个文件生成，之后转入 repo 工作流独立演进
+  # （重装会被模板重置，NH_FLAKE 覆盖需重新应用，见下方注释）。
+  # flake 自动把带 settings.nix + hardware-report.json 的 hosts/<name>
+  # 暴露为 nixosConfigurations.<name>。
   imports = [
     ./hardware.nix
     ./disk.nix
