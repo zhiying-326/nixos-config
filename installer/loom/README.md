@@ -96,8 +96,9 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash
 
 控制台字体：install.sh 与 **Loom 自身**都会在真实 VT 上尝试 `setfont` 加载
 backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆盖
-路径）；pty（图形终端 / ssh）上静默跳过。因此手动运行仓库自带二进制也能
-拿到 ╭╮╰╯/✓✗ 字形，不必经过 install.sh。
+路径）；帧缓冲像素高 ≥1200（HiDPI）时改用原生 `loom-console-16x32.psfu`
+（`LOOM_FONT_SCALE=1/2` 强制）；pty（图形终端 / ssh）上静默跳过。因此手动
+运行仓库自带二进制也能拿到 ╭╮╰╯/✓✗ 字形，不必经过 install.sh。
 
 ## 路线
 

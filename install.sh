@@ -8,7 +8,9 @@
 # INSTALLER_SRC（仅限 /tmp、/var/tmp 或 /run/nixos-installer-*）。
 # HTTPS_PROXY / INSTALLER_PROXY：下载代理。claude-code 只能从 downloads.claude.ai
 # 下载，部分地区直连 403；安装器会在擦盘前探测并自动把代理注入 nix-daemon。
-# LOOM_FONT_SCALE=1/2：强制控制台字体大小（默认按帧缓冲分辨率自动，>=1200px 高翻倍）。
+# INSTALLER_EXTRA_SUBSTITUTERS：额外二进制缓存（如 U 盘 file:///tmp/usb/nix-cache，
+# 离线提供 claude.zst，见 docs/install-real-hardware.md）。
+# LOOM_FONT_SCALE=1/2：强制控制台字体大小（默认按帧缓冲分辨率自动，>=1200px 高用 16x32）。
 # 可选标志：Loom ratatui 前端（仓库自带静态二进制）是唯一交互前端；
 # --loom 保留兼容（no-op）；gum 前端已移除（--gum 报错）。
 #
@@ -39,6 +41,7 @@ The legacy gum TUI (--gum) has been removed.
 Env: INSTALLER_REF / INSTALLER_REPO / INSTALLER_SRC (see script header)
      HTTPS_PROXY / INSTALLER_PROXY  download proxy (claude-code CDN is
        region-blocked on direct connections from some regions)
+     INSTALLER_EXTRA_SUBSTITUTERS  extra binary caches (e.g. file:///tmp/usb/nix-cache)
      LOOM_FONT_SCALE=1/2  force console font size (default: auto by resolution)
 EOF
   }
@@ -90,9 +93,11 @@ EOF
   fi
 
   # 与 modules/system.nix 一致的国内镜像，加速 live 环境的下载。
+  # INSTALLER_EXTRA_SUBSTITUTERS 排在最前（如 U 盘离线缓存）。
+  extra_substituters="${INSTALLER_EXTRA_SUBSTITUTERS:-}"
   export NIX_CONFIG="${NIX_CONFIG:-}
 experimental-features = nix-command flakes
-substituters = https://mirrors.ustc.edu.cn/nix-channels/store https://mirror.nju.edu.cn/nix-channels/store https://cache.nixos.org
+substituters = ${extra_substituters:+$extra_substituters }https://mirrors.ustc.edu.cn/nix-channels/store https://mirror.nju.edu.cn/nix-channels/store https://cache.nixos.org
 connect-timeout = 5
 stalled-download-timeout = 30
 download-attempts = 3"
@@ -163,7 +168,8 @@ download-attempts = 3"
     case "$name" in /dev/tty[0-9]*) vt=$name; break ;; esac
   done
   # HiDPI 帧缓冲（如 2560x1600）下 8x16 字体物理尺寸过小：像素高度 >=1200
-  # 时用 setfont -d 双倍放大（16x32）。LOOM_FONT_SCALE=1/2 可强制指定。
+  # 时改用原生 16x32 字体（圆弧平滑，不用 setfont -d 像素翻倍）。
+  # LOOM_FONT_SCALE=1/2 可强制指定。
   font_scale=${LOOM_FONT_SCALE:-}
   if [ -z "$font_scale" ]; then
     font_scale=1
@@ -174,18 +180,18 @@ download-attempts = 3"
       fi
     fi
   fi
-  font_args=()
-  if [ "$font_scale" = 2 ]; then
-    font_args+=(-d)
+  font_file=./installer/fonts/loom-console.psfu
+  if [ "$font_scale" = 2 ] && [ -f ./installer/fonts/loom-console-16x32.psfu ]; then
+    font_file=./installer/fonts/loom-console-16x32.psfu
   fi
   if command -v setfont >/dev/null 2>&1; then
     if [ -n "$vt" ]; then
-      setfont -C "$vt" "${font_args[@]}" ./installer/fonts/loom-console.psfu \
+      setfont -C "$vt" "$font_file" \
         || printf 'warning: setfont failed; rounded borders may render as boxes\n' >&2
     else
       # 取不到 /dev/ttyN（例如 stdout/stderr 被重定向，stdin 是 /dev/tty）：
       # 直接尝试一次。真实 VT 上会成功；pty 上失败且无副作用，静默处理。
-      setfont "${font_args[@]}" ./installer/fonts/loom-console.psfu 2>/dev/null || true
+      setfont "$font_file" 2>/dev/null || true
     fi
   fi
   exec nix develop .#installer -c ./installer/bin/loom --backend ./installer/bin/loom

@@ -735,42 +735,66 @@ fn default_unknown(s: &str) -> &str {
 /// claude-code 的固定输出 derivation 只从 downloads.claude.ai 下载（无镜像）。
 /// 该 CDN 对部分地区直连返回 403（如中国大陆无代理）；必须在擦盘前探测，
 /// 否则 nixos-install 会在 disko 清盘之后才失败。INSTALLER_SKIP_CLAUDE_CHECK=1
-/// 可跳过（例如配置里已去掉 claude-code）。
+/// 可跳过（例如配置里已去掉 claude-code，或改用 U 盘离线缓存）。
+/// 诊断信息带 remote_ip 与 curl 错误：旁路由透明代理下可区分规则漏配
+/// （403）、DNS 污染/IPv6 绕过（连接失败）与 fake-ip（198.18.x.x）。
 pub(crate) fn claude_cdn_check() -> (bool, String) {
     if std::env::var("INSTALLER_SKIP_CLAUDE_CHECK").as_deref() == Ok("1") {
         return (true, "skipped (INSTALLER_SKIP_CLAUDE_CHECK=1)".into());
     }
-    let code = Command::new("curl")
+    let out = Command::new("curl")
         .args([
             "-sS",
             "-o",
             "/dev/null",
             "-w",
-            "%{http_code}",
+            "%{http_code} %{remote_ip}",
             "--max-time",
             "8",
             "-I",
             "https://downloads.claude.ai/claude-code-releases/stable",
         ])
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_default();
+        .output();
+    let (code, ip, err) = match out {
+        Ok(o) => {
+            let text = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            let (code, ip) = text.split_once(' ').unwrap_or((text.as_str(), ""));
+            let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
+            (code.to_string(), ip.to_string(), err)
+        }
+        Err(e) => (String::new(), String::new(), format!("curl: {e}")),
+    };
+    let ip_note = if ip.is_empty() {
+        String::new()
+    } else {
+        format!(" (remote_ip={ip})")
+    };
     match code.as_str() {
-        "200" => (true, "downloads.claude.ai reachable".into()),
+        "200" => (true, format!("downloads.claude.ai reachable{ip_note}")),
         "403" | "451" => (
             false,
             format!(
-                "downloads.claude.ai returned {code} (region-blocked); claude-code cannot download without a proxy. Re-run with HTTPS_PROXY=http://<LAN-host>:7890 (see docs/install-real-hardware.md)"
+                "downloads.claude.ai returned {code}{ip_note} — region-blocked, or the proxy exit/rule still goes direct. Use an explicit HTTPS_PROXY=http://<host>:7890, check the side-router rules for downloads.claude.ai, or seed a USB cache (INSTALLER_EXTRA_SUBSTITUTERS); see docs/install-real-hardware.md"
             ),
         ),
-        "" => (
-            false,
-            "downloads.claude.ai unreachable; claude-code download will fail — check network or set HTTPS_PROXY".into(),
-        ),
+        "" | "000" => {
+            let detail = if err.is_empty() {
+                "timeout".to_string()
+            } else {
+                err
+            };
+            (
+                false,
+                format!(
+                    "downloads.claude.ai unreachable{ip_note}: {detail} — check DNS/IPv6 (a side router usually only proxies IPv4; try sysctl -w net.ipv6.conf.all.disable_ipv6=1) or set HTTPS_PROXY; see docs/install-real-hardware.md"
+                ),
+            )
+        }
         other => (
             false,
-            format!("downloads.claude.ai returned HTTP {other}; claude-code download may fail"),
+            format!(
+                "downloads.claude.ai returned HTTP {other}{ip_note}; claude-code download may fail"
+            ),
         ),
     }
 }
