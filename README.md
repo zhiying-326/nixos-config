@@ -175,8 +175,9 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 - niri 作为 Wayland 合成器；Dux Shell 提供状态栏、启动器、通知、锁屏、
   截图和电源菜单；Dux Greeter 负责图形登录；Dux Files/Calendar/Search/GOP
   为日常应用。
-- XDG portal 的文件选择器指向 Dux Files；GNOME Keyring 由 greeter PAM 自动
-  解锁；xwayland-satellite 提供 XWayland。
+- XDG portal 的文件选择器指向 Dux Files；GNOME Keyring 由 login PAM 自动
+  解锁（greetd 的 PAM 栈 `include login`，故继承 login 的 keyring 规则）；
+  xwayland-satellite 提供 XWayland。
 - 输入法：fcitx5 + rime-wanxiang（万象拼音）。语法模型
   `wanxiang-lts-zh-hans.gram` 由 `modules/desktop.nix` 固定哈希下载；上游
   更新 LTS 后构建会报 hash 不匹配，用
@@ -297,7 +298,7 @@ deadnix / shellcheck、Loom 的 fmt/clippy/test 和无头 TUI 冒烟。
 - 验证：`claude --version`；
   `secret-tool lookup provider deepseek >/dev/null && echo KEY-OK`。
 
-> keyring 只在图形登录（dms-greeter PAM）时自动解锁；纯 SSH 场景需要指向
+> keyring 只在图形登录（login PAM；greetd 通过 `include login` 继承）时自动解锁；纯 SSH 场景需要指向
 > 用户会话的 DBus，例如先
 > `export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"`，
 > 再 `printf '%s' '<登录密码>' | gnome-keyring-daemon --unlock`。
