@@ -393,14 +393,24 @@ fn render_password(frame: &mut Frame, area: Rect, title: &str, app: &App) {
     frame.render_widget(Paragraph::new(strength_line(first)), meter);
     if app.pass_phase == PassPhase::Repeat {
         let repeat = app.pass_repeat.value();
-        let line = if repeat.is_empty() {
-            Line::from(Span::styled("type it again to confirm", theme::hint()))
-        } else if repeat_matches(first, repeat) {
-            Line::from(Span::styled("✓ matches", theme::ok()))
-        } else {
-            Line::from(Span::styled("✗ differs so far", theme::danger()))
-        };
-        frame.render_widget(Paragraph::new(line), match_area);
+        frame.render_widget(Paragraph::new(repeat_hint_line(first, repeat)), match_area);
+    }
+}
+
+/// Live repeat-phase hint. "✓ matches" only on an exact match; a proper
+/// prefix is "matches so far" (keep typing), anything else differs.
+fn repeat_hint_line(first: &str, repeat: &str) -> Line<'static> {
+    if repeat.is_empty() {
+        Line::from(Span::styled("type it again to confirm", theme::hint()))
+    } else if repeat == first {
+        Line::from(Span::styled("✓ matches — press Enter", theme::ok()))
+    } else if repeat_matches(first, repeat) {
+        Line::from(Span::styled(
+            "… matches so far — keep typing",
+            theme::warn(),
+        ))
+    } else {
+        Line::from(Span::styled("✗ differs so far", theme::danger()))
     }
 }
 
@@ -964,6 +974,25 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeat_hint_only_confirms_exact_match() {
+        let text =
+            |l: Line<'static>| -> String { l.spans.iter().map(|s| s.content.as_ref()).collect() };
+        assert!(text(repeat_hint_line("hunter2", "")).contains("type it again"));
+        // Proper prefix must NOT show the green confirmation.
+        let partial = repeat_hint_line("hunter2", "hunt");
+        assert!(text(partial.clone()).contains("keep typing"));
+        assert!(!text(partial.clone()).contains('✓'));
+        assert_eq!(partial.spans[0].style, theme::warn());
+        // Exact match confirms.
+        let full = repeat_hint_line("hunter2", "hunter2");
+        assert!(text(full.clone()).contains('✓'));
+        assert_eq!(full.spans[0].style, theme::ok());
+        // Diverging or overlong input differs.
+        assert!(text(repeat_hint_line("hunter2", "hunter3")).contains('✗'));
+        assert!(text(repeat_hint_line("hunter2", "hunter22")).contains('✗'));
+    }
 
     #[test]
     fn store_name_span_extracts_name_version() {
