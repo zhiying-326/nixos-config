@@ -73,7 +73,27 @@ in
   programs.dux-search.enable = true;
 
   # LocalSend：模块自动装包并放行防火墙 53317 TCP/UDP（接收文件必需）。
-  programs.localsend.enable = true;
+  #
+  # ⚠ nixpkgs 打包 bug 绕过（localsend 1.18.0）：程序启动即报
+  #   error while loading shared libraries: libz.so.1: cannot open shared object file
+  # 根因是两条 LD_LIBRARY_PATH 都拼错，zlib 永远进不了搜索路径：
+  #   1) build-support/dart/.../hooks/dart-fixup-hook.sh 里写了
+  #      wrapProgramArgs+=(--suffix LD_LIBRARY_PATH : \"$APPLICATION_LD_LIBRARY_PATH\")
+  #      转义引号被原样写进 wrapper，路径变成 '"/nix/store/...-zlib-1.4/lib"'（带引号，非法）；
+  #   2) linux.nix 的 extraWrapProgramArgs 用 "$out/app/localsend/lib"，$out 未展开，
+  #      于是 wrapper 里是字面量 '$out/app/localsend/lib'。
+  # 修法：清空这两个入口（让 dart-fixup-hook 不生成错误 wrapper），再自己重 wrap，
+  # 用真实 store 路径。dart:ffi 的 dlopen 不走 RUNPATH，只能靠 LD_LIBRARY_PATH。
+  # 上游修好后这整段可删（症状：删掉后 localsend 仍能启动）。
+  programs.localsend.package = pkgs.localsend.overrideAttrs (old: {
+    runtimeDependencies = [ ];
+    extraWrapProgramArgs = [ ];
+    postFixup = (old.postFixup or "") + ''
+      for f in "$out"/bin/*; do
+        wrapProgram "$f" --prefix LD_LIBRARY_PATH : "$out/app/localsend/lib:${lib.getLib pkgs.zlib}/lib"
+      done
+    '';
+  });
 
   # Dux Files 的 systemd 用户服务默认 PATH 只含自身依赖，导致双击文件时
   # 找不到 nvim/kitty/code/loupe 等会话应用；补上用户和系统 PATH。
