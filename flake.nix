@@ -34,7 +34,7 @@
     }:
     let
       system = "x86_64-linux";
-      lib = nixpkgs.lib;
+      inherit (nixpkgs) lib;
       hostsDir = ./hosts;
 
       # 通用主机构造器：共享模块 + home-manager。
@@ -84,7 +84,7 @@
       ) (builtins.attrNames (builtins.readDir hostsDir));
       generatedHosts = builtins.listToAttrs (
         map (name: {
-          name = name;
+          inherit name;
           value = mkHost {
             hostname = name;
             extraModules = [ (hostsDir + "/${name}") ];

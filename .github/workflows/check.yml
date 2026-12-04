@@ -19,9 +19,17 @@ jobs:
         run: ./installer/ci-eval.sh
       - name: Bundled Loom binary matches source
         run: |
+          out=$(nix build .#loom-static --no-link --print-out-paths)
           want=$(sed -n 's/^version = "\(.*\)"/\1/p' installer/loom/Cargo.toml | head -n1)
-          got=$(./installer/bin/loom --version | awk '{print $2}')
+          got=$("$out/bin/loom" --version | awk '{print $2}')
           test "$want" = "$got"
+          # 随仓库携带的二进制必须与「当前源码 + flake.lock」的构建产物逐字节一致，
+          # 否则说明 installer/bin/loom 过期或被替换。修复：./installer/update-loom.sh
+          if ! cmp -s "$out/bin/loom" installer/bin/loom; then
+            echo "error: installer/bin/loom differs from 'nix build .#loom-static'" >&2
+            echo "       rebuild it with ./installer/update-loom.sh and commit the result" >&2
+            exit 1
+          fi
       - name: Check formatting
         run: nix develop -c nixfmt --check $(git ls-files '*.nix')
       - name: Check dead code

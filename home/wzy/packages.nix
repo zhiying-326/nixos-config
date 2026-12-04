@@ -20,8 +20,7 @@
     deno # yt-dlp 处理 YouTube JS challenge 的运行时
     loupe
     seahorse # gnome-keyring 图形管理（密码和密钥）
-    nautilus
-    ffmpegthumbnailer # nautilus 视频缩略图
+    ffmpegthumbnailer # 视频缩略图（dux-files / 其他文件管理器）
     obsidian
     # vscode 由 continue.nix 安装包装版（启动时从 keyring 注入 DeepSeek key）
 
