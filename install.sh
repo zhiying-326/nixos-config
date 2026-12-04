@@ -120,7 +120,8 @@ download-attempts = 3"
   printf '\n==> config repo %s\n==> ref %s @ %s\n\n' "$REPO_URL" "$REF" "$commit"
 
   # 万象语法模型的 LTS 资产被上游反复覆盖，仓库哈希可能滞后。
-  # 安装前预取并就地修正（该文件构建时本来就要下载，预取后直接复用）。
+  # 安装前预取并就地修正：store 已有同哈希文件时跳过下载；
+  # 否则预取一次，构建时 fetchurl 直接复用，不会下载两遍。
   # 失败只警告：若哈希确实过期，构建阶段会报错。
   if [ -x "$SRC/scripts/update-wanxiang-gram.sh" ]; then
     "$SRC/scripts/update-wanxiang-gram.sh" \
