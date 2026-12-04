@@ -5,13 +5,18 @@
 #
 # 调用方：
 #   - .github/workflows/update-gram.yml（每日定时刷新并提交）
-#   - install.sh（安装前兜底修正，预取的文件构建时直接复用，无额外下载）
+#   - install.sh（安装前兜底修正；store 已有同哈希文件时跳过下载）
 #   - 手动：rebuild 报 hash mismatch 时跑一次即可
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-url='https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'
 file='modules/desktop.nix'
+# 与 modules/desktop.nix 的 urls 保持一致：GitHub 优先，加速镜像兜底。
+# 镜像只在 GitHub 不可达时启用（CI 在 GitHub runner 上跑，永远直连）。
+urls=(
+  'https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'
+  'https://gh-proxy.com/https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'
+)
 
 old=$(sed -n 's/^[[:space:]]*hash = "\(sha256-[^"]*\)";.*/\1/p' "$file")
 if [ -z "$old" ]; then
@@ -31,9 +36,18 @@ for p in /nix/store/*-wanxiang-lts-zh-hans.gram; do
   fi
 done
 
-new=$(nix store prefetch-file --json "$url" | grep -o '"hash":"[^"]*"' | cut -d'"' -f4)
+new=""
+for u in "${urls[@]}"; do
+  if out=$(nix store prefetch-file --json "$u" 2>/dev/null); then
+    new=$(printf '%s' "$out" | grep -o '"hash":"[^"]*"' | cut -d'"' -f4)
+    if [ -n "$new" ]; then
+      break
+    fi
+  fi
+  echo "warning: prefetch failed via $u" >&2
+done
 if [ -z "$new" ]; then
-  echo "error: failed to prefetch $url" >&2
+  echo "error: failed to prefetch from all sources" >&2
   exit 1
 fi
 

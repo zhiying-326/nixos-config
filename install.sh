@@ -93,7 +93,7 @@ EOF
   fi
 
   # 与 modules/system.nix 一致的国内镜像，加速 live 环境的下载。
-  # INSTALLER_EXTRA_SUBSTITUTERS 排在最前（如 U 盘离线缓存）。
+  # INSTALLER_EXTRA_SUBSTITUTERS 排在最前。
   extra_substituters="${INSTALLER_EXTRA_SUBSTITUTERS:-}"
   export NIX_CONFIG="${NIX_CONFIG:-}
 experimental-features = nix-command flakes
