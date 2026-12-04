@@ -16,11 +16,11 @@ let
     pname = "rime-wanxiang-gram";
     version = "LTS";
     src = pkgs.fetchurl {
-      # ghfast.top 镜像优先（国内稳定），失败回退 GitHub 直连。
+      # GitHub 直连优先，失败回退 ghfast.top 镜像。
       # 哈希校验保证内容一致，坏镜像只会被跳过。
       urls = [
-        "https://ghfast.top/https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram"
         "https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram"
+        "https://ghfast.top/https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram"
       ];
       hash = "sha256-8Bq5xjQ4QNXgpl8Tl+EVDm2CpMRSEHClJk39fVn+aqc=";
     };
