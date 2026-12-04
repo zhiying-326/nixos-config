@@ -122,8 +122,11 @@ download-attempts = 3"
   # 万象语法模型的 LTS 资产被上游反复覆盖，仓库哈希可能滞后。
   # 安装前预取并就地修正：store 已有同哈希文件时跳过下载；
   # 否则预取一次，构建时 fetchurl 直接复用，不会下载两遍。
+  # 注意：下载发生在 Loom TUI 之前，进度条直接打在终端上，
+  # 不会出现在 nixos-installer.log 里（属正常现象）。
   # 失败只警告：若哈希确实过期，构建阶段会报错。
   if [ -x "$SRC/scripts/update-wanxiang-gram.sh" ]; then
+    printf '==> 万象语法模型：检查/刷新哈希（无缓存时下载约 382MB，进度见下方）\n'
     "$SRC/scripts/update-wanxiang-gram.sh" \
       || printf 'warning: wanxiang gram hash refresh failed; build may fail on hash mismatch\n' >&2
   fi
