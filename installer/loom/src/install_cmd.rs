@@ -487,6 +487,14 @@ impl Installer {
         }
 
         self.step_start("install", "Install system (nixos-install)")?;
+        // nixos-install 有两段无输出的静默期：求值 + derivation 实例化（每次
+        // ~10s+，不被 eval 缓存），以及向 substituter 查询缺失路径的 narinfo
+        // （/mnt 的 store 为空，查询走网络）。镜像慢时会卡更久，提示用户不是
+        // 卡死，避免误以为安装挂起而中断。
+        self.ui
+            .log("nixos-install may be silent for tens of seconds (normal).")?;
+        self.ui
+            .log("eval + substituter checks run first; copy progress follows.")?;
         self.run_cmd(
             "nixos-install",
             &[
