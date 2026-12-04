@@ -35,6 +35,13 @@ in
 
   hardware.graphics.enable = lib.mkDefault true;
 
+  # LUKS 密码提示改用 Plymouth 图形对话框，而非裸 framebuffer 文本控制台。
+  # 不开时走 systemd-ask-password-console：高分屏笔记本（如 2.8K）下默认 console
+  # 字体极小、提示排版易错位，且 amdgpu 接管显示做 modeset 时会在输密码中途闪屏。
+  # Plymouth 依赖 early KMS——facter 已把显卡驱动（amdgpu 等）放进 boot.initrd.kernelModules，
+  # 驱动 modeset 稳定后才绘制密码框，闪屏与字体问题一并消除。默认 bgrt 主题。
+  boot.plymouth.enable = true;
+
   # zram = min(RAM/2, 8 GiB)：memoryPercent=50 给出 RAM/2，memoryMax 封顶 8 GiB
   # （zram 模块取两者较小值）。无需单独探测内存大小。
   zramSwap = {
