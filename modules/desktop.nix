@@ -10,14 +10,14 @@ let
   # 万象拼音的语法模型（octagram，官方标注必装）。上游反复覆盖同一个 LTS
   # 发布资产，nixpkgs 因此不打包；这里固定哈希自取，随 rimeDataPkgs 装进
   # 共享数据目录（librime 先找用户目录，再回退共享目录，无需手工放置）。
-  # 上游更新 LTS 后构建会报 hash 不匹配，重新预取并更新哈希即可：
-  #   nix store prefetch-file --json <url>
+  # 哈希过期由三层自动化兜底：GitHub Actions 每日预取刷新（update-gram.yml）、
+  # install.sh 安装前就地修正、手动跑 scripts/update-wanxiang-gram.sh。
   rime-wanxiang-gram = pkgs.stdenvNoCC.mkDerivation {
     pname = "rime-wanxiang-gram";
     version = "LTS";
     src = pkgs.fetchurl {
       url = "https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram";
-      hash = "sha256-6d3VAbfVNrxeoTRvj5AK5JpxmgW+NJ4KF8sn5xcUPKU=";
+      hash = "sha256-8Bq5xjQ4QNXgpl8Tl+EVDm2CpMRSEHClJk39fVn+aqc=";
     };
     dontUnpack = true;
     installPhase = ''

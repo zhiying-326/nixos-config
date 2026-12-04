@@ -119,6 +119,14 @@ download-attempts = 3"
   commit=$("${git_cmd[@]}" -C "$SRC" rev-parse HEAD)
   printf '\n==> config repo %s\n==> ref %s @ %s\n\n' "$REPO_URL" "$REF" "$commit"
 
+  # 万象语法模型的 LTS 资产被上游反复覆盖，仓库哈希可能滞后。
+  # 安装前预取并就地修正（该文件构建时本来就要下载，预取后直接复用）。
+  # 失败只警告：若哈希确实过期，构建阶段会报错。
+  if [ -x "$SRC/scripts/update-wanxiang-gram.sh" ]; then
+    "$SRC/scripts/update-wanxiang-gram.sh" \
+      || printf 'warning: wanxiang gram hash refresh failed; build may fail on hash mismatch\n' >&2
+  fi
+
   # 前端：Loom 是唯一交互前端（gum 已移除）；--loom 保留兼容（no-op）。
   args=()
   for a in "$@"; do
