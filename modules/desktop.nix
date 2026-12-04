@@ -149,8 +149,16 @@ in
   # ---------------------------------------------------------------------------
   # 登录密钥环
   # ---------------------------------------------------------------------------
+  # keyring 在图形登录时自动解锁，这里不需要额外配置：
+  # services.gnome.gnome-keyring.enable 会自己设
+  # security.pam.services.login.enableGnomeKeyring = true（见 nixpkgs
+  # nixos/modules/services/desktops/gnome/gnome-keyring.nix），而 greetd 的四个
+  # PAM 栈都是 substack/include `login`，规则直接继承，日志里真实登录也是
+  # pam_unix(greetd:session)。
+  # 反例（勿踩）：不要挂到 security.pam.services.dms-greeter 上。greetd 的 toml
+  # 没设 [general] service，默认用 `greetd` 这个栈，dms-greeter 那段根本不会被
+  # 调用（pam_unix(dms-greeter:…) 在 journal 里一次都不出现）。
   services.gnome.gnome-keyring.enable = true;
-  security.pam.services.dms-greeter.enableGnomeKeyring = true;
 
   # ---------------------------------------------------------------------------
   # 输入法
