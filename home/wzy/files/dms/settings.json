@@ -98,7 +98,7 @@
   "blurStrength": 0,
   "radiusStrength": 50,
   "floatingWindowSyncGlobal": true,
-  "focusRingWidth": 1.5,
+  "focusRingWidth": 1,
   "barConfigs": [
     {
       "id": "default",
@@ -193,5 +193,6 @@
   "avatarRing": "primary",
   "scrollbarsEnabled": true,
   "focusRingEnabled": true,
-  "niriLayoutRadiusOverride": -1
+  "niriLayoutRadiusOverride": -1,
+  "niriLayoutBorderSize": 1
 }

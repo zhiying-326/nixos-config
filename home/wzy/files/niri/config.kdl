@@ -1,11 +1,17 @@
-// niri 配置：沿用 Arch 上的布局和动画。
-// 按键、颜色、输入、窗口规则等由 Dux Shell 运行时生成在 dms/ 下，并在文件末尾 include；
-// Nix 只负责首次登录时种下按键文件，之后由 DMS 的设置界面管理。
+// niri 基础配置（由 Nix 管理，只读）。
+//
+// 职责划分：
+//   - 本文件：会话行为、布局骨架、动画、应用窗口规则，以及首次登录时的兜底默认值。
+//   - Dux Shell (DMS)：运行时生成 ~/.config/niri/dms/*.kdl，在文件末尾 include。
+//     按键、主题色、focus-ring/border 宽度、gaps、圆角、光标、鼠标/触摸板、
+//     输出（显示器）等均由 DMS 设置页管理，同名设置以 DMS 生成的为准。
+//
+// 因此本文件刻意不写主题色和按键 binds，避免与 DMS 冲突；
+// 标注「兜底」的值只在 DMS 尚未生成配置时（如首次登录的一瞬间）生效。
 
-config-notification {
-    disable-failed
-}
-
+// ---------------------------------------------------------------------------
+// 输入设备
+// ---------------------------------------------------------------------------
 input {
     keyboard {
         xkb {
@@ -14,15 +20,16 @@ input {
         numlock
     }
 
+    // 兜底：鼠标/触摸板由 dms/input.kdl 覆盖（DMS 设置页管理）。
     mouse {
         accel-speed 0.0
     }
 
     touchpad {
         tap
-        accel-speed 0.0
         natural-scroll
         dwt
+        accel-speed 0.0
     }
 }
 
@@ -32,9 +39,16 @@ gestures {
     }
 }
 
+// ---------------------------------------------------------------------------
+// 布局
+// 颜色由 dms/colors.kdl 覆盖；gaps 和 focus-ring/border 宽度由 dms/layout.kdl
+// 覆盖；全局圆角规则也由 DMS 生成。这里只保留布局骨架和兜底值。
+// ---------------------------------------------------------------------------
 layout {
+    // 壁纸由 DMS 的 wallpaper 层绘制，niri 背景保持透明。
     background-color "transparent"
-    gaps 4
+
+    gaps 4 // 兜底
     center-focused-column "never"
 
     preset-column-widths {
@@ -45,36 +59,32 @@ layout {
 
     default-column-width { proportion 0.5; }
 
+    // 兜底：宽度与颜色均由 DMS 覆盖（宽度见 DMS 的 niriLayoutBorderSize）。
     focus-ring {
-        width 2
-        active-color   "#f9b1db"
-        inactive-color "#9c8d93"
-        urgent-color   "#ffb4ab"
+        width 1
     }
 
     border {
-        width 2
-        active-color   "#f9b1db"
-        inactive-color "#9c8d93"
-        urgent-color   "#ffb4ab"
+        width 1
     }
 
+    // 阴影几何参数归本文件管；颜色由 dms/colors.kdl 覆盖。
     shadow {
         softness 30
         spread 5
         offset x=0 y=5
-        color "#00000070"
-    }
-
-    struts {
     }
 }
 
+// 兜底：光标主题/大小由 dms/cursor.kdl 覆盖（DMS 还会附加 hide-when-typing 等）。
 cursor {
     xcursor-theme "Adwaita"
     xcursor-size 24
 }
 
+// ---------------------------------------------------------------------------
+// 会话行为
+// ---------------------------------------------------------------------------
 environment {
     XDG_CURRENT_DESKTOP "niri"
 }
@@ -87,6 +97,34 @@ prefer-no-csd
 
 screenshot-path "~/Pictures/Screenshots/Screenshot from %Y-%m-%d %H-%M-%S.png"
 
+config-notification {
+    disable-failed
+}
+
+// Dux Shell 本体由 dms.service 启动，这里只补 Xwayland 支持。
+spawn-at-startup "xwayland-satellite"
+
+overview {
+    workspace-shadow {
+        off
+    }
+}
+
+// DMS 主壁纸层使用 quickshell 默认 namespace；放进 backdrop 后
+// overview 背景显示壁纸（与 Arch 一致）。模糊壁纸层另见 dms/wpblur.kdl。
+layer-rule {
+    match namespace="^quickshell$"
+    place-within-backdrop true
+}
+
+// 部分应用（经 DMS 启动器激活）携带过期的 activation serial，放宽校验。
+debug {
+    honor-xdg-activation-with-invalid-serial
+}
+
+// ---------------------------------------------------------------------------
+// 动画
+// ---------------------------------------------------------------------------
 animations {
     workspace-switch {
         spring damping-ratio=0.80 stiffness=523 epsilon=0.0001
@@ -121,33 +159,14 @@ animations {
 }
 
 // ---------------------------------------------------------------------------
-// 会话启动项（Dux Shell 由 dms.service 启动）
+// 应用窗口规则
+// 注意：
+//   - DMS 自身的窗口规则（浮动、不透明、xray）由 DMS 自动生成，不在此重复。
+//   - 用户在 DMS 窗口规则页添加的规则生成在 dms/windowrules.kdl，
+//     晚于本文件 include，同名属性以 DMS 为准。
 // ---------------------------------------------------------------------------
-spawn-at-startup "xwayland-satellite"
 
-overview {
-    workspace-shadow {
-        off
-    }
-}
-
-// ---------------------------------------------------------------------------
-// 窗口规则
-// ---------------------------------------------------------------------------
-window-rule {
-    geometry-corner-radius 16
-    clip-to-geometry true
-    tiled-state true
-    draw-border-with-background false
-}
-
-window-rule {
-    match app-id=r#"^org\.gnome\."#
-    draw-border-with-background false
-    geometry-corner-radius 12
-    clip-to-geometry true
-}
-
+// 系统设置类工具：固定半屏宽度，不平铺悬浮。
 window-rule {
     match app-id=r#"^gnome-control-center$"#
     match app-id=r#"^pavucontrol$"#
@@ -156,6 +175,7 @@ window-rule {
     open-floating false
 }
 
+// 小工具默认悬浮。
 window-rule {
     match app-id=r#"^org\.gnome\.Calculator$"#
     match app-id=r#"^gnome-calculator$"#
@@ -163,17 +183,7 @@ window-rule {
     open-floating true
 }
 
-// DMS 自己的窗口
-window-rule {
-    match app-id=r#"^(dev\.duxlabs\.shell|com\.danklinux\.dms)$"#
-    open-floating true
-}
-
-window-rule {
-    match app-id=r#"^(dev\.duxlabs\.shell|com\.danklinux\.dms)$"#
-    opacity 1.00
-}
-
+// 常用应用的初始状态（可被 DMS 窗口规则页覆盖）。
 window-rule {
     match app-id=r#"^chromium$"#
     open-maximized true
@@ -189,27 +199,11 @@ window-rule {
     open-floating true
 }
 
-// DMS 状态栏与壁纸层
-layer-rule {
-    match namespace="^dms:bar$"
-    background-effect {
-        xray false
-    }
-}
-
-layer-rule {
-    match namespace="dms:blurwallpaper"
-    place-within-backdrop true
-}
-
+// ---------------------------------------------------------------------------
 // Alt+Tab 切换最近窗口
+// 高亮颜色/圆角由 dms/colors.kdl、dms/alttab.kdl 覆盖，这里只定义按键。
+// ---------------------------------------------------------------------------
 recent-windows {
-    highlight {
-        corner-radius 16
-        active-color "#6a3457"
-        urgent-color "#ffb4ab"
-    }
-
     binds {
         Alt+Tab         { next-window scope="output"; }
         Alt+Shift+Tab   { previous-window scope="output"; }
@@ -218,21 +212,18 @@ recent-windows {
     }
 }
 
-debug {
-    honor-xdg-activation-with-invalid-serial
-}
-
 // ---------------------------------------------------------------------------
-// DMS 运行时生成的内容
+// DMS 运行时生成的内容（同名设置覆盖上面的兜底值）
 // 这些文件由 Dux Shell 写入 ~/.config/niri/dms/，Nix 只在首次登录时种下按键。
-// 不在此处重复定义 binds，避免与 DMS 的按键页冲突。
+// 不在此处定义 binds，避免与 DMS 的按键页冲突。
 // ---------------------------------------------------------------------------
 include optional=true "dms/binds-next.kdl"
-include optional=true "dms/alttab.kdl"
 include optional=true "dms/binds.kdl"
 include optional=true "dms/colors.kdl"
-include optional=true "dms/cursor.kdl"
 include optional=true "dms/layout.kdl"
+include optional=true "dms/alttab.kdl"
+include optional=true "dms/cursor.kdl"
+include optional=true "dms/input.kdl"
 include optional=true "dms/outputs.kdl"
 include optional=true "dms/windowrules.kdl"
 include optional=true "dms/wpblur.kdl"
