@@ -13,6 +13,7 @@
     ./continue.nix
     ./herdr.nix
     ./dms.nix
+    ./udiskie.nix
     ./fcitx5.nix
     ./zsh.nix
   ];
