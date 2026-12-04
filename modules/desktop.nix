@@ -56,6 +56,36 @@ in
     configHome = u.home;
   };
 
+  # Greeter 主题即时跟随 DMS。
+  #
+  # 模块自带的拷文件逻辑放在 greetd.service 的 preStart：只在 greetd 启动
+  # （＝开机）时跑一次。而 greetd 在登出/再次登录时不会重启，所以登录后
+  # 在 DMS 里换主题，登录界面一直是开机那一刻的旧主题，必须重启才更新。
+  #
+  # 这里用 path 单元盯住三个源文件，一改就以 root 重跑同一段 preStart 逻辑
+  # （直接复用 config.systemd.services.greetd.preStart，不复制维护第二份，
+  # 壁纸拷入/路径改写、customThemeFile 改写都自动跟上）。
+  # 之所以要 root：/home/wzy 是 0700，dms-greeter 用户读不了；而 greetd 的
+  # default_session 是以 dms-greeter 跑的，没法在 greeter 进程里自己拷。
+  systemd.services.dms-greeter-theme-sync =
+    lib.mkIf config.services.displayManager.dux-greeter.enable
+      {
+        description = "Re-copy Dux Shell theme/settings into the greeter state dir";
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig.Type = "oneshot";
+        script = config.systemd.services.greetd.preStart;
+      };
+
+  systemd.paths.dms-greeter-theme-sync = lib.mkIf config.services.displayManager.dux-greeter.enable {
+    wantedBy = [ "multi-user.target" ];
+    # 三个文件对应 dux-greeter 模块 configHome 会拷的源；改任一个即重新同步。
+    pathConfig.PathChanged = [
+      "${u.home}/.config/dms/settings.json"
+      "${u.home}/.local/state/dms/session.json"
+      "${u.home}/.cache/dms/dms-colors.json"
+    ];
+  };
+
   # ---------------------------------------------------------------------------
   # Dux 应用套件（Arch 上对应的 dux-files / dux-calendar / dux-search / dux-gop）
   # ---------------------------------------------------------------------------
