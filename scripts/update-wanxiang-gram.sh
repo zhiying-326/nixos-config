@@ -11,10 +11,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 file='modules/desktop.nix'
-# 与 modules/desktop.nix 的 urls 保持一致：ghfast.top 镜像优先，GitHub 直连兜底。
+# 与 modules/desktop.nix 的 urls 保持一致：GitHub 直连优先，ghfast.top 兜底。
 urls=(
-  'https://ghfast.top/https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'
   'https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'
+  'https://ghfast.top/https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'
 )
 
 old=$(sed -n 's/^[[:space:]]*hash = "\(sha256-[^"]*\)";.*/\1/p' "$file")
@@ -37,7 +37,8 @@ done
 
 new=""
 for u in "${urls[@]}"; do
-  if out=$(nix store prefetch-file --json "$u" 2>/dev/null); then
+  # 不要吞 stderr：nix 的下载进度条画在 stderr 上，丢掉就只剩光标闪。
+  if out=$(nix store prefetch-file --json "$u"); then
     new=$(printf '%s' "$out" | grep -o '"hash":"[^"]*"' | cut -d'"' -f4)
     if [ -n "$new" ]; then
       break

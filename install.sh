@@ -126,7 +126,7 @@ download-attempts = 3"
   # 不会出现在 nixos-installer.log 里（属正常现象）。
   # 失败只警告：若哈希确实过期，构建阶段会报错。
   if [ -x "$SRC/scripts/update-wanxiang-gram.sh" ]; then
-    printf '==> 万象语法模型：检查/刷新哈希（无缓存时下载约 382MB，进度见下方）\n'
+    printf '==> wanxiang gram: checking/refreshing hash (downloads ~382MB if not cached; progress below)\n'
     "$SRC/scripts/update-wanxiang-gram.sh" \
       || printf 'warning: wanxiang gram hash refresh failed; build may fail on hash mismatch\n' >&2
   fi
