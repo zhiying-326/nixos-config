@@ -11,12 +11,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 file='modules/desktop.nix'
-# 与 modules/desktop.nix 的 urls 保持一致：GitHub 优先，加速镜像兜底。
-# 镜像只在 GitHub 不可达时启用（CI 在 GitHub runner 上跑，永远直连）。
+# 与 modules/desktop.nix 的 urls 保持一致：ghfast.top 镜像优先，GitHub 直连兜底。
 urls=(
-  'https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'
   'https://ghfast.top/https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'
-  'https://gh-proxy.com/https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'
+  'https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'
 )
 
 old=$(sed -n 's/^[[:space:]]*hash = "\(sha256-[^"]*\)";.*/\1/p' "$file")
