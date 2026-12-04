@@ -158,7 +158,7 @@ fn render_body(frame: &mut Frame, area: Rect, app: &App) {
             frame,
             area,
             "Path to the age key (USB stick or mount point)",
-            "a file on a mounted USB stick — e.g. /run/media/wzy/KEYS/age.key",
+            "a file on a mounted USB stick — e.g. /tmp/usb/keys.txt",
             &app.age_input,
         ),
         Screen::MeshIpv4 => render_text(
