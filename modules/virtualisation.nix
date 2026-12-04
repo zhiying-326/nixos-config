@@ -5,6 +5,11 @@
   ...
 }:
 {
+  # 防火墙后端目前是 iptables（networking.nftables.enable 默认 false）：libvirt
+  # 启动默认网络 virbr0 时会自己往 INPUT 链插 accept 规则，VM 的 DHCP/DNS 与
+  # 访问宿主都靠这些规则。若将来切到 nftables 后端，libvirt 的规则与 NixOS 防火墙
+  # 不在同一张表，需要显式信任桥接口：
+  #   networking.firewall.trustedInterfaces = [ "virbr0" ];
   virtualisation.libvirtd = {
     enable = true;
     qemu = {

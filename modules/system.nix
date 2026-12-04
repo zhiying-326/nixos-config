@@ -4,6 +4,11 @@
   # Nix
   # ---------------------------------------------------------------------------
   nix = {
+    # 纯 flakes 环境：关掉 nix-channel（~/.nix-channels 与 nix-channel.service），
+    # 避免误 `nix-channel --update` 拉回一份旧 nixpkgs。`nix shell nixpkgs#...`
+    # 与 nixPath 已由 flake.nix 指向锁定的 nixpkgs，不依赖 channel。
+    channel.enable = false;
+
     settings = {
       experimental-features = [
         "nix-command"
