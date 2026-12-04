@@ -15,6 +15,7 @@ file='modules/desktop.nix'
 # 镜像只在 GitHub 不可达时启用（CI 在 GitHub runner 上跑，永远直连）。
 urls=(
   'https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'
+  'https://ghfast.top/https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'
   'https://gh-proxy.com/https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'
 )
 
