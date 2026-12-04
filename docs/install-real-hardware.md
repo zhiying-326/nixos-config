@@ -105,19 +105,17 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    > 零维护）。中国大陆直连 403；**HK 出口节点也被 Anthropic 封锁**（JP/US/SG
    > 实测 200）。安装器会在**擦盘前**探测该 CDN，失败直接报错退出，不会清盘。
    >
-   > 本环境的旁路由（OpenWrt/OpenClash）已配好自定义规则
-   > （`/etc/openclash/custom/openclash_custom_rules.list`，LuCI 里需要启用
-   > “自定义规则”）：
+   > 本环境的旁路由（OpenWrt/OpenClash）已配好 Hysteria2 分组与钉节点逻辑，
+   > 全部在 `/etc/openclash/custom/openclash_custom_overwrite.sh` 钩子里动态生成
+   > （每次配置生成/订阅更新后执行，按协议类型收集，节点改名不失效）：
    >
-   > ```yaml
-   > rules:
-   >   - DOMAIN-SUFFIX,claude.ai,🇺🇸 [A/0.2x] US RS
-   >   - DOMAIN-SUFFIX,anthropic.com,🇺🇸 [A/0.2x] US RS
-   > ```
+   > - `⚡ Hysteria2`：全部 hy2 节点，url-test 自动选最快，已加入主选择组
+   > - `🇺🇸 Hysteria2`：仅 US 的 hy2（无则回退全部 US 节点），
+   >   `DOMAIN-SUFFIX,claude.ai` / `anthropic.com` 规则钉在这个组上
    >
-   > 注意缩进要与文件里已有规则一致（否则 YAML 解析失败、整段被跳过）；
-   > 订阅更新后节点改名就换成其它 JP/US/SG 节点。默认自动选择组会选延迟
-   > 最低的 HK 节点，所以必须用上面的规则钉住。
+   > 注意：claude 规则必须在钩子里注入，不能写在 openclash_custom_rules.list——
+   > OpenClash 先校验注入自定义规则、后跑钩子，引用尚不存在的组会被丢弃。
+   > 默认自动选择组会选延迟最低的 HK 节点（被 Anthropic 封锁），所以必须钉住。
    >
    > 备选：显式代理 `sudo HTTPS_PROXY=http://<局域网主机>:7890 bash`（自动
    > 注入 nix-daemon；旁路由混合端口通常要认证，建议用开了 allow-lan 的
