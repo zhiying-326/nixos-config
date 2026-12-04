@@ -493,6 +493,11 @@ impl Installer {
                 "--flake".into(),
                 format!("/mnt/etc/nixos#{}", self.answers.hostname),
                 "--no-root-passwd".into(),
+                // 纯 flake 系统（nix.channel.enable = false）：不拷贝 live ISO 的
+                // channel 进目标，否则 pre-switch 检查每次激活都警告
+                // "... exists, but channels have been disabled"。
+                // 注意：现行旗标是 --no-channel-copy（旧名 --no-channel-add 已废）。
+                "--no-channel-copy".into(),
             ],
         )?;
         self.step_done("install")?;
