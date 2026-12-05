@@ -2083,7 +2083,7 @@
           "[14]",
           "[15]"
         ],
-        "bogo": 7586,
+        "bogo": 7585,
         "cache": 1024,
         "units": 16,
         "page_size": 4096,
@@ -2106,87 +2106,6 @@
     "disk": [
       {
         "index": 63,
-        "attached_to": 34,
-        "class_list": [
-          "disk",
-          "block_device",
-          "nvme"
-        ],
-        "bus_type": {
-          "hex": "0096",
-          "name": "NVME",
-          "value": 150
-        },
-        "slot": {
-          "bus": 0,
-          "number": 0
-        },
-        "base_class": {
-          "hex": "0106",
-          "name": "Mass Storage Device",
-          "value": 262
-        },
-        "sub_class": {
-          "hex": "0000",
-          "name": "Disk",
-          "value": 0
-        },
-        "vendor": {
-          "hex": "1e4b",
-          "value": 7755
-        },
-        "sub_vendor": {
-          "hex": "1e4b",
-          "value": 7755
-        },
-        "device": {
-          "hex": "1602",
-          "name": "Topmore Aquarius",
-          "value": 5634
-        },
-        "sub_device": {
-          "hex": "1602",
-          "value": 5634
-        },
-        "serial": "DTMCJLGW10AN1227",
-        "model": "Topmore Aquarius",
-        "sysfs_id": "/class/block/nvme0n1",
-        "sysfs_bus_id": "nvme0",
-        "sysfs_device_link": "/devices/pci0000:00/0000:00:01.2/0000:01:00.0/nvme/nvme0",
-        "unix_device_names": [
-          "/dev/disk/by-id/nvme-Topmore_Aquarius_DTMCJLGW10AN1227",
-          "/dev/disk/by-id/nvme-Topmore_Aquarius_DTMCJLGW10AN1227_1",
-          "/dev/disk/by-id/nvme-nvme.1e4b-44544d434a4c47573130414e31323237-546f706d6f7265204171756172697573-00000001",
-          "/dev/disk/by-path/pci-0000:01:00.0-nvme-1",
-          "/dev/nvme0n1"
-        ],
-        "resources": [
-          {
-            "type": "disk_geo",
-            "cylinders": 1953514,
-            "heads": 64,
-            "sectors": 32,
-            "size": "0x0",
-            "geo_type": "logical"
-          },
-          {
-            "type": "size",
-            "unit": "sectors",
-            "value_1": 4000797360,
-            "value_2": 512
-          }
-        ],
-        "driver": "nvme",
-        "driver_module": "nvme",
-        "drivers": [
-          "nvme"
-        ],
-        "driver_modules": [
-          "nvme"
-        ]
-      },
-      {
-        "index": 64,
         "attached_to": 55,
         "class_list": [
           "disk",
@@ -2200,7 +2119,7 @@
         },
         "slot": {
           "bus": 0,
-          "number": 1
+          "number": 0
         },
         "base_class": {
           "hex": "0106",
@@ -2231,15 +2150,15 @@
         },
         "serial": "YMA21T0KA234420789",
         "model": "YMTC PC300-1TB-B",
-        "sysfs_id": "/class/block/nvme1n1",
-        "sysfs_bus_id": "nvme1",
-        "sysfs_device_link": "/devices/pci0000:00/0000:00:02.4/0000:04:00.0/nvme/nvme1",
+        "sysfs_id": "/class/block/nvme0n1",
+        "sysfs_bus_id": "nvme0",
+        "sysfs_device_link": "/devices/pci0000:00/0000:00:02.4/0000:04:00.0/nvme/nvme0",
         "unix_device_names": [
           "/dev/disk/by-id/nvme-YMTC_PC300-1TB-B_YMA21T0KA234420789",
           "/dev/disk/by-id/nvme-YMTC_PC300-1TB-B_YMA21T0KA234420789_1",
           "/dev/disk/by-id/nvme-eui.0000000000000000a428b704907d008a",
           "/dev/disk/by-path/pci-0000:04:00.0-nvme-1",
-          "/dev/nvme1n1"
+          "/dev/nvme0n1"
         ],
         "resources": [
           {
@@ -2254,6 +2173,87 @@
             "type": "size",
             "unit": "sectors",
             "value_1": 2000409264,
+            "value_2": 512
+          }
+        ],
+        "driver": "nvme",
+        "driver_module": "nvme",
+        "drivers": [
+          "nvme"
+        ],
+        "driver_modules": [
+          "nvme"
+        ]
+      },
+      {
+        "index": 64,
+        "attached_to": 34,
+        "class_list": [
+          "disk",
+          "block_device",
+          "nvme"
+        ],
+        "bus_type": {
+          "hex": "0096",
+          "name": "NVME",
+          "value": 150
+        },
+        "slot": {
+          "bus": 0,
+          "number": 1
+        },
+        "base_class": {
+          "hex": "0106",
+          "name": "Mass Storage Device",
+          "value": 262
+        },
+        "sub_class": {
+          "hex": "0000",
+          "name": "Disk",
+          "value": 0
+        },
+        "vendor": {
+          "hex": "1e4b",
+          "value": 7755
+        },
+        "sub_vendor": {
+          "hex": "1e4b",
+          "value": 7755
+        },
+        "device": {
+          "hex": "1602",
+          "name": "Topmore Aquarius",
+          "value": 5634
+        },
+        "sub_device": {
+          "hex": "1602",
+          "value": 5634
+        },
+        "serial": "DTMCJLGW10AN1227",
+        "model": "Topmore Aquarius",
+        "sysfs_id": "/class/block/nvme1n1",
+        "sysfs_bus_id": "nvme1",
+        "sysfs_device_link": "/devices/pci0000:00/0000:00:01.2/0000:01:00.0/nvme/nvme1",
+        "unix_device_names": [
+          "/dev/disk/by-id/nvme-Topmore_Aquarius_DTMCJLGW10AN1227",
+          "/dev/disk/by-id/nvme-Topmore_Aquarius_DTMCJLGW10AN1227_1",
+          "/dev/disk/by-id/nvme-nvme.1e4b-44544d434a4c47573130414e31323237-546f706d6f7265204171756172697573-00000001",
+          "/dev/disk/by-path/pci-0000:01:00.0-nvme-1",
+          "/dev/nvme1n1"
+        ],
+        "resources": [
+          {
+            "type": "disk_geo",
+            "cylinders": 1953514,
+            "heads": 64,
+            "sectors": 32,
+            "size": "0x0",
+            "geo_type": "logical"
+          },
+          {
+            "type": "size",
+            "unit": "sectors",
+            "value_1": 4000797360,
             "value_2": 512
           }
         ],
@@ -3589,7 +3589,7 @@
         "resources": [
           {
             "type": "hwaddr",
-            "address": 53
+            "address": 48
           },
           {
             "type": "phwaddr",
@@ -3873,7 +3873,7 @@
         "resources": [
           {
             "type": "hwaddr",
-            "address": 53
+            "address": 48
           },
           {
             "type": "phwaddr",
