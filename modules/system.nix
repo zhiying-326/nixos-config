@@ -151,6 +151,11 @@
   # 网络 / 蓝牙
   # ---------------------------------------------------------------------------
   networking.networkmanager.enable = true;
+  # facter 会给探测到的网卡设 interfaces.<name>.useDHCP = mkDefault true，
+  # 从而拉起 dhcpcd 与 NetworkManager 抢管理权：睡眠唤醒后 dhcpcd 拿不到
+  # 租约会退化成 169.254 IPv4LL 并加默认路由，mihomo TUN auto-detect-interface
+  # 跟着把全部流量绑到死网卡上（WiFi/有线一起断）。显式关掉，NM 独占 DHCP。
+  networking.dhcpcd.enable = false;
   networking.firewall.enable = true;
   # TUN/mesh 类服务（mihomo、easytier）的回包从虚拟接口注入，
   # 需放宽反向路径过滤，否则部分流量被 nftables 丢弃。
