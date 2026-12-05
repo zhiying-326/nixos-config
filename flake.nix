@@ -100,7 +100,7 @@
       packages.${system} =
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          loomVersion = (builtins.fromTOML (builtins.readFile ./installer/loom/Cargo.toml)).package.version;
+          loomVersion = (fromTOML (builtins.readFile ./installer/loom/Cargo.toml)).package.version;
         in
         {
           default = self.packages.${system}.loom-static;
