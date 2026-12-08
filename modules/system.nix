@@ -4,6 +4,11 @@
   # Nix
   # ---------------------------------------------------------------------------
   nix = {
+    # GitHub token 走 store 外的文件（agenix 解密到 /etc/nix/access-tokens.conf，
+    # 见 modules/secrets.nix），避免 access-tokens 明文进 store。
+    # ! 前缀：文件不存在时静默跳过（如重装后尚未恢复 age 私钥）。
+    extraOptions = "!include /etc/nix/access-tokens.conf";
+
     # 纯 flakes 环境：关掉 nix-channel（~/.nix-channels 与 nix-channel.service），
     # 避免误 `nix-channel --update` 拉回一份旧 nixpkgs。`nix shell nixpkgs#...`
     # 与 nixPath 已由 flake.nix 指向锁定的 nixpkgs，不依赖 channel。

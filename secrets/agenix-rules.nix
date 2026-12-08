@@ -10,4 +10,8 @@ in
     publicKeys = [ user ];
     armor = true;
   };
+  "github-token.age" = {
+    publicKeys = [ user ];
+    armor = true;
+  };
 }
