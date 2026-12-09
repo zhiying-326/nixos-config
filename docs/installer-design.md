@@ -1,8 +1,10 @@
 # NixOS 交互式安装器设计文档（v1）
 
 > 状态：v1 已实现（`install.sh` + `installer/` + `hosts/template/`）；VM 端到端
-> （Rust `loom --config`，desktop + LUKS，mesh=false）已跑通，mesh=true / 真机全场景待做
-> 日期：2026-11-28；2026-12-02 后端迁移到 Rust（v0.5.0）
+> （Rust `loom --config`，desktop + LUKS）与真机端到端（2026-12 wujie14 重装，
+> mesh=true）均已跑通。当前 Loom **0.6.6**，后端协议 **v1.4**。
+> 日期：2026-11-28；2026-12-02 后端迁移到 Rust（v0.5.0）；2026-12-03→06 0.6.x
+> 真机调试轮（见 §15 末条）
 > 目标：为这份 flake 提供一个类似发行版安装器的交互式安装体验
 > 实现记录与对 §13 待验证问题的结论见文末 §15。
 >
@@ -13,7 +15,8 @@
 > 下文部分早期名称/路径按 v1 记录，以 §15 和当前代码为准。
 >
 > **前端切换（2026-11-30）**：Loom（ratatui）是唯一交互前端；gum TUI 已移除
-> （tui.sh/ui.sh/--gum；backend 单独运行的密码提示改 bash read -s）；
+> （tui.sh/ui.sh/--gum；backend 单独运行的密码提示先改 bash read -s，
+> Rust 化后为 `install_cmd.rs` 原生 /dev/tty 双输入）；
 > `--loom` 保留兼容（no-op），`--config` 无人值守直连 backend.sh。
 > 下文早期 gum 流程描述按 v1 记录，现行行为以 install.sh 与 §15 为准。
 >
@@ -500,7 +503,7 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 - 不写入 `/tmp` 明文文件；如必须写临时文件，使用 `/run` tmpfs 0600 并立即清理；
 - 安装日志中不能出现密码。
 
-### 9.4 查询子命令（前端协议 v1.1）
+### 9.4 查询子命令（前端协议 v1.1 起，现行 v1.4）
 
 `installer/bin/loom` 在 TUI 之外的模式里短路分发查询子命令（不安装、
 不需 root/live 环境）；stdout 纯 JSON，警告走 stderr，检查失败不改退出码
@@ -511,9 +514,12 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 | `list-disks --json` | `[{path,size,model,serial,tran}]` | 复用 `list_disks`（排除 live 启动盘，by-id/by-path 稳定路径）；`tran` 是接口（nvme/sata/usb/...），可为 `""` |
 | `validate --config FILE` | `{ok, errors:[{field,msg}]}` | 复用安装期校验器，一次收集多个字段错误 |
 | `preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}` | 查询版 preflight：镜像安装期判断，但只报告、绝不 die |
+| `plan --config FILE [--dry-run] --json` | `{protocol:"1.4", steps:[{id,label,weight}], phases:{fetch,build}}` | v1.4：步骤顺序/标签/权重与 fetch/build 阶段权重由后端下发；前端校验协议 major，旧后端无 `plan` 时回退内置清单 |
 
-`preflight` 固定顺序输出 8 项：`root` / `arch` / `uefi` / `live` / `mnt` /
-`network` / `memory` / `tools`。`fatal=true` 表示该项会阻塞真实安装；
+`preflight` 固定顺序输出 9 项：`root` / `arch` / `uefi` / `live` / `mnt` /
+`network` / `claude` / `memory` / `tools`。`fatal=true` 表示该项会阻塞真实安装；
+`claude` 探测 downloads.claude.ai（claude-code 的 CDN），403/451 识别为区域封锁
+并给出代理出口建议，`INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过；
 `memory` 仅警告（`fatal=false`，低内存 live /nix tmpfs OOM 风险）；
 `tools` 只查基础命令集（mesh 的 age/age-keygen 由 `validate`/安装路径校验）。
 `INSTALLER_ALLOW_INSTALLED=1` 会让 `live` 项通过（detail 注明 override）。
@@ -858,3 +864,43 @@ q35 + OVMF（非安全启动）UEFI、官方 NixOS 27.05pre minimal ISO
   无 gum；VM 复测默认 Loom dry-run + --gum 报错。
 - 下一步（VM 再回归一轮后）：移除 tui.sh/ui.sh 与 devShell 的 gum，backend
   单独运行的密码提示改 bash 原生 `read -rs`，docs 收敛单路径。
+
+### 0.6.x 真机调试轮（2026-12-03→06，Arch 侧调试，0.6.5）
+
+v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，在 Arch
+真机环境继续打磨到 0.6.5，主要增量：
+
+- **HiDPI 控制台字体**：帧缓冲像素高 ≥1200 时自动改用原生
+  `installer/fonts/loom-console-16x32.psfu`（Spleen 16x32，不再 `setfont -d`
+  像素加倍，圆弧平滑）；`LOOM_FONT_SCALE=1/2` 强制，缺 16x32 变体回退 8x16。
+  Loom 自身在真实 VT 上加载字体（`main.rs`），手动运行仓库二进制也有字形。
+- **代理链路**：`INSTALLER_PROXY` 别名规范化为 http(s)_proxy（大小写补齐，
+  `backend_cmd.rs::normalize_proxy_env`）；安装期把代理写进 nix-daemon 的
+  systemd override 并重启（`install_cmd.rs::inherit_proxy_to_nix_daemon`），
+  否则 FOD 下载在 daemon 侧拿不到客户端代理。
+- **preflight 第 9 项 `claude`**（fatal）：HEAD downloads.claude.ai，403/451
+  判定区域封锁并提示 JP/US/SG 出口（HK 被 Anthropic 封锁）；
+  `INSTALLER_SKIP_CLAUDE_CHECK=1` 逃生门。
+- **mesh 校验收紧**：`meshIpv4` 严格 CIDR（拒绝前导零掩码 `/024`、`/33`、
+  缺掩码/双斜杠等）；mesh=true 必须提供 age key 与
+  mihomo/easytier 两个 secrets。mesh=true 已在 2026-12 wujie14 真机重装中
+  端到端验证（`hosts/wujie14/settings.nix` 即该次生成）。
+- 回归：`installer/test-backend.sh`（plan v1.4/查询形状/校验顺序/显式确认
+  保护）、`installer/test-frontend.sh`（install.sh 分派）、loom `cargo test`
+  （relay/加权 gauge/HiDPI/字体路径）、`scripts/smoke-drive.py` 三模式。
+
+### 0.6.6（2026-12-09）：低内存自动化 + 失败日志 U 盘救援
+
+- **低内存自动缓解**：真实安装 preflight 检到 RAM < 8 GiB 时自动建 8G zstd
+  zram swap（已有 swap 跳过；zram0 已配置则不重复 zramctl）+ 把
+  `/nix/.rw-store` remount 到 10G（`install_cmd.rs::setup_low_memory`）。
+  尽力而为：失败仅警告，与 memory 检查的非 fatal 定位一致；dry-run 不做。
+  此前是文档里的手工步骤（install-real-hardware.md）。
+- **失败日志拷 U 盘**：`on_error` 在发 `done:false` 前把安装日志拷到 USB
+  挂载目录（`copy_log_to_usb`）：/proc/mounts 解析 + sysfs 判 USB backing，
+  优先 `/tmp/usb`（文档约定），排除 live 介质（iso9660/squashfs）与
+  `/`、`/mnt*`、`/nix*`、`/iso*`；只读挂载临时 remount rw，拷完 sync 并恢复
+  只读；无 U 盘/写不进则跳过，绝不改变安装结果。动机：live /tmp 重启即失，
+  失败现场只有 U 盘能带走（成功时目标盘本身可查，不拷）。
+- 回归：cargo test 50（新增 USB 挂载解析用例）、test-backend 37、
+  test-frontend 9、冒烟三模式；二进制已同步重建（CI 逐字节一致）。

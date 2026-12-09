@@ -69,6 +69,12 @@ mesh（mihomo/EasyTier）需要 `/var/lib/age/keys.txt`。私钥不在仓库里�
 复制进仓库或 Nix store。私钥务必离线备份：丢失后需要重新生成并重新加密
 `secrets/` 下的所有文件。
 
+> 失败日志救援（0.6.6+）：安装失败时安装器会自动把 `/tmp/nixos-installer.log`
+> 拷到 U 盘挂载目录（优先 `/tmp/usb`，其余 USB 挂载自动探测；只读挂载临时
+> remount rw，拷完 sync 并恢复只读），文件名 `loom-install-<hostname>-<时间戳>.log`。
+> live 环境的 /tmp 重启即失，插着 U 盘失败后日志能带走排查；无 U 盘则跳过。
+> 想让失败现场可救援，安装期间别急着拔 U 盘/umount。
+
 ## 安装步骤（curl + Loom）
 
 **前提**：x86_64 + **UEFI** 启动 + 联网 + **Secure Boot 关闭** + 内存 ≥8 GiB
@@ -138,7 +144,9 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 明文落盘）。
 
 **低内存（≲8 GiB）会 OOM**：minimal ISO 的可写 store 是 ~50%RAM 的 tmpfs 且无 swap。
-安装器 preflight 会检测并警告；运行前先手动缓解（或加内存）：
+自 0.6.6 起安装器在真实安装时**自动缓解**：检测到 RAM < 8 GiB 就建 8G zstd zram
+swap（已有 swap 则跳过）并把 `/nix/.rw-store` remount 到 10G，失败仅警告不阻断；
+dry-run 不做（只提示）。自动缓解失败或想手动控制时，等价命令：
 
 ```bash
 modprobe zram

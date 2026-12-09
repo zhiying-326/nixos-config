@@ -11,6 +11,7 @@ use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -649,9 +650,13 @@ impl Installer {
         if let Some(kib) = read_mem_total_kib()
             && kib < 8 * 1024 * 1024
         {
-            self.ui.warn(&format!(
-                "RAM < 8 GiB ({kib} KiB): the live /nix tmpfs may OOM; see docs/install-real-hardware.md for the zram workaround"
-            ));
+            if self.answers.dry_run {
+                self.ui.warn(&format!(
+                    "RAM < 8 GiB ({kib} KiB): a real install would auto-set-up zram swap + a larger /nix/.rw-store (dry-run skips)"
+                ));
+            } else {
+                self.setup_low_memory(kib);
+            }
         }
         let (net_ok, _) = network_check();
         if !net_ok {
@@ -708,6 +713,128 @@ impl Installer {
         self.ui
             .log("nix-daemon restarted with proxy environment (FOD downloads use the proxy)")?;
         Ok(())
+    }
+
+    /// Low-memory live ISO mitigation (RAM < 8 GiB): the writable store is a
+    /// ~50%RAM tmpfs with no swap, so a desktop closure OOMs mid-install.
+    /// Automates the manual workaround from docs/install-real-hardware.md:
+    /// zram swap (skipped when any swap is already active) + grow
+    /// /nix/.rw-store to 10G. Best-effort: failures only warn, matching the
+    /// non-fatal severity of the preflight memory check itself.
+    fn setup_low_memory(&mut self, kib: u64) {
+        self.ui.warn(&format!(
+            "RAM < 8 GiB ({kib} KiB): setting up zram swap + a larger /nix/.rw-store"
+        ));
+        let swap_active = run_stdout("swapon", &["--show=NAME", "--noheadings"])
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
+        if swap_active {
+            let _ = self.ui.log("swap already active; skipping zram setup");
+        } else {
+            // modprobe fails harmlessly when zram is built in (/dev/zram0 exists).
+            if !Path::new("/dev/zram0").exists() {
+                let _ = self.try_cmd("modprobe", &["zram"]);
+            }
+            let sized = fs::read_to_string("/sys/block/zram0/disksize")
+                .map(|s| s.trim() != "0")
+                .unwrap_or(false);
+            let ok = (sized
+                || self.try_cmd(
+                    "zramctl",
+                    &["/dev/zram0", "--algorithm", "zstd", "--size", "8G"],
+                ))
+                && self.try_cmd("mkswap", &["/dev/zram0"])
+                && self.try_cmd("swapon", &["/dev/zram0"]);
+            if ok {
+                let _ = self.ui.log("zram swap active (8G zstd)");
+            } else {
+                self.ui
+                    .warn("zram swap setup failed; install may OOM — add RAM or swap manually");
+            }
+        }
+        if is_mounted("/nix/.rw-store") {
+            if self.try_cmd("mount", &["-o", "remount,size=10G", "/nix/.rw-store"]) {
+                let _ = self.ui.log("/nix/.rw-store remounted with size=10G");
+            } else {
+                self.ui
+                    .warn("could not grow /nix/.rw-store; install may OOM");
+            }
+        }
+    }
+
+    /// Best-effort command for environment mitigations / log rescue: output
+    /// goes to the install log only, and a failure never fails the install.
+    fn try_cmd(&mut self, program: &str, args: &[&str]) -> bool {
+        let _ = self.ui.log(&format!("$ {} {}", program, args.join(" ")));
+        match Command::new(program).args(args).output() {
+            Ok(out) => {
+                let _ = self.ui.append_bytes(&out.stdout);
+                let _ = self.ui.append_bytes(&out.stderr);
+                if !out.status.success() {
+                    self.ui
+                        .warn(&format!("{program} exited with {}", out.status));
+                }
+                out.status.success()
+            }
+            Err(e) => {
+                self.ui.warn(&format!("{program}: {e}"));
+                false
+            }
+        }
+    }
+
+    /// Failure rescue: the live ISO's /tmp log dies on reboot. Copy it to a
+    /// writable USB stick mount (docs convention: /tmp/usb, the age-key
+    /// stick) so the log survives for post-mortem. Best-effort — never
+    /// changes the install outcome. Read-only mounts are remounted rw for
+    /// the copy and restored afterwards; the live ISO's own iso9660 medium
+    /// is filtered out, and a stick that refuses rw is skipped.
+    fn copy_log_to_usb(&mut self) {
+        let _ = self.ui.log.flush();
+        let log = self.answers.log.clone();
+        if !log.exists() {
+            return;
+        }
+        let mounts = fs::read_to_string("/proc/mounts").unwrap_or_default();
+        let mut candidates: Vec<UsbMount> = usb_mount_candidates(&mounts)
+            .into_iter()
+            .filter(|m| usb_backed(&m.source))
+            .collect();
+        // /tmp/usb (docs convention) first, remaining mounts in order.
+        candidates.sort_by_key(|m| m.target != "/tmp/usb");
+        if candidates.is_empty() {
+            let _ = self
+                .ui
+                .log("no USB mount found; log stays in the live environment only");
+            return;
+        }
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        for m in candidates {
+            let remounted = m.read_only && self.try_cmd("mount", &["-o", "remount,rw", &m.target]);
+            if m.read_only && !remounted {
+                continue;
+            }
+            let dest = Path::new(&m.target).join(format!(
+                "loom-install-{}-{stamp}.log",
+                self.answers.hostname
+            ));
+            let copied = fs::copy(&log, &dest).is_ok();
+            let _ = self.try_cmd("sync", &[]);
+            if remounted {
+                let _ = self.try_cmd("mount", &["-o", "remount,ro", &m.target]);
+            }
+            if copied {
+                let _ = self
+                    .ui
+                    .log(&format!("install log copied to {}", dest.display()));
+                return;
+            }
+            self.ui
+                .warn(&format!("could not write log to {}", m.target));
+        }
     }
 
     fn validate_answers(&mut self) -> Result<()> {
@@ -1162,6 +1289,9 @@ impl Installer {
         let _ = writeln!(io::stderr(), "error: {err:#}");
         let _ = writeln!(self.ui.log, "[{}] error: {err:#}", timestamp());
         let _ = self.ui.log.flush();
+        // Rescue the log to a USB stick before `done` so the TUI failure
+        // panel (and the JSONL stream) shows where it landed.
+        self.copy_log_to_usb();
         let _ = self.ui.done(false, &msg);
     }
 }
@@ -1348,6 +1478,65 @@ fn is_mounted(path: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// A real block-device mount that could be a USB stick (USB backing is
+/// checked separately via sysfs).
+struct UsbMount {
+    source: String,
+    target: String,
+    read_only: bool,
+}
+
+/// Parse /proc/mounts into USB-stick candidates: real /dev sources only,
+/// skipping the live medium's read-only filesystems (iso9660/squashfs/
+/// overlay), swap, and the installer's own mount points (/ , /mnt*, /nix*,
+/// /iso*) — writing the rescue log into the install target would defeat the
+/// point. Mount targets unescape \040 (space) as the kernel writes it.
+fn usb_mount_candidates(mounts: &str) -> Vec<UsbMount> {
+    mounts
+        .lines()
+        .filter_map(|line| {
+            let mut f = line.split_whitespace();
+            let source = f.next()?;
+            let target = f.next()?.replace("\\040", " ");
+            let fstype = f.next()?;
+            let opts = f.next()?;
+            if !source.starts_with("/dev/") {
+                return None;
+            }
+            if matches!(fstype, "iso9660" | "squashfs" | "overlay" | "swap") {
+                return None;
+            }
+            if target == "/"
+                || target.starts_with("/mnt")
+                || target.starts_with("/nix")
+                || target.starts_with("/iso")
+            {
+                return None;
+            }
+            Some(UsbMount {
+                source: source.to_string(),
+                read_only: opts.split(',').any(|o| o == "ro"),
+                target,
+            })
+        })
+        .collect()
+}
+
+/// True when the mount source resolves to a block device whose sysfs path
+/// goes through a USB bus (works for partitions, whole disks and by-*
+/// symlinks alike; device-mapper/virtual devices have no /usb component).
+fn usb_backed(source: &str) -> bool {
+    let Ok(dev) = fs::canonicalize(source) else {
+        return false;
+    };
+    let Some(name) = dev.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    fs::canonicalize(Path::new("/sys/class/block").join(name))
+        .map(|p| p.to_string_lossy().contains("/usb"))
+        .unwrap_or(false)
+}
+
 fn build_nix_config() -> String {
     let existing = std::env::var("NIX_CONFIG").unwrap_or_default();
     // INSTALLER_EXTRA_SUBSTITUTERS 排在最前：如 U 盘离线缓存
@@ -1480,5 +1669,26 @@ mod tests {
         assert_eq!(now.len(), 25, "{now}");
         assert!(matches!(&now[19..20], "+" | "-"), "{now}");
         assert_eq!(&now[22..23], ":");
+    }
+
+    #[test]
+    fn usb_candidates_filter_and_unescape() {
+        let mounts = concat!(
+            "/dev/sda1 /tmp/usb vfat ro,relatime 0 0\n", // docs convention, ro
+            "/dev/sdb1 /run/media/KEY exfat rw,relatime 0 0\n",
+            "/dev/sda /iso iso9660 ro 0 0\n", // live medium: skip
+            "/dev/loop0 /nix/.ro-store squashfs ro 0 0\n", // skip
+            "/dev/nvme0n1p2 /mnt btrfs rw 0 0\n", // install target: skip
+            "/dev/zram0 [SWAP] swap defaults 0 0\n", // swap: skip
+            "tmpfs /tmp tmpfs rw 0 0\n",      // not a device: skip
+            "/dev/sdc1 /media/My\\040Stick ext4 rw 0 0\n", // space unescaped
+            "rootfs / rootfs rw 0 0\n",       // / : skip
+        );
+        let got = usb_mount_candidates(mounts);
+        let targets: Vec<&str> = got.iter().map(|m| m.target.as_str()).collect();
+        assert_eq!(targets, ["/tmp/usb", "/run/media/KEY", "/media/My Stick"]);
+        assert!(got[0].read_only);
+        assert!(!got[1].read_only);
+        assert_eq!(got[0].source, "/dev/sda1");
     }
 }

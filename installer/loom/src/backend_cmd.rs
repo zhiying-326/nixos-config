@@ -666,7 +666,7 @@ fn preflight_checks() -> Vec<Value> {
             false,
             false,
             &format!(
-                "RAM < 8 GiB ({kib} KiB): the live /nix tmpfs may OOM; see docs/install-real-hardware.md for the zram workaround"
+                "RAM < 8 GiB ({kib} KiB): a real install auto-sets-up zram swap + a larger /nix/.rw-store (dry-run skips)"
             ),
         )),
         Some(kib) => checks.push(check(
