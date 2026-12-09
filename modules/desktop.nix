@@ -73,12 +73,6 @@ in
   programs.dux-search.enable = true;
 
   # LocalSend：模块自动装包并放行防火墙 53317 TCP/UDP（接收文件必需）。
-  #
-  # 已知上游 bug（nixpkgs c555305 的 localsend 1.18.0）：启动即报
-  #   error while loading shared libraries: libz.so.1: cannot open shared object file
-  # 起因是 dart-fixup-hook.sh 与 localsend/linux.nix 两处 LD_LIBRARY_PATH 都拼错，
-  # zlib 永远进不了搜索路径。决定等上游修复，先不加绕过（绕过方案见
-  # git 历史 064090b 的 overrideAttrs）；上游修好后删掉这段注释即可。
   programs.localsend.enable = true;
 
   # Dux Files 的 systemd 用户服务默认 PATH 只含自身依赖，导致双击文件时
