@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Loom backend 协议回归：plan v1.4 步骤计划、list-disks/preflight 形状、
+# Loom backend 协议回归：plan v1.5 步骤计划、list-disks/preflight 形状、
 # validate 字段错误与顺序、install CLI 的显式确认保护。
 # 不需要 root/live；preflight 的 network 结果不参与断言。
 set -Eeuo pipefail
@@ -35,8 +35,8 @@ fails() { # label command...
 
 plan() { "$LOOM" plan "$@" --json; }
 
-# ---- plan v1.4 ----
-check "protocol" "1.4" "$(plan | jq -r .protocol)"
+# ---- plan v1.5 ----
+check "protocol" "1.5" "$(plan | jq -r .protocol)"
 check "dryRun default" "false" "$(plan | jq -r .dryRun)"
 check "default step ids" \
   "preflight,validate,prepare,facter,eval,disko,target,install,passwords,export,cleanup" \

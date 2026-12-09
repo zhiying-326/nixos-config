@@ -219,6 +219,19 @@ pub struct Phases {
     pub build: (u64, u64),
 }
 
+/// v1.5: one live nix activity for the nom-style dynamic panel.
+/// `done`/`total` are bytes for downloads, 0 otherwise; elapsed time is
+/// computed at render from `started`.
+#[derive(Debug, Clone)]
+pub struct Activity {
+    pub id: u64,
+    pub kind: String,
+    pub name: String,
+    pub started: Instant,
+    pub done: u64,
+    pub total: u64,
+}
+
 fn ratio_of((done, total): (u64, u64)) -> f64 {
     if total > 0 {
         (done as f64 / total as f64).clamp(0.0, 1.0)
@@ -335,6 +348,9 @@ pub struct App {
     /// Protocol v1.4: fetch/build weights from the backend plan (45/55 default).
     pub phase_weights: PlanPhases,
     pub install_log: Vec<String>,
+    /// v1.5: live nix activities (copy/build/download) for the dynamic
+    /// panel; start order, removed on stop.
+    pub activities: Vec<Activity>,
     pub install_rx: Option<Receiver<InstallMsg>>,
     pub install_ok: Option<bool>,
     /// M3: install clock for the elapsed mm:ss panel title.
@@ -376,6 +392,7 @@ impl App {
             steps: Vec::new(),
             phase_weights: PlanPhases::default(),
             install_log: Vec::new(),
+            activities: Vec::new(),
             install_rx: None,
             install_ok: None,
             install_started: None,
@@ -734,6 +751,37 @@ impl App {
                     step.frac_floor = step.frac_floor.max(step.raw_fraction(&weights));
                 }
             }
+            InstallMsg::Event(ProgressEvent::Activity {
+                id,
+                kind,
+                name,
+                state,
+                done,
+                total,
+            }) => match state.as_str() {
+                "start" => {
+                    self.activities.push(Activity {
+                        id,
+                        kind,
+                        name,
+                        started: Instant::now(),
+                        done,
+                        total,
+                    });
+                    // Safety cap (parallel jobs are bounded, but be safe).
+                    if self.activities.len() > 64 {
+                        self.activities.remove(0);
+                    }
+                }
+                "progress" => {
+                    if let Some(a) = self.activities.iter_mut().find(|a| a.id == id) {
+                        a.done = done;
+                        a.total = total;
+                    }
+                }
+                "stop" => self.activities.retain(|a| a.id != id),
+                _ => {}
+            },
             InstallMsg::Event(ProgressEvent::Done { ok, msg }) => {
                 if !ok && !msg.is_empty() {
                     self.install_log.push(format!("ERROR: {msg}"));
@@ -749,6 +797,7 @@ impl App {
                 }
                 self.install_rx = None;
                 self.install_ok = Some(ok);
+                self.activities.clear();
                 // On failure stay on the progress panel so the failed step
                 // and the log remain visible; only success goes to Done.
                 if ok {
@@ -1064,6 +1113,7 @@ impl App {
                     _ => self.init_steps(),
                 };
                 self.install_log.clear();
+                self.activities.clear();
                 self.log_scroll = 0;
                 self.spinner_frame = 0;
                 match backend::spawn_install_progress(
@@ -1569,5 +1619,32 @@ mod tests {
         app.on_summary(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE));
         assert_eq!(app.erase_input.value(), "ERAe");
         assert!(app.notice.is_none());
+    }
+
+    #[test]
+    fn activity_events_drive_the_live_panel_state() {
+        use crate::backend::{InstallMsg, ProgressEvent};
+        let mut app = gauge_app();
+        let ev = |state: &str, done, total| {
+            InstallMsg::Event(ProgressEvent::Activity {
+                id: 7,
+                kind: "download".into(),
+                name: "source.tar.gz".into(),
+                state: state.into(),
+                done,
+                total,
+            })
+        };
+        app.apply_install_msg(ev("start", 0, 100));
+        assert_eq!(app.activities.len(), 1);
+        assert_eq!(app.activities[0].name, "source.tar.gz");
+        app.apply_install_msg(ev("progress", 51, 100));
+        assert_eq!(app.activities[0].done, 51);
+        app.apply_install_msg(ev("stop", 0, 0));
+        assert!(app.activities.is_empty());
+        // Finished clears any leftovers.
+        app.apply_install_msg(ev("start", 0, 0));
+        app.apply_install_msg(InstallMsg::Finished(true));
+        assert!(app.activities.is_empty());
     }
 }

@@ -313,6 +313,21 @@ pub enum ProgressEvent {
         #[serde(default)]
         msg: String,
     },
+    /// v1.5 (additive): nom-style dynamic panel feed from nix internal-json.
+    /// `state` = start (kind/name set) / progress (done/total bytes) / stop.
+    /// Older frontends ignore unknown event types.
+    Activity {
+        id: u64,
+        #[serde(default)]
+        kind: String,
+        #[serde(default)]
+        name: String,
+        state: String,
+        #[serde(default)]
+        done: u64,
+        #[serde(default)]
+        total: u64,
+    },
 }
 
 /// Messages from the install worker thread to the UI loop.

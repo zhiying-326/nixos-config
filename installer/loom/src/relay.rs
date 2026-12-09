@@ -11,6 +11,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
 
+use crate::nixjson::NixJson;
+
 /// Progress state and parsers for one running step.
 pub(crate) struct Relay {
     step: String,
@@ -18,11 +20,14 @@ pub(crate) struct Relay {
     fetch_total: u64,
     build_done: u64,
     build_total: u64,
+    /// nix `--log-format internal-json` state (auto-detected per line).
+    nix: NixJson,
 }
 
 impl Relay {
     pub(crate) fn new(step: String) -> Self {
         Self {
+            nix: NixJson::new(step.clone()),
             step,
             fetch_done: 0,
             fetch_total: 0,
@@ -67,6 +72,11 @@ impl Relay {
             return Ok(());
         }
         let line = String::from_utf8_lossy(raw);
+        // nix internal-json mode: `@nix {…}` events carry structured
+        // activities/progress; everything else (disko, bash) stays text.
+        if let Some(payload) = line.strip_prefix("@nix ") {
+            return self.nix.line(payload, out, log);
+        }
         let stamped = format!("[{}] {}", timestamp(), line);
         writeln!(log, "{stamped}")?;
         let mut events = vec![serde_json::json!({"type": "log", "line": stamped})];
@@ -124,7 +134,7 @@ impl Relay {
 }
 
 /// `these N <suffix>` -> N.
-fn header_count(line: &str, suffix: &str) -> Option<u64> {
+pub(crate) fn header_count(line: &str, suffix: &str) -> Option<u64> {
     let rest = line.strip_prefix("these ")?;
     let idx = rest.find(suffix)?;
     rest[..idx].parse().ok()
@@ -237,5 +247,19 @@ mod tests {
         assert_eq!(events[1]["id"], "install");
         assert_eq!(events[1]["phase"], "fetch");
         assert_eq!(events[1]["total"], 1);
+    }
+
+    #[test]
+    fn json_and_text_lines_coexist_in_one_stream() {
+        // nixos-install emits internal-json, while the surrounding bash and
+        // disko stay plain text: the relay auto-detects per line.
+        let mut r = Relay::new("install".into());
+        let mut out = Vec::new();
+        let mut log = Vec::new();
+        let input = b"@nix {\"action\":\"msg\",\"level\":3,\"raw_msg\":\"these 2 paths will be fetched\"}\nplain disko line\n";
+        r.stream(&mut &input[..], &mut out, &mut log).unwrap();
+        let s = String::from_utf8(out).unwrap();
+        assert!(s.contains("\"total\":2"), "{s}");
+        assert!(s.contains("plain disko line"), "{s}");
     }
 }

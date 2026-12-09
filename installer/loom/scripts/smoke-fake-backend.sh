@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fake Loom backend for headless smoke tests (no disk operations).
-# Speaks protocol v1.4: list-disks (with tran), preflight --json, validate,
+# Speaks protocol v1.5: list-disks (with tran), preflight --json, validate,
 # plan --json (step checklist), and install with optional --dry-run (5
 # evaluate-only steps, no disk changes) or --fail (fail at disko). During the
 # install step it streams v1.2 progress events (done 1..8 / total 8) plus
@@ -33,7 +33,7 @@ case "$cmd" in
     else
       steps='[{"id":"preflight","label":"preflight","weight":1},{"id":"validate","label":"validate","weight":1},{"id":"prepare","label":"prepare","weight":2},{"id":"facter","label":"facter","weight":4},{"id":"eval","label":"eval","weight":10},{"id":"disko","label":"disko","weight":6},{"id":"target","label":"target","weight":1},{"id":"install","label":"install","weight":66},{"id":"passwords","label":"passwords","weight":1},{"id":"export","label":"export","weight":4},{"id":"cleanup","label":"cleanup","weight":3}]'
     fi
-    printf '{"protocol":"1.4","dryRun":%s,"steps":%s,"phases":{"fetch":0.45,"build":0.55}}\n' "$dry" "$steps"
+    printf '{"protocol":"1.5","dryRun":%s,"steps":%s,"phases":{"fetch":0.45,"build":0.55}}\n' "$dry" "$steps"
     ;;
   --config)
     fail=false
@@ -54,22 +54,31 @@ case "$cmd" in
       if [ "$s" = install ]; then
         # v1.3: two phases with per-phase counters + live package log.
         # fetch 8 paths (download + local copy), build 4 derivations.
+        # v1.5: activity events feed the dynamic panel; one long-lived
+        # download spans the whole install so smoke frames always catch it.
+        printf '{"type":"activity","id":900,"kind":"download","name":"fixture-source.tar.gz","state":"start","done":0,"total":100}\n'
         pkgs="hello-2.12.3 coreutils-9.5 bash-5.2p32 glibc-2.40 gcc-13.3.0 vim-9.1 git-2.46.0 curl-8.9.1"
         i=0
         for p in $pkgs; do
           i=$((i + 1))
+          printf '{"type":"activity","id":%d,"kind":"copy","name":"%s","state":"start","done":0,"total":0}\n' "$i" "$p"
           printf '{"type":"progress","id":"install","phase":"fetch","done":%d,"total":8}\n' "$i"
+          printf '{"type":"activity","id":900,"kind":"download","name":"","state":"progress","done":%d,"total":100}\n' "$((i * 12))"
           line="[00:00:$(printf '%02d' "$i")] copying path '/nix/store/aaaa-$p' from 'https://cache'..."
           printf '{"type":"log","line":"%s"}\n' "$line"
           sleep 0.12
+          printf '{"type":"activity","id":%d,"kind":"copy","name":"","state":"stop","done":0,"total":0}\n' "$i"
         done
         i=0
         for d in loom-marker-1.0 hello-2.12.3 vim-9.1 git-2.46.0; do
           i=$((i + 1))
+          printf '{"type":"activity","id":%d,"kind":"build","name":"%s","state":"start","done":0,"total":0}\n' "$((100 + i))" "$d"
           printf '{"type":"progress","id":"install","phase":"build","done":%d,"total":4}\n' "$i"
           printf '{"type":"log","line":"[00:01:00] building '\''/nix/store/bbbb-$d.drv'\''..."}\n'
           sleep 0.12
+          printf '{"type":"activity","id":%d,"kind":"build","name":"","state":"stop","done":0,"total":0}\n' "$((100 + i))"
         done
+        printf '{"type":"activity","id":900,"kind":"download","name":"","state":"stop","done":100,"total":100}\n'
       fi
       if [ "$fail" = true ] && [ "$s" = disko ]; then
         printf '{"type":"step","id":"disko","state":"fail"}\n'

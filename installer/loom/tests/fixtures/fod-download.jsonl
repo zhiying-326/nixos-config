@@ -1,0 +1,23 @@
+@nix {"action":"msg","level":4,"msg":"evaluating file '«nix-internal»/derivation-internal.nix'"}
+@nix {"action":"start","id":341028993236992,"level":0,"parent":0,"text":"","type":102}
+@nix {"action":"start","id":341028993236993,"level":0,"parent":0,"text":"","type":104}
+@nix {"action":"start","id":341028993236994,"level":0,"parent":0,"text":"","type":103}
+@nix {"action":"start","fields":["/nix/store/pcrc11saprxm9r5pfbrnn85lvvlj56yx-nix-cache-info","https://mirrors.ustc.edu.cn/nix-channels/store"],"id":341028993236995,"level":4,"parent":0,"text":"querying info about '/nix/store/pcrc11saprxm9r5pfbrnn85lvvlj56yx-nix-cache-info' on 'https://mirrors.ustc.edu.cn/nix-channels/store'","type":109}
+@nix {"action":"start","fields":["https://mirrors.ustc.edu.cn/nix-channels/store/pcrc11saprxm9r5pfbrnn85lvvlj56yx.narinfo"],"id":341028993236996,"level":4,"parent":341028993236995,"text":"downloading 'https://mirrors.ustc.edu.cn/nix-channels/store/pcrc11saprxm9r5pfbrnn85lvvlj56yx.narinfo'","type":101}
+@nix {"action":"stop","id":341028993236995}
+@nix {"action":"stop","id":341028993236996}
+@nix {"action":"start","fields":["/nix/store/pcrc11saprxm9r5pfbrnn85lvvlj56yx-nix-cache-info","https://mirror.nju.edu.cn/nix-channels/store"],"id":341028993236997,"level":4,"parent":0,"text":"querying info about '/nix/store/pcrc11saprxm9r5pfbrnn85lvvlj56yx-nix-cache-info' on 'https://mirror.nju.edu.cn/nix-channels/store'","type":109}
+@nix {"action":"start","fields":["https://mirror.nju.edu.cn/nix-channels/store/pcrc11saprxm9r5pfbrnn85lvvlj56yx.narinfo"],"id":341028993236998,"level":4,"parent":341028993236997,"text":"downloading 'https://mirror.nju.edu.cn/nix-channels/store/pcrc11saprxm9r5pfbrnn85lvvlj56yx.narinfo'","type":101}
+@nix {"action":"stop","id":341028993236997}
+@nix {"action":"stop","id":341028993236998}
+@nix {"action":"start","fields":["/nix/store/pcrc11saprxm9r5pfbrnn85lvvlj56yx-nix-cache-info","https://cache.nixos.org"],"id":341028993236999,"level":4,"parent":0,"text":"querying info about '/nix/store/pcrc11saprxm9r5pfbrnn85lvvlj56yx-nix-cache-info' on 'https://cache.nixos.org'","type":109}
+@nix {"action":"start","fields":["https://cache.nixos.org/pcrc11saprxm9r5pfbrnn85lvvlj56yx.narinfo"],"id":341028993237000,"level":4,"parent":341028993236999,"text":"downloading 'https://cache.nixos.org/pcrc11saprxm9r5pfbrnn85lvvlj56yx.narinfo'","type":101}
+@nix {"action":"stop","id":341028993236999}
+@nix {"action":"stop","id":341028993237000}
+@nix {"action":"stop","id":341028993236994}
+@nix {"action":"stop","id":341028993236993}
+@nix {"action":"stop","id":341028993236992}
+@nix {"action":"start","fields":["https://mirrors.ustc.edu.cn/nix-channels/store/nix-cache-info"],"id":340951683825664,"level":4,"parent":0,"text":"downloading 'https://mirrors.ustc.edu.cn/nix-channels/store/nix-cache-info'","type":101}
+@nix {"action":"result","fields":[51,51,0,0],"id":340951683825664,"type":105}
+@nix {"action":"stop","id":340951683825664}
+@nix {"action":"msg","column":null,"file":null,"level":0,"line":null,"msg":"\u001b[31;1merror:\u001b[0m\n       … while calling the '\u001b[35;1mfetchurl\u001b[0m' builtin\n         \u001b[34;1mat \u001b[35;1m«string»:1:1\u001b[0m:\n            1| builtins.fetchurl { url = \"https://mirrors.ustc.edu.cn/nix-channels/store/nix-cache-info\"; sha256 = \"sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"; }\n             | \u001b[31;1m^\u001b[0m\n\n       \u001b[31;1merror:\u001b[0m hash mismatch in file downloaded from '\u001b[35;1mhttps://mirrors.ustc.edu.cn/nix-channels/store/nix-cache-info\u001b[0m':\n         specified: \u001b[35;1msha256:0000000000000000000000000000000000000000000000000000\u001b[0m\n         got:       \u001b[35;1msha256:15sqg1j6gq6081nk0v5c6npadlswb9238l336wb2g9bmmrry779c\u001b[0m","raw_msg":"hash mismatch in file downloaded from '\u001b[35;1mhttps://mirrors.ustc.edu.cn/nix-channels/store/nix-cache-info\u001b[0m':\n  specified: \u001b[35;1msha256:0000000000000000000000000000000000000000000000000000\u001b[0m\n  got:       \u001b[35;1msha256:15sqg1j6gq6081nk0v5c6npadlswb9238l336wb2g9bmmrry779c\u001b[0m"}

@@ -502,6 +502,12 @@ impl Installer {
                 "--flake".into(),
                 format!("/mnt/etc/nixos#{}", self.answers.hostname),
                 "--no-root-passwd".into(),
+                // v1.5: nix 机器可读事件流（nom 同源）。nixos-install 把
+                // --log-format/-v 转发给 nix build；relay 自动按行识别
+                // `@nix {…}`，构建器输出/FOD 字节进度/活动面板都从这里来。
+                "--log-format".into(),
+                "internal-json".into(),
+                "-v".into(),
                 // 纯 flake 系统（nix.channel.enable = false）：不拷贝 live ISO 的
                 // channel 进目标，否则 pre-switch 检查每次激活都警告
                 // "... exists, but channels have been disabled"。

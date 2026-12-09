@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::backend::Disk;
 
-pub const PROTOCOL: &str = "1.4";
+pub const PROTOCOL: &str = "1.5";
 
 pub fn main<I: Iterator<Item = String>>(mut args: I) -> Result<()> {
     normalize_proxy_env();

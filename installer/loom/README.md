@@ -35,20 +35,31 @@ nixos-config/installer/bin/loom（NixOS 后端，Rust；Loom 前端也调用它�
 
 密码只走 `INSTALLER_*_PASSWORD` 环境变量（`Zeroizing<String>`），配置 JSON 不含密码。
 
-## 后端协议（v1.4）
+## 后端协议（v1.5）
 
 | 命令 | 输出 |
 |---|---|
 | `loom list-disks --json` | `[{path,size,model,serial,tran}]`（tran 为 v1.1 新增，缺省 `""` 兼容旧后端） |
 | `loom preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}`；id = root/arch/uefi/live/mnt/network/claude/memory/tools，除 memory（仅警告）外均 fatal；claude 探测 downloads.claude.ai（403/451 判区域封锁，`INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过） |
 | `loom validate --config FILE` | `{ok, errors:[{field,msg}]}` |
-| `loom plan --config FILE [--dry-run] --json` | `{protocol:"1.4", steps:[{id,label,weight}], phases:{fetch,build}}`；前端据此渲染清单/加权 gauge，旧后端无 `plan` 时回退内置清单 |
-| `loom --config FILE --yes-erase --progress` | 执行安装，stdout 流式 JSONL：`{type:step,id,label,state}` / `{type:log,line}` / `{type:progress,id,phase,done,total}`（v1.3；v1.2 无 phase 仍兼容）/ `{type:done,ok,msg}`；step state = start/done/skip/fail |
+| `loom plan --config FILE [--dry-run] --json` | `{protocol:"1.5", steps:[{id,label,weight}], phases:{fetch,build}}`；前端据此渲染清单/加权 gauge，旧后端无 `plan` 时回退内置清单 |
+| `loom --config FILE --yes-erase --progress` | 执行安装，stdout 流式 JSONL：`{type:step,id,label,state}` / `{type:log,line}` / `{type:progress,id,phase,done,total}`（v1.3；v1.2 无 phase 仍兼容）/ `{type:activity,id,kind,name,state,done,total}`（v1.5）/ `{type:done,ok,msg}`；step state = start/done/skip/fail |
 | 同上 + `--dry-run` | 只跑 preflight/validate/prepare/facter/eval 五步，done msg `dry-run complete`，不动磁盘 |
 
 v1.4：`plan` 把步骤顺序/标签/权重和 fetch/build 阶段权重交给后端；Loom
 启动安装前取 plan，协议 major 不兼容会明确报错，旧后端（无 plan）回退到
 内置 11 步清单。
+
+v1.5（增量，旧前端忽略未知事件类型）：nixos-install 带
+`--log-format internal-json -v`（nixos-install 转发给 nix build），nix 吐
+机器可读事件流（nom 同源数据，但我们自己解析渲染，静态二进制保持自包含，
+live ISO 零新增依赖）。relay 按行自动识别 `@nix {…}`：批次头/计数语义与
+v1.3 文本解析一致（gauge 不变），另发 `activity` 事件（kind=copy/build/
+download，state=start/progress/stop，download 带字节 done/total）驱动
+nom 风格动态面板；构建器输出（resBuildLogLine）实时进日志，FOD 下载
+（actFileTransfer，narinfo 查询除外）有字节进度——修复文本解析时代 FOD
+下载期 gauge 干等的问题（现在面板可见下载活动）。ANSI/控制字符在 JSON
+路径同样过滤。真实 nix 输出 fixture 在 `tests/fixtures/`，单测直接回放。
 
 安装期 backend 在 `--progress` 模式下把命令输出接入进程内的 relay：
 CR/LF 分帧、控制字符过滤、日志落盘、fetch/build 进度事件都在 Rust 里完成，
@@ -154,6 +165,11 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       同形状，确认输入非空时 'e' 仍是普通字符）；不含密码，重跑时 TTY/env
       重新提供；失败重跑/问题复现不必重新填问卷；冒烟 dry-run 模式断言
       导出提示 + 文件形状 + 无密码
+- [x] **0.7.0**（2026-12-09）：nix internal-json 接入（协议 v1.5）——
+      nom 同源数据自己解析（不引入 nom/Haskell 依赖）；nom 风格 Activity
+      动态面板（正在 copy/build/download 的包名 + 耗时 + 下载字节百分比，
+      最新优先，最多 4 行 +N more）；构建器输出实时进日志；FOD 下载可见；
+      4 份真实 nix 输出 fixture 回放测试（fetch/build/copy-to-store/FOD）
 
 ## 开发 / 验证
 

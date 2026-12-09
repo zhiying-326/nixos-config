@@ -2,7 +2,7 @@
 
 > 状态：v1 已实现（`install.sh` + `installer/` + `hosts/template/`）；VM 端到端
 > （Rust `loom --config`，desktop + LUKS）与真机端到端（2026-12 wujie14 重装，
-> mesh=true）均已跑通。当前 Loom **0.6.7**，后端协议 **v1.4**。
+> mesh=true）均已跑通。当前 Loom **0.7.0**，后端协议 **v1.5**。
 > 日期：2026-11-28；2026-12-02 后端迁移到 Rust（v0.5.0）；2026-12-03→06 0.6.x
 > 真机调试轮（见 §15 末条）
 > 目标：为这份 flake 提供一个类似发行版安装器的交互式安装体验
@@ -528,7 +528,7 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 `--dry-run --progress` 以 JSONL 步骤事件跑 preflight → 清盘前 eval + disko
 dry-run，不产生任何磁盘修改（仍需 root/live 环境）。
 
-### 9.5 安装进度事件与实时输出（协议 v1.3）
+### 9.5 安装进度事件与实时输出（协议 v1.3 起，现行 v1.5）
 
 `--progress` 模式下安装器把每条命令的 stdout+stderr **实时合并流式**输出，
 按 `\n` 与 `\r` 双切行（nix 在 TTY 用 `\r` 进度动画，非 TTY 输出 plain
@@ -917,3 +917,31 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
 - 回归：cargo test 52（导出 roundtrip/无密码/draft 文件名/热键守卫）、
   冒烟 dry-run 模式新增导出断言（提示行 + 文件形状 + 无密码）；
   二进制同步重建。
+
+### 0.7.0（2026-12-09）：nix internal-json 接入（协议 v1.5）+ Activity 动态面板
+
+- 动机：文本解析 nix 人类可读行跨版本脆弱，且 FOD（固定输出下载，如
+  VSCode 410MB）无行可解析，gauge 干等（§15 v0.5.0 实测记录在案）。
+  nh 的动态显示实为 nom（Haskell）消费 `--log-format internal-json`；
+  我们直接消费同一数据源，自己用 Rust 解析 + ratatui 渲染，静态二进制
+  保持自包含，live ISO 零新增运行时依赖。
+- 后端：nixos-install 加 `--log-format internal-json -v`（脚本确认转发给
+  nix build）；新增 `nixjson.rs`：relay 按行自动识别 `@nix {…}`，其余
+  （disko/bash）仍走文本路径。语义对齐 v1.3：msg 批次头定 total，
+  actCopyPath(100)/actBuild(105) start 计 done（含本地复制入 fetch），
+  gauge 协议不变。新增增量 `activity` 事件（id/kind/name/state/done/total，
+  kind=copy/build/download）；resBuildLogLine(101)/postBuildLogLine(107)
+  实时进日志；actFileTransfer(101) 非 narinfo 即 FOD/下载，resProgress(105)
+  字节进度按整百分比节流上报。raw_msg 也可能带 ANSI：JSON 路径统一
+  sanitize（去 ANSI/控制字符）。枚举依据 nix logging.hh（actCopyPath=100…
+  resProgress=105，字段 [done,total,running,failed]）。
+- 前端：ProgressEvent 加 Activity 变体（未知类型旧前端本就忽略）；
+  gauge 与日志之间新增 Activity 卡片（无活动隐藏，最新优先 4 行 +
+  “+N more”，行格式 `build 包名 · 12s` / `dl 文件名 · 51% · 8s`，耗时
+  前端本地计时）；安装结束/重启清空。
+- fixture：`tests/fixtures/` 四份真实 nix 2.35.6 输出（hello 拉取、强制
+  本地构建、--store 复制、FOD 下载含 hash-mismatch 错误），单测直接回放。
+- 回归：cargo test 61（nixjson 6 + relay 混合流 + app 活动状态 + ui 面板
+  渲染）、test-backend 37（protocol 1.5）、test-frontend 9、冒烟三模式
+  （假后端发 activity 事件，断言 Activity 面板 + 长存活下载行）；
+  二进制同步重建。真安装端到端（VM）待做。

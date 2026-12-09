@@ -160,7 +160,8 @@ else:
     # may be skipped when export-skip + Finished land in one drain batch).
     keywords = wizard + ["Installing", "preflight", r"re:\d+/11", "Log",
                          "doingdisko", "copyingpath", "Systemwoven",
-                         "removetheinstallUSB", "loginaswzy"]
+                         "removetheinstallUSB", "loginaswzy",
+                         "Activity", "dlfixture-source.tar.gz"]
 
 ok = exit_code == 0
 print("exit:", exit_code)

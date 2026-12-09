@@ -633,10 +633,19 @@ fn render_install(frame: &mut Frame, area: Rect, app: &App) {
     } else {
         None
     };
-    let [banner, steps_area, gauge_area, log_area] = Layout::vertical([
+    // v1.5: nom-style dynamic activity panel (live copies/builds/downloads
+    // from nix internal-json). Hidden when nothing is running.
+    let act_rows = app.activities.len().min(4);
+    let act_h = if act_rows == 0 {
+        0
+    } else {
+        act_rows as u16 + 2 + u16::from(app.activities.len() > 4)
+    };
+    let [banner, steps_area, gauge_area, act_area, log_area] = Layout::vertical([
         Constraint::Length(if failed { 1 } else { 0 }),
         Constraint::Length(app.steps.len() as u16 + 2 + u16::from(current_pkg.is_some())),
         Constraint::Length(1),
+        Constraint::Length(act_h),
         Constraint::Min(0),
     ])
     .areas(area);
@@ -694,6 +703,39 @@ fn render_install(frame: &mut Frame, area: Rect, app: &App) {
     let mut label = format!("{percent}% · {resolved}/{total}");
     label.push_str(&app.batch_suffix());
     render_gauge(frame, gauge_area, ratio, label);
+
+    if act_h > 0 {
+        let mut act_lines: Vec<Line> = Vec::new();
+        // Newest first: the most recently started activity is the most
+        // informative one while a batch runs.
+        for a in app.activities.iter().rev().take(4) {
+            let tag = match a.kind.as_str() {
+                "build" => "build",
+                "download" => "dl",
+                _ => "copy",
+            };
+            let mut detail = fmt_duration(a.started.elapsed());
+            if a.kind == "download" && a.total > 0 {
+                detail = format!("{}% · {detail}", a.done * 100 / a.total);
+            }
+            act_lines.push(Line::from(vec![
+                Span::styled(format!("{tag:<5} "), theme::hint()),
+                Span::styled(a.name.clone(), theme::accent()),
+                Span::styled(format!(" · {detail}"), theme::hint()),
+            ]));
+        }
+        if app.activities.len() > 4 {
+            act_lines.push(Line::from(Span::styled(
+                format!("+{} more", app.activities.len() - 4),
+                theme::hint(),
+            )));
+        }
+        frame.render_widget(
+            Paragraph::new(act_lines)
+                .block(theme::card_inner().title(Span::styled(" Activity ", theme::hint()))),
+            act_area,
+        );
+    }
 
     // Log tail auto-scrolls; after failure log_scroll moves the window up.
     let height = log_area.height.saturating_sub(2) as usize;
@@ -1044,10 +1086,56 @@ mod tests {
     }
 
     #[test]
-    fn gauge_label_is_uniform_and_keeps_the_bar_behind_it() {
+    fn activity_panel_renders_live_rows() {
         use ratatui::Terminal;
         use ratatui::backend::TestBackend;
 
+        let mut app = crate::app::App::new(std::path::PathBuf::from("/nonexistent-loom"));
+        app.screen = crate::app::Screen::Installing;
+        app.activities = vec![
+            crate::app::Activity {
+                id: 1,
+                kind: "build".into(),
+                name: "loom-marker-1.0".into(),
+                started: std::time::Instant::now(),
+                done: 0,
+                total: 0,
+            },
+            crate::app::Activity {
+                id: 2,
+                kind: "download".into(),
+                name: "source.tar.gz".into(),
+                started: std::time::Instant::now(),
+                done: 51,
+                total: 100,
+            },
+        ];
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal
+            .draw(|f| render_install(f, f.area(), &app))
+            .unwrap();
+        let buf = terminal.backend().buffer();
+        let text: String = (0..buf.area.height)
+            .map(|y| {
+                (0..buf.area.width)
+                    .map(|x| buf[(x, y)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.contains("Activity"), "{text}");
+        assert!(text.contains("build"));
+        assert!(text.contains("loom-marker-1.0"));
+        assert!(text.contains("dl"));
+        assert!(text.contains("51%"));
+        // Newest first: the download row precedes the build row.
+        assert!(text.find("source.tar.gz").unwrap() < text.find("loom-marker-1.0").unwrap());
+    }
+
+    #[test]
+    fn gauge_label_is_uniform_and_keeps_the_bar_behind_it() {
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
         // 52% fill puts the boundary inside the centred label. The label must
         // keep a uniform white foreground everywhere, while the bar keeps
         // showing through as the background on the filled side — no glyph
