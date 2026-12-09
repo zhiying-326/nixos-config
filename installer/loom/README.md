@@ -169,7 +169,9 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       nom 同源数据自己解析（不引入 nom/Haskell 依赖）；nom 风格 Activity
       动态面板（正在 copy/build/download 的包名 + 耗时 + 下载字节百分比，
       最新优先，最多 4 行 +N more）；构建器输出实时进日志；FOD 下载可见；
-      4 份真实 nix 输出 fixture 回放测试（fetch/build/copy-to-store/FOD）
+      4 份真实 nix 输出 fixture 回放测试（fetch/build/copy-to-store/FOD）；
+      loom-test VM 真安装端到端验证（135s，Activity 面板/真实 gauge 计数/
+      低内存自动化/装完可启动均确认，见 design doc §15）
 
 ## 开发 / 验证
 

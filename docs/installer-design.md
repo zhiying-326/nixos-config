@@ -944,4 +944,16 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
 - 回归：cargo test 61（nixjson 6 + relay 混合流 + app 活动状态 + ui 面板
   渲染）、test-backend 37（protocol 1.5）、test-frontend 9、冒烟三模式
   （假后端发 activity 事件，断言 Activity 面板 + 长存活下载行）；
-  二进制同步重建。真安装端到端（VM）待做。
+  二进制同步重建。
+- **VM 真安装端到端（2026-12-09，loom-test 重建）**：q35 + OVMF（新版 edk2
+  为 CODE+VARS 合并单镜像，qemu share/qemu/edk2-x86_64-code.fd 直接作
+  pflash）、6G RAM（触发低内存自动化）、48G virtio 盘 serial LOOMTEST01、
+  官方 minimal ISO c555305（与 v0.5.0 实测同款）、测试靶
+  ~/Projects/nixos-minimal（本仓库精简版：去 desktop/packages/virtualisation，
+  HM 只留 stateVersion）。dry-run 5 步全过；真安装 135s 完成：
+  zram 8G zstd 自动建立 + /nix/.rw-store 扩到 10G（日志可见）；
+  gauge 真实计数 fetch 25/772、build 259/391；Activity 面板渲染真实
+  构建活动（glibc-locales/initrd/system-path 等 + 耗时）；装完从磁盘
+  启动：LUKS（disk-main-root）testpw 解锁、wzy 登录、hostname 正确、
+  /etc/nixos/hosts/wujie14 导出齐全、settings.nix 无 luksKeyFile、
+  目标系统自带 zram swap。
