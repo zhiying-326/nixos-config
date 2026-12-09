@@ -22,7 +22,7 @@ let
         "https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram"
         "https://ghfast.top/https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram"
       ];
-      hash = "sha256-P8FeaGW1aPzlW+4DR1h70wYfrxBEL2id6+WY1oYu69s=";
+      hash = "sha256-ne6fkTXkbdlTz9TSM9Vm2DnyRHc4UD1gRyEbIxPvi/Y=";
     };
     dontUnpack = true;
     installPhase = ''
