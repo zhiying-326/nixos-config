@@ -67,7 +67,8 @@ v1.3：运行中的步骤内按 **fetch/build 两阶段**持续发 `progress` �
 安装期间 TUI 不退出：工作线程读 JSONL，UI 渲染步骤清单 + 进度条 + 日志。
 失败时停留在进度面板供排查（✗ 步骤 + 错误日志 + 日志滚动），成功后才进 Done（reboot 提示）。
 Summary 页后台线程跑 preflight（与安装同样的 mpsc 模式）：fatal 失败红色并阻止安装，
-memory 不足仅黄色警告；`r` 重跑校验 + 环境检查，`d` 切换 dry-run（免 ERASE 确认）。
+memory 不足仅黄色警告；`r` 重跑校验 + 环境检查，`d` 切换 dry-run（免 ERASE 确认），
+`e` 导出答案 JSON（`loom-answers-<hostname>.json`，不含密码，可 `loom --config` 无人值守重跑）。
 
 ## 运行
 
@@ -149,6 +150,10 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       8G zstd zram swap + /nix/.rw-store 扩到 10G，已有 swap 跳过，失败仅警告）；
       失败日志自动拷 U 盘（优先 /tmp/usb，sysfs 判 USB，只读临时 rw、拷完
       sync 恢复只读，无 U 盘跳过）——live /tmp 重启即失，失败现场能带走
+- [x] **0.6.7**（2026-12-09）：Summary 页 `e` 导出答案 JSON（与 example-config
+      同形状，确认输入非空时 'e' 仍是普通字符）；不含密码，重跑时 TTY/env
+      重新提供；失败重跑/问题复现不必重新填问卷；冒烟 dry-run 模式断言
+      导出提示 + 文件形状 + 无密码
 
 ## 开发 / 验证
 

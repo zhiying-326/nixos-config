@@ -894,6 +894,11 @@ fn render_error(frame: &mut Frame, area: Rect, app: &App) {
             Paragraph::new(Span::styled(e.as_str(), theme::danger())).alignment(Alignment::Center),
             area,
         );
+    } else if let Some(n) = &app.notice {
+        frame.render_widget(
+            Paragraph::new(Span::styled(n.as_str(), theme::ok())).alignment(Alignment::Center),
+            area,
+        );
     }
 }
 
@@ -931,6 +936,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
                     vec![
                         ("d", "dry-run off"),
                         ("r", "re-check"),
+                        ("e", "export"),
                         ("Enter", "start dry run"),
                         ("Esc", "back"),
                     ]
@@ -938,6 +944,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
                     vec![
                         ("d", "dry-run"),
                         ("r", "re-check"),
+                        ("e", "export"),
                         ("ERASE", "to arm"),
                         ("Enter", "install"),
                         ("Esc", "back"),

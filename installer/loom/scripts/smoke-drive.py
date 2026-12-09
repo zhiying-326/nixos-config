@@ -16,7 +16,7 @@ from the copying-path log.
 Asserts milestone strings in the escape-stripped capture + clean exit 0.
 Usage: cargo build && python3 scripts/smoke-drive.py [--fail|--dry-run]
 """
-import os, pty, time, fcntl, termios, struct, select, re, sys, tempfile
+import os, pty, time, fcntl, termios, struct, select, re, sys, tempfile, json
 
 FAIL = "--fail" in sys.argv
 DRY = "--dry-run" in sys.argv
@@ -63,6 +63,7 @@ for _ in range(3):              # Luks / Wzy / Root passwords
     send("testpw\r", 0.2)
 # Summary: env panel (preflight worker) + validation have landed by now.
 if DRY:
+    send("e", 0.4)              # export answers JSON (notice, no passwords)
     send("d", 0.4)              # toggle dry-run ON (no ERASE needed)
     send("\r", 0.5)             # start the dry run immediately
 else:
@@ -152,7 +153,8 @@ if FAIL:
 elif DRY:
     # Gauge ratio n/5 proves the 5-step dry-run checklist ran.
     keywords = wizard + ["Installing", "evaluateonly", r"re:\d+/5",
-                         "Dryruncomplete", "nodiskchangesweremade"]
+                         "Dryruncomplete", "nodiskchangesweremade",
+                         "answersexported"]
 else:
     # Gauge ratio: any n/11 frame proves live updates (the final 11/11 frame
     # may be skipped when export-skip + Finished land in one drain batch).
@@ -174,6 +176,18 @@ if DRY:
     absent = "doingdisko" not in flat
     print("OK  " if absent else "MISS", "no disko in dry run")
     ok = ok and absent
+    # 'e' exported a --config-shaped JSON next to the CWD, without passwords.
+    exported = os.path.join(os.getcwd(), "loom-answers-wujie14.json")
+    hit = False
+    if os.path.exists(exported):
+        with open(exported) as f:
+            data = json.load(f)
+        hit = (data.get("hostname") == "wujie14"
+               and data.get("confirm") == "ERASE"
+               and not any("pass" in k.lower() for k in data))
+        os.remove(exported)
+    print("OK  " if hit else "MISS", "answers JSON exported (no passwords)")
+    ok = ok and hit
 if not (FAIL or DRY):
     # M3.3 (a): continuous gauge — a frame whose percent lies strictly
     # between two weighted step boundaries proves intra-step progress events

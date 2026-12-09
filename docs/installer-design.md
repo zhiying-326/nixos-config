@@ -2,7 +2,7 @@
 
 > 状态：v1 已实现（`install.sh` + `installer/` + `hosts/template/`）；VM 端到端
 > （Rust `loom --config`，desktop + LUKS）与真机端到端（2026-12 wujie14 重装，
-> mesh=true）均已跑通。当前 Loom **0.6.6**，后端协议 **v1.4**。
+> mesh=true）均已跑通。当前 Loom **0.6.7**，后端协议 **v1.4**。
 > 日期：2026-11-28；2026-12-02 后端迁移到 Rust（v0.5.0）；2026-12-03→06 0.6.x
 > 真机调试轮（见 §15 末条）
 > 目标：为这份 flake 提供一个类似发行版安装器的交互式安装体验
@@ -904,3 +904,16 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   失败现场只有 U 盘能带走（成功时目标盘本身可查，不拷）。
 - 回归：cargo test 50（新增 USB 挂载解析用例）、test-backend 37、
   test-frontend 9、冒烟三模式；二进制已同步重建（CI 逐字节一致）。
+
+### 0.6.7（2026-12-09）：Summary 页答案导出
+
+- Summary 页新增 `e` 热键（与 d/r 同样仅在确认输入为空时生效，磁盘名含
+  'e' 仍可输入）：把问卷答案写成 `loom-answers-<hostname>.json`（CWD，
+  与 example-config.json 同形状，confirm=ERASE）；主机名非法时用 draft。
+  密码绝不进文件（InstallConfig 本就不含），重跑时 TTY/INSTALLER_* env
+  重新提供。用途：失败后无人值守重跑、问题复现、答案留档。
+- UI：新增绿色 notice 槽（与 error 同位置，error 优先，下一次按键清除）；
+  Summary 键 bar 加 `e export`。
+- 回归：cargo test 52（导出 roundtrip/无密码/draft 文件名/热键守卫）、
+  冒烟 dry-run 模式新增导出断言（提示行 + 文件形状 + 无密码）；
+  二进制同步重建。

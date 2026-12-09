@@ -10,7 +10,7 @@
 //! Summary. M3 adds: stage breadcrumbs, password strength scoring, a dry-run
 //! mode, and a background `preflight` environment panel on Summary.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -321,6 +321,9 @@ pub struct App {
     pub pass_repeat: Input,
     pub pass_phase: PassPhase,
     pub error: Option<String>,
+    /// One-shot success notice (green, same slot as error); cleared on the
+    /// next key event like `error`.
+    pub notice: Option<String>,
     pub validation: Option<ValidationReport>,
     /// M3: evaluate-only mode (backend `--dry-run`, no disk changes).
     pub dry_run: bool,
@@ -364,6 +367,7 @@ impl App {
             pass_repeat: Input::default(),
             pass_phase: PassPhase::First,
             error: None,
+            notice: None,
             validation: None,
             dry_run: false,
             env_checks: None,
@@ -777,6 +781,7 @@ impl App {
             return Ok(());
         }
         self.error = None;
+        self.notice = None;
         match self.screen {
             Screen::Disk => self.on_disk(key.code),
             Screen::Encrypt => self.on_toggle(key.code, ToggleTarget::Encrypt),
@@ -964,6 +969,31 @@ impl App {
         }
     }
 
+    /// Export the wizard answers as an unattended `--config` JSON file
+    /// (same shape as installer/example-config.json). Passwords are never
+    /// part of the config — a re-run prompts for them (TTY or INSTALLER_*
+    /// env). Overwrites any previous export for the same hostname.
+    fn export_answers_to(&self, dir: &Path) -> Result<PathBuf> {
+        let config = self.build_config();
+        // The hostname may still be invalid mid-wizard; only use it in the
+        // file name when it is filename-safe.
+        let name = if !config.hostname.is_empty()
+            && config
+                .hostname
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+        {
+            config.hostname.clone()
+        } else {
+            "draft".into()
+        };
+        let path = dir.join(format!("loom-answers-{name}.json"));
+        let mut json = serde_json::to_string_pretty(&config)?;
+        json.push('\n');
+        std::fs::write(&path, json)?;
+        Ok(path)
+    }
+
     fn on_summary(&mut self, key: KeyEvent) {
         match key.code {
             // Hotkeys only while the confirm input is empty, so disk basenames
@@ -973,6 +1003,18 @@ impl App {
             }
             KeyCode::Char('r') if self.erase_input.value().is_empty() => {
                 self.refresh_checks();
+            }
+            KeyCode::Char('e') if self.erase_input.value().is_empty() => {
+                match self.export_answers_to(Path::new(".")) {
+                    Ok(path) => {
+                        self.notice = Some(format!(
+                            "answers exported to {} (no passwords; re-run: loom --config {})",
+                            path.display(),
+                            path.display()
+                        ));
+                    }
+                    Err(e) => self.error = Some(format!("export failed: {e:#}")),
+                }
             }
             KeyCode::Enter => {
                 if !self.dry_run {
@@ -1484,5 +1526,48 @@ mod tests {
         let ev = Event::Key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL));
         app.handle_event(ev).unwrap();
         assert!(!app.should_quit, "quitting mid-wipe is unsafe");
+    }
+
+    #[test]
+    fn export_answers_roundtrips_without_passwords() {
+        let dir = std::env::temp_dir().join(format!("loom-export-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut app = gauge_app();
+        app.answers.disk = "/dev/disk/by-id/nvme-TEST".into();
+        app.answers.hostname = "vm".into();
+        app.answers.encrypt = true;
+        app.answers.mesh = true;
+        app.answers.mesh_ipv4 = "10.126.126.9/24".into();
+        app.answers.age_key = "/tmp/usb/keys.txt".into();
+        app.answers.luks_pass = Zeroizing::new("secret-luks".into());
+        app.answers.wzy_pass = Zeroizing::new("secret-wzy".into());
+        app.answers.root_pass = Zeroizing::new("secret-root".into());
+        let path = app.export_answers_to(&dir).unwrap();
+        assert_eq!(path, dir.join("loom-answers-vm.json"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !text.contains("secret-"),
+            "passwords must never be exported"
+        );
+        assert!(!text.to_lowercase().contains("pass"), "{text}");
+        let parsed: crate::backend::InstallConfig = serde_json::from_str(&text).unwrap();
+        assert_eq!(parsed, app.build_config());
+        // Unsafe hostname mid-wizard falls back to a draft file name.
+        app.answers.hostname = "../evil".into();
+        let path = app.export_answers_to(&dir).unwrap();
+        assert_eq!(path, dir.join("loom-answers-draft.json"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn export_hotkey_only_while_confirm_input_empty() {
+        let mut app = gauge_app();
+        app.screen = Screen::Summary;
+        // With confirm text started, 'e' is a typed character (disk basenames
+        // may contain it), not the export hotkey.
+        app.erase_input = Input::new("ERA".into());
+        app.on_summary(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE));
+        assert_eq!(app.erase_input.value(), "ERAe");
+        assert!(app.notice.is_none());
     }
 }
