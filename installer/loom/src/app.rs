@@ -775,6 +775,14 @@ impl App {
                 }
                 "progress" => {
                     if let Some(a) = self.activities.iter_mut().find(|a| a.id == id) {
+                        // A build row can turn into a download row mid-life
+                        // (curl-builder FODs: meter lines arrive as build log).
+                        if !kind.is_empty() {
+                            a.kind = kind;
+                        }
+                        if !name.is_empty() {
+                            a.name = name;
+                        }
                         a.done = done;
                         a.total = total;
                     }
@@ -1640,6 +1648,19 @@ mod tests {
         assert_eq!(app.activities[0].name, "source.tar.gz");
         app.apply_install_msg(ev("progress", 51, 100));
         assert_eq!(app.activities[0].done, 51);
+        // A build row switches to download when curl-meter progress arrives.
+        app.activities[0].kind = "build".into();
+        app.apply_install_msg(InstallMsg::Event(ProgressEvent::Activity {
+            id: 7,
+            kind: "download".into(),
+            name: "claude.zst".into(),
+            state: "progress".into(),
+            done: 29_391_585,
+            total: 150_680_371,
+        }));
+        assert_eq!(app.activities[0].kind, "download");
+        assert_eq!(app.activities[0].name, "claude.zst");
+        assert_eq!(app.activities[0].total, 150_680_371);
         app.apply_install_msg(ev("stop", 0, 0));
         assert!(app.activities.is_empty());
         // Finished clears any leftovers.

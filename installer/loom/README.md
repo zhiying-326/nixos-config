@@ -178,6 +178,11 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
 - [x] **0.7.1**（2026-12-09）：下载行 nom 风格进度条——8 格字形条带 1/8 格
       精度（▏▎▍▌▋▊▉█/░，psfu 已含，非 Nerd Font）+ X.XM/Y.YM 精确数字 +
       耗时；copy/build 保持仅耗时；字节节流 1%→1/400；冒烟断言 MB 格式
+- [x] **0.7.2**（2026-12-09）：curl-builder FOD（VSCode/claude-code 的
+      pkgs.fetchurl）下载条——解析构建器输出里的 curl progress-meter 行
+      （字节进度不在 actFileTransfer 里），build 行中途转 dl 行；Activity
+      面板改最久运行优先（慢下载不被短 copy 挤出）；VM 真安装截图验证
+      `dl claude.zst 143.7M/143.7M`
 
 ## 开发 / 验证
 

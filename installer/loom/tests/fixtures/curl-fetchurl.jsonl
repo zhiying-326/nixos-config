@@ -1,0 +1,413 @@
+@nix {"action":"msg","level":4,"msg":"evaluating file '«nix-internal»/derivation-internal.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/flake.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/flake.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '«flakes-internal»/call-flake.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/minfeatures.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/top-level/impure.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/top-level/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/trivial.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/lists.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/top-level/impure-overlays.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/systems/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/attrsets.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/systems/architectures.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/systems/inspect.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/systems/parse.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/strings.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/meta-types.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/fixed-points.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/modules.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/top-level/config.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/options.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/types.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/debug.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/stdenv/generic/problems.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/stdenv/booter.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/stdenv/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/systems/platforms.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/stdenv/linux/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/stdenv/linux/stage0.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/customisation.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/bash/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/bash/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/bash/2.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/stage0-posix/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/stage0-posix/kaem/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/utils.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/top-level/stage.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/top-level/variants.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/top-level/aliases.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/asserts.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/top-level/all-packages.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/top-level/by-name-overlay.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/top-level/splice.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/trivial-builders/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/stdenv/adapters.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/stdenv/generic/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/bintools-wrapper/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/binutils/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/coreutils/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnugrep/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/stdenv/generic/make-derivation.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/stdenv/generic/check-meta.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/binutils/common.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gcc/wrapper.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/tools/misc/binutils/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/cc-wrapper/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gcc/ng.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gcc/common.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/tools/misc/patchelf/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/compilers/gcc/all.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/compilers/gcc/versions.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/meta.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/compilers/gcc/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/compilers/gcc/common/libgcc.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/compilers/gcc/common/builder.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/compilers/gcc/common/checksum.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/compilers/gcc/common/meta.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/glibc/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/glibc/common.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/kernel-headers/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/gm/gmp6/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/isl/0.20.0.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/isl/generic.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/li/libmpc/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/mp/mpfr/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/co/coreutils/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/acl/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/attr/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/platforms/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/gn/gnugrep/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/glibc/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/musl/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/mu/musl/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/shells/bash/5.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/shells/bash/bash-5.3-patches.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/bzip2/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/bz/bzip2/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/diffutils/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/di/diffutils/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/findutils/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/fi/findutils/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gawk/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/tools/text/gawk/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnumake/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/gn/gnumake/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnupatch/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/gn/gnupatch/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnused/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/gn/gnused/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnutar/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/gn/gnutar/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gzip/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/gz/gzip/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/patchelf/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/xz/static.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/xz/xz/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/fetchurl/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/deprecated/misc.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/ca/cacert/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/licenses/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/licenses/helpers.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/licenses/operators.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/licenses/licenses.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/bash/common.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/binutils/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnumake/musl.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnused/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnugrep/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gawk/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/diffutils/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/findutils/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnutar/latest.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gzip/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/coreutils/musl.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnused/common.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/coreutils/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnumake/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/tinycc/musl.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnused/mes.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnutar/mes.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/stage0-posix/mescc-tools-extra/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/coreutils/common.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/tinycc/mes.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/tinycc/common.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnupatch/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/stage0-posix/mescc-tools/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/stage0-posix/platforms.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/stage0-posix/bootstrap-sources.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/stage0-posix/mescc-tools-boot.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/stage0-posix/hex0.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '<nix/fetchurl.nix>'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/tinycc/bootstrappable.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/mes/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/fetchurl/boot.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/fetchurl/mirrors.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/mes/nyacc.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/mes/libc.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/ln-boot/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnumake/common.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnutar/common.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/musl/tcc.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/musl/common.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnutar/musl.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gawk/mes.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gawk/common.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/xz/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/musl/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gcc/4.6.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/bzip2/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gcc/10.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gcc/4.6.cxx.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gcc/libbacktrace.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gcc/libiberty.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gcc/mpc.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gcc/gmp.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gcc/mpfr.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gcc/libgcc.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gcc/libstdcxx.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/lib/cmake.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/zlib/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/gettext/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/lib/meson.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/gn/gnu-config/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/python/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/bison/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/zlib/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/versions.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/gnum4/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/linux-headers/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/maintainers/computed-team-list.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/maintainers/team-list.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/maintainers/maintainer-list.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/bi/bison/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/filesystem.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/gn/gnum4/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/perl/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/perl/interpreter.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/li/libxcrypt/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/ex/expand-response-params/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/compilers/gcc/common/extra-target-flags.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/compilers/gcc/common/dependencies.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/compilers/gcc/common/configure-flags.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/compilers/gcc/common/platform-flags.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/tools/misc/texinfo/packages.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/tools/misc/texinfo/common.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/wh/which/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/au/autoconf269/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/compilers/gcc/patches/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/nuke-references/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/replace-vars/replace-vars-with.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/compilers/gcc/common/pre-configure.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/compilers/gcc/common/strip-attributes.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/python/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/python/cpython/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/python/passthrufun.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/python/setup-hook.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/replace-vars/replace-vars.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/libidn2/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/libunistring/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/au/autoreconfHook/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/au/autoconf/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/au/automake/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/li/libtool_2/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/fi/file/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/ve/versionCheckHook/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/pkg-config-wrapper/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/pk/pkg-config-unwrapped/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/pc/pcre2/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/glibc/locales.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/ed/ed/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/lz/lzip/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/glibc/headers.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/heirloom/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/heirloom-devtools/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/linux/minimal-bootstrap/musl/headers.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/stdenv/generic/common-path.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/top-level/python-packages.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/python/hooks/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/top-level/python-aliases.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/python/python-packages-base.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/buildcatrust/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/python/mk-python-derivation.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/fetchpypi/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/python/wrap-python.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/flit-core/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/tz/tzdata/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/li/libffiReal/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/ut/util-linux/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/pa/pam/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/li/linux-pam/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/ncurses/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/openssl/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/sqlite/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/mp/mpdecimal/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/ex/expat/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/zs/zstd/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/bl/bluez-headers/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/gd/gdbm/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/readline/8.3.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/de/dejagnu/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/top-level/tcl-packages.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/tcl-modules/by-name/ex/expect_5/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/tcl/8.6.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/tcl/generic.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/tcl/mk-tcl-derivation.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/fetchers.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/cu/curlMinimal/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/ma/makeBinaryWrapper/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/di/dieHook/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/li/libssh2/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/kr/krb5/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/ke/keyutils/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/by/byacc/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/ng/nghttp2/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/fetchpatch/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/tools/text/patchutils/0.3.3.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/tools/text/patchutils/generic.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/li/libcap_ng/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/sw/swig/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/fetchgithub/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/fetchzip/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/sources.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/fetchgit/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/in/installShellFiles/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/sqlite/archive-version.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/un/unzip/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/cm/cmake/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/lib/derivations.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/libraries/readline/readline-8.3-patches.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/au/autoconf-archive/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/by-name/ma/mailcap/package.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/testers/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/os-specific/windows/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/build/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/wheel/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/bootstrap/build/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/bootstrap/flit-core/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/flit/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/bootstrap/installer/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/installer/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/pyproject-hooks/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/packaging/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/tomli/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/bootstrap/packaging/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/pytest/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/setuptools/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/setuptools-scm/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/python/with-packages.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/interpreters/python/wrapper.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/build-support/buildenv/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/vcs-versioning/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/iniconfig/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/pluggy/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/pygments/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/hatchling/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/editables/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/pathspec/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/tomlkit/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/trove-classifiers/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/poetry-core/default.nix'"}
+@nix {"action":"msg","level":4,"msg":"evaluating file '/nix/store/5nkhmqz763hkvibmrjbwfapcvva1zmcx-source/pkgs/development/python-modules/calver/default.nix'"}
+@nix {"action":"start","id":483660562169856,"level":6,"parent":0,"text":"querying info about missing paths","type":0}
+@nix {"action":"start","fields":["/nix/store/6krabk8badjbi2w90rxn54bfsw5rm0dl-alpine-virt-3.20.3-x86_64.iso","https://mirrors.ustc.edu.cn/nix-channels/store"],"id":483660562169857,"level":4,"parent":0,"text":"querying info about '/nix/store/6krabk8badjbi2w90rxn54bfsw5rm0dl-alpine-virt-3.20.3-x86_64.iso' on 'https://mirrors.ustc.edu.cn/nix-channels/store'","type":109}
+@nix {"action":"start","fields":["https://mirrors.ustc.edu.cn/nix-channels/store/6krabk8badjbi2w90rxn54bfsw5rm0dl.narinfo"],"id":483660562169858,"level":4,"parent":483660562169857,"text":"downloading 'https://mirrors.ustc.edu.cn/nix-channels/store/6krabk8badjbi2w90rxn54bfsw5rm0dl.narinfo'","type":101}
+@nix {"action":"stop","id":483660562169857}
+@nix {"action":"stop","id":483660562169858}
+@nix {"action":"start","fields":["/nix/store/6krabk8badjbi2w90rxn54bfsw5rm0dl-alpine-virt-3.20.3-x86_64.iso","https://mirror.nju.edu.cn/nix-channels/store"],"id":483660562169859,"level":4,"parent":0,"text":"querying info about '/nix/store/6krabk8badjbi2w90rxn54bfsw5rm0dl-alpine-virt-3.20.3-x86_64.iso' on 'https://mirror.nju.edu.cn/nix-channels/store'","type":109}
+@nix {"action":"start","fields":["https://mirror.nju.edu.cn/nix-channels/store/6krabk8badjbi2w90rxn54bfsw5rm0dl.narinfo"],"id":483660562169860,"level":4,"parent":483660562169859,"text":"downloading 'https://mirror.nju.edu.cn/nix-channels/store/6krabk8badjbi2w90rxn54bfsw5rm0dl.narinfo'","type":101}
+@nix {"action":"stop","id":483660562169859}
+@nix {"action":"stop","id":483660562169860}
+@nix {"action":"start","fields":["/nix/store/6krabk8badjbi2w90rxn54bfsw5rm0dl-alpine-virt-3.20.3-x86_64.iso","https://cache.nixos.org"],"id":483660562169861,"level":4,"parent":0,"text":"querying info about '/nix/store/6krabk8badjbi2w90rxn54bfsw5rm0dl-alpine-virt-3.20.3-x86_64.iso' on 'https://cache.nixos.org'","type":109}
+@nix {"action":"start","fields":["https://cache.nixos.org/6krabk8badjbi2w90rxn54bfsw5rm0dl.narinfo"],"id":483660562169862,"level":4,"parent":483660562169861,"text":"downloading 'https://cache.nixos.org/6krabk8badjbi2w90rxn54bfsw5rm0dl.narinfo'","type":101}
+@nix {"action":"stop","id":483660562169861}
+@nix {"action":"stop","id":483660562169862}
+@nix {"action":"stop","id":483660562169856}
+@nix {"action":"msg","level":3,"msg":"this derivation will be built:"}
+@nix {"action":"msg","level":3,"msg":"  /nix/store/i2ijhbrn44l7m522i8parxg27g47qcmn-alpine-virt-3.20.3-x86_64.iso.drv"}
+@nix {"action":"start","id":483660562169863,"level":0,"parent":0,"text":"","type":102}
+@nix {"action":"start","id":483660562169864,"level":0,"parent":0,"text":"","type":104}
+@nix {"action":"start","id":483660562169865,"level":0,"parent":0,"text":"","type":103}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[0,1,0,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[0,1,0,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[0,1,0,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[0,1,0,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[0,1,0,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[0,2,0,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[0,3,0,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[0,4,0,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[0,5,0,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[0,4,0,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[0,3,0,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[0,2,0,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[0,1,0,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"start","fields":["/nix/store/i2ijhbrn44l7m522i8parxg27g47qcmn-alpine-virt-3.20.3-x86_64.iso.drv","",1,1],"id":483660562169866,"level":3,"parent":0,"text":"building '/nix/store/i2ijhbrn44l7m522i8parxg27g47qcmn-alpine-virt-3.20.3-x86_64.iso.drv'","type":105}
+@nix {"action":"result","fields":[0,1,1,0],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[""],"id":483660562169866,"type":101}
+@nix {"action":"result","fields":["trying https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.20/releases/x86_64/alpine-virt-3.20.3-x86_64.iso"],"id":483660562169866,"type":101}
+@nix {"action":"result","fields":["  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current"],"id":483660562169866,"type":101}
+@nix {"action":"result","fields":["                                 Dload  Upload  Total   Spent   Left   Speed"],"id":483660562169866,"type":101}
+@nix {"action":"result","fields":[""],"id":483660562169866,"type":101}
+@nix {"action":"result","fields":["  0      0   0      0   0      0      0      0                              0"],"id":483660562169866,"type":101}
+@nix {"action":"result","fields":[" 55 61.00M  55 33.60M   0      0 28.62M      0   00:02   00:01   00:01 33.59M"],"id":483660562169866,"type":101}
+@nix {"action":"result","fields":["100 61.00M 100 61.00M   0      0 35.73M      0   00:01   00:01         33.59M"],"id":483660562169866,"type":101}
+@nix {"action":"result","fields":["100 61.00M 100 61.00M   0      0 35.73M      0   00:01   00:01         33.59M"],"id":483660562169866,"type":101}
+@nix {"action":"result","fields":["100 61.00M 100 61.00M   0      0 35.73M      0   00:01   00:01         33.59M"],"id":483660562169866,"type":101}
+@nix {"action":"result","fields":[0,1,0,1],"id":483660562169864,"type":105}
+@nix {"action":"result","fields":[0,0,0,0],"id":483660562169865,"type":105}
+@nix {"action":"result","fields":[101,0],"id":483660562169863,"type":106}
+@nix {"action":"result","fields":[100,0],"id":483660562169863,"type":106}
+@nix {"action":"stop","id":483660562169866}
+@nix {"action":"stop","id":483660562169865}
+@nix {"action":"stop","id":483660562169864}
+@nix {"action":"stop","id":483660562169863}
+@nix {"action":"msg","column":null,"file":null,"level":0,"line":null,"msg":"\u001b[31;1merror:\u001b[0m hash mismatch in fixed-output derivation '\u001b[35;1m/nix/store/i2ijhbrn44l7m522i8parxg27g47qcmn-alpine-virt-3.20.3-x86_64.iso.drv\u001b[0m':\n         specified: \u001b[35;1msha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\u001b[0m\n            got:    \u001b[35;1msha256-gd+FT71zJ9KTxyax7uuCBh07yPWoam937qcg9r43ImE=\u001b[0m","raw_msg":"hash mismatch in fixed-output derivation '\u001b[35;1m/nix/store/i2ijhbrn44l7m522i8parxg27g47qcmn-alpine-virt-3.20.3-x86_64.iso.drv\u001b[0m':\n  specified: \u001b[35;1msha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\u001b[0m\n     got:    \u001b[35;1msha256-gd+FT71zJ9KTxyax7uuCBh07yPWoam937qcg9r43ImE=\u001b[0m"}

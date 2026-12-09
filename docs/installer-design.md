@@ -2,7 +2,7 @@
 
 > 状态：v1 已实现（`install.sh` + `installer/` + `hosts/template/`）；VM 端到端
 > （Rust `loom --config`，desktop + LUKS）与真机端到端（2026-12 wujie14 重装，
-> mesh=true）均已跑通。当前 Loom **0.7.1**，后端协议 **v1.5**。
+> mesh=true）均已跑通。当前 Loom **0.7.2**，后端协议 **v1.5**。
 > 日期：2026-11-28；2026-12-02 后端迁移到 Rust（v0.5.0）；2026-12-03→06 0.6.x
 > 真机调试轮（见 §15 末条）
 > 目标：为这份 flake 提供一个类似发行版安装器的交互式安装体验
@@ -972,3 +972,20 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
 - 回归：cargo test 62（fmt_bytes/download_bar 边界：0%/50%/100%/1⁄8 边界/
   越界钳制/total=0）、冒烟假后端改 410MB 下载并断言 M/391.0M 渲染；
   二进制同步重建。
+
+### 0.7.2（2026-12-09）：curl-builder FOD 下载条（VSCode/claude-code 真场景）
+
+- 发现：VSCode/claude-code 的 src 是 **pkgs.fetchurl（curl builder）**，不是
+  builtins.fetchurl——字节进度不在 actFileTransfer 事件里，而在构建器输出的
+  curl progress-meter 行（resBuildLogLine，\r 刷新被 nix 逐行转发）。
+  本地实验 + VM 日志双重确认（` 19 143.7M  19 28.03M …`）。
+- nixjson：builds 改 HashMap<id, name>；解析 meter 行（百分比/尺寸校验，
+  curl 1024 进制 k/M/G 后缀）→ 该行所属 build 活动转成 download 进度
+  （kind/name 随 progress 事件切换，前端同 id 行从 build 变 dl），1/400 节流；
+  stop 时统一清理三类活动。meter 行照旧进人读日志。
+- UI：Activity 面板改**最久运行优先**（原来最新优先会把慢下载挤进
+  “+N more”——VM 截图实测发现）；下载行 = 字形条 + X.XM/Y.YM + 耗时。
+- 验证：cargo test 64（curl meter 解析边界 + fixture curl-fetchurl.jsonl
+  回放 + build→download 行切换 + 最久优先渲染）；VM 真安装截到
+  `dl claude.zst █ 143.7M/143.7M · 4s`（~/Pictures/loom-download-bar-claude.png，
+  日志含 48%→96%→100% meter 推进）；二进制同步重建。

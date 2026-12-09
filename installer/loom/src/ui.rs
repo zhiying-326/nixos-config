@@ -706,9 +706,11 @@ fn render_install(frame: &mut Frame, area: Rect, app: &App) {
 
     if act_h > 0 {
         let mut act_lines: Vec<Line> = Vec::new();
-        // Newest first: the most recently started activity is the most
-        // informative one while a batch runs.
-        for a in app.activities.iter().rev().take(4) {
+        // Longest-running first: a slow FOD download (the row worth watching)
+        // must not be pushed out by a flurry of sub-second copies.
+        let mut shown: Vec<&crate::app::Activity> = app.activities.iter().collect();
+        shown.sort_by_key(|a| a.started);
+        for a in shown.into_iter().take(4) {
             let tag = match a.kind.as_str() {
                 "build" => "build",
                 "download" => "dl",
@@ -1154,7 +1156,7 @@ mod tests {
                 id: 1,
                 kind: "build".into(),
                 name: "loom-marker-1.0".into(),
-                started: std::time::Instant::now(),
+                started: std::time::Instant::now() - std::time::Duration::from_secs(5),
                 done: 0,
                 total: 0,
             },
@@ -1187,8 +1189,8 @@ mod tests {
         // Download row: glyph bar + exact byte numbers (51/100 B).
         assert!(text.contains("51B/100B"), "{text}");
         assert!(text.contains('░'), "bar track rendered: {text}");
-        // Newest first: the download row precedes the build row.
-        assert!(text.find("source.tar.gz").unwrap() < text.find("loom-marker-1.0").unwrap());
+        // Longest-running first: the 5s-old build precedes the fresh download.
+        assert!(text.find("loom-marker-1.0").unwrap() < text.find("source.tar.gz").unwrap());
     }
 
     #[test]

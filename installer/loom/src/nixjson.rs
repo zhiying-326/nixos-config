@@ -32,7 +32,7 @@ pub(crate) struct NixJson {
     build_done: u64,
     build_total: u64,
     copies: HashSet<u64>,
-    builds: HashSet<u64>,
+    builds: HashMap<u64, String>,
     transfers: HashMap<u64, Transfer>,
 }
 
@@ -51,7 +51,7 @@ impl NixJson {
             build_done: 0,
             build_total: 0,
             copies: HashSet::new(),
-            builds: HashSet::new(),
+            builds: HashMap::new(),
             transfers: HashMap::new(),
         }
     }
@@ -108,8 +108,8 @@ impl NixJson {
                 }
                 // actBuild: local derivation build.
                 105 => {
-                    self.builds.insert(id);
                     let drv = field_str(&e, 0);
+                    self.builds.insert(id, pkg_name(&drv));
                     let text = e["text"]
                         .as_str()
                         .filter(|s| !s.is_empty())
@@ -137,12 +137,18 @@ impl NixJson {
                 _ => {}
             },
             "stop" => {
-                if self.copies.remove(&id) {
-                    emit(out, &activity(id, "copy", "", "stop", 0, 0))?;
-                } else if self.builds.remove(&id) {
-                    emit(out, &activity(id, "build", "", "stop", 0, 0))?;
-                } else if self.transfers.remove(&id).is_some() {
-                    emit(out, &activity(id, "download", "", "stop", 0, 0))?;
+                let was_copy = self.copies.remove(&id);
+                let was_build = self.builds.remove(&id).is_some();
+                let was_dl = self.transfers.remove(&id).is_some();
+                if was_copy || was_build || was_dl {
+                    let kind = if was_copy {
+                        "copy"
+                    } else if was_build && !was_dl {
+                        "build"
+                    } else {
+                        "download"
+                    };
+                    emit(out, &activity(id, kind, "", "stop", 0, 0))?;
                 }
             }
             "result" => match e["type"].as_u64().unwrap_or(0) {
@@ -150,6 +156,26 @@ impl NixJson {
                 101 | 107 => {
                     if let Some(line) = e["fields"][0].as_str() {
                         self.log_line(line, out, log)?;
+                        // pkgs.fetchurl FODs (VSCode, claude-code, …) download
+                        // via a curl builder: byte progress arrives as curl's
+                        // progress-meter lines, not actFileTransfer. Turn them
+                        // into download activity on the owning build row.
+                        if let Some(name) = self.builds.get(&id).cloned()
+                            && let Some((done, total)) = curl_meter(line)
+                        {
+                            let t = self
+                                .transfers
+                                .entry(id)
+                                .or_insert(Transfer { last_step: 401 });
+                            let step = done.saturating_mul(400).checked_div(total).unwrap_or(0);
+                            if step != t.last_step {
+                                t.last_step = step;
+                                emit(
+                                    out,
+                                    &activity(id, "download", &name, "progress", done, total),
+                                )?;
+                            }
+                        }
                     }
                 }
                 // resProgress on a tracked download: [done, total, …] bytes.
@@ -270,6 +296,43 @@ fn url_name(url: &str) -> String {
     path.rsplit('/').next().unwrap_or(path).to_string()
 }
 
+/// curl progress-meter line → (received bytes, total bytes):
+/// ` 19 143.7M  19 28.03M   0      0 25.21M      0   00:05 …`
+/// (percent-total, total, percent-received, received, xferd, upload, speed…).
+/// Header/zero lines fail the numeric checks and return None.
+fn curl_meter(line: &str) -> Option<(u64, u64)> {
+    let f: Vec<&str> = line.split_whitespace().collect();
+    if f.len() < 8 {
+        return None;
+    }
+    let pct_t: u64 = f[0].parse().ok()?;
+    let pct_d: u64 = f[2].parse().ok()?;
+    if pct_t > 100 || pct_d > 100 || pct_d > pct_t {
+        return None;
+    }
+    let total = curl_size(f[1])?;
+    let done = curl_size(f[3])?;
+    if total == 0 || done > total {
+        return None;
+    }
+    f[4].parse::<u64>().ok()?;
+    f[5].parse::<u64>().ok()?;
+    Some((done, total))
+}
+
+/// curl size suffixes are 1024-based: `143.7M`, `61.00M`, `512k`, `900`.
+fn curl_size(s: &str) -> Option<u64> {
+    let (num, mult) = match s.chars().last()? {
+        'k' | 'K' => (&s[..s.len() - 1], 1024u64),
+        'M' => (&s[..s.len() - 1], 1024 * 1024),
+        'G' => (&s[..s.len() - 1], 1024 * 1024 * 1024),
+        '0'..='9' => (s, 1),
+        _ => return None,
+    };
+    let v: f64 = num.parse().ok()?;
+    Some((v * mult as f64) as u64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,6 +429,55 @@ mod tests {
         assert!(!log.contains('\x1b'), "{log}");
         // narinfo queries are not downloads for the panel.
         assert!(!log.contains(".narinfo"), "{log}");
+    }
+
+    #[test]
+    fn curl_fetchurl_meter_becomes_download_progress() {
+        let (events, log) = run(include_str!("../tests/fixtures/curl-fetchurl.jsonl"));
+        let dl: Vec<&Value> = events
+            .iter()
+            .filter(|e| e["type"] == "activity" && e["kind"] == "download")
+            .collect();
+        assert!(
+            dl.iter().any(|e| e["state"] == "progress"
+                && e["name"].as_str().unwrap_or("").contains("alpine")
+                && e["total"].as_u64().unwrap() > 60_000_000
+                && e["done"].as_u64().unwrap() > 0),
+            "{dl:?}"
+        );
+        // The meter lines stay in the human log too.
+        assert!(log.contains("143") || log.contains("61.00M"), "{log}");
+        // Build row switches to download and is removed on stop.
+        assert!(dl.iter().any(|e| e["state"] == "stop"));
+    }
+
+    #[test]
+    fn curl_meter_parsing_edges() {
+        assert_eq!(
+            curl_meter(
+                " 19 143.7M  19 28.03M   0      0 25.21M      0   00:05   00:01   00:04 27.85M"
+            ),
+            Some((29391585, 150680371))
+        );
+        assert_eq!(
+            curl_meter("  % Total    % Received % Xferd  Average Speed"),
+            None
+        );
+        assert_eq!(
+            curl_meter("  0      0   0      0   0      0      0      0"),
+            None
+        );
+        assert_eq!(
+            curl_meter("100 61.00M 100 61.00M   0      0 35.73M      0"),
+            Some((63963136, 63963136))
+        );
+        assert_eq!(
+            curl_meter("make[2]: Entering directory '/build/glibc'"),
+            None
+        );
+        assert_eq!(curl_size("512k"), Some(524288));
+        assert_eq!(curl_size("900"), Some(900));
+        assert_eq!(curl_size("abc"), None);
     }
 
     #[test]
