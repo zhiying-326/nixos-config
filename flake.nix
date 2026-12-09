@@ -12,9 +12,10 @@
     agenix = {
       url = "github:ryantm/agenix/0.18.0";
       inputs.nixpkgs.follows = "nixpkgs";
-      # agenix 默认会拉自己的 home-manager（release-26.05）；跟随根输入，
-      # 避免 flake.lock 里多出一份未使用的 home-manager。
+      # agenix 默认会拉自己的 home-manager（release-26.05）和 nix-darwin；
+      # 跟随根输入 / 置空，避免 flake.lock 里多出未使用的输入。
       inputs.home-manager.follows = "home-manager";
+      inputs.darwin.follows = "";
     };
 
     disko = {
