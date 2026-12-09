@@ -71,7 +71,8 @@ mesh 需要 U 盘上的 age 私钥：只读挂载到 `/tmp/usb`（不要挂 `/mn
   ```
 
   入口依赖主仓库与短链仓库公开；主仓库改回 private 会让 curl 404。
-- 手工安装步骤见 [docs/install-real-hardware.md](docs/install-real-hardware.md)，
+- 完整安装步骤（U 盘 age key、低内存缓解、安装后指南）见
+  [docs/install-real-hardware.md](docs/install-real-hardware.md)，
   安装器设计见 [docs/installer-design.md](docs/installer-design.md)。
 
 ### 只验证配置能否构建（不安装）
@@ -110,15 +111,16 @@ secrets/
   agenix-rules.nix             # agenix 接收者公钥（可提交）
   mihomo-config.yaml.age       # 加密后的 mihomo 配置
   easytier-network.env.age     # 加密后的 EasyTier 网络名/密码
+  github-token.age             # 加密后的 GitHub token（nix access-tokens）
 home/wzy/                      # home-manager 用户配置
   files/                       # niri/kitty/fcitx5/nvim/DMS/zsh 等种子或静态配置
-docs/install-real-hardware.md  # 真机手工安装步骤
+docs/install-real-hardware.md  # 真机安装步骤（Loom）与安装后指南
 docs/installer-design.md       # 安装器设计 + 历史实现记录
 ```
 
 flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
-`hardware-report.json` 时，自动成为 `nixosConfigurations.<name>`。加新机器
-优先用安装器；手工方式需要补齐这两个文件，否则 flake 不会暴露该 host。
+`hardware-report.json` 时，自动成为 `nixosConfigurations.<name>`。新机器由
+安装器生成这两个文件；缺它们的目录（如 `hosts/template`）不会成为 flake host。
 
 ## 日常维护
 
@@ -232,7 +234,7 @@ nixpkgs 的 DMS 2.1.2 不支持，因此没有写入。本机 EC 未暴露
 
 ## 安装器（Loom）
 
-Loom 是唯一的交互前端（Rust/ratatui，当前 0.5.1），后端也是同一个静态二进制；
+Loom 是唯一的交互前端（Rust/ratatui，当前 0.6.5），后端也是同一个静态二进制；
 `installer/bin/loom` 由 `./installer/update-loom.sh` 从 `installer/loom`
 构建。gum 前端已移除；`--loom` 是兼容用的 no-op，`--gum` 会报错。
 
@@ -412,7 +414,7 @@ deadnix / shellcheck、Loom 的 fmt/clippy/test 和无头 TUI 冒烟。
 | 无线/蓝牙 | Intel AX200 | `iwlwifi` + 固件 |
 | 声卡 | AMD ACP / HD Audio（Conexant SN6140） | SOF 固件 + PipeWire |
 
-当前系统 27.05.20261201（unstable）/ 内核 7.3.7；systemd-boot 已安装，
+当前系统 27.05.20261206（unstable）/ 内核 7.3.7；systemd-boot 已安装，
 Secure Boot 关闭，TPM 2.0 可用。Topmore 上是 LUKS2 + btrfs，YMTC 上的
 Windows 保留。两块 NVMe 在 live 与安装后可能互换，配置用 by-id/PARTLABEL。
 mihomo、EasyTier（`easytier0`，10.126.126.1/24）当前均在运行；此前已验证
@@ -429,17 +431,17 @@ systemctl --user restart app-org.fcitx.Fcitx5@autostart.service
 
 ## SSH 与账户
 
-- `wujie14` 启用 OpenSSH（防火墙放行 22），**只有 `wzy` 可以密钥登录**；
-  root 禁止 SSH（`PermitRootLogin = "no"`），日常运维用 `wzy` + sudo。
-- 允许的 Mac 公钥和 Arch 公钥在 `modules/ssh-keys.nix`（wujie14 与安装器
-  目标机共用）；换机器时替换这些公钥。
-- 密码不保存在仓库：新装时在重启前用
-  `nixos-enter --root /mnt -c 'passwd wzy; passwd root'` 设置；之后用本机
+- `wujie14` 启用 OpenSSH，**只在 mesh 接口 `easytier0` 放行 22**（局域网不
+  暴露），**只有 `wzy` 可以密钥登录**；root 禁止 SSH（`PermitRootLogin = "no"`），
+  日常运维用 `wzy` + sudo。
+- 允许的 Arch 宿主机公钥在 `modules/ssh-keys.nix`（wujie14 与安装器
+  目标机共用）；换机器时替换该公钥。
+- 密码不保存在仓库：LUKS/wzy/root 密码由安装器掩码输入设置；之后用本机
   `passwd` 修改。密码同时用于图形登录、sudo 和 keyring 解锁。
 
 ## 注意
 
-- 真机安装会清空选中的整盘（wujie14 的 NixOS 盘是 2.05T Topmore，原 Arch；
+- 真机安装会清空选中的整盘（wujie14 的 NixOS 盘是 2.05T Topmore；
   Windows 在 1T YMTC）。不要按 `nvme0n1`/`nvme1n1` 写死，先用 `lsblk` 按
   型号/容量确认。
 - 仓库是公开的（安装器入口依赖公开 raw/Pages）。当前 secrets 均为 `*.age`；
@@ -451,8 +453,9 @@ systemctl --user restart app-org.fcitx.Fcitx5@autostart.service
 ## 后续可做
 
 - 需要开机免输 LUKS 密码时，按安装文档配置 TPM2。
-- 想在 systemd-boot 菜单直接选 Windows，按 `hosts/wujie14/disk.nix` 注释启用
-  EDK2 UEFI Shell 并填入 `efiDeviceHandle`；否则用 F7 启动菜单。
+- 想在 systemd-boot 菜单直接选 Windows，启用
+  `boot.loader.systemd-boot.edk2-uefi-shell.enable` 并用 `extraEntries` 经
+  UEFI Shell 链载 Windows 的 `bootmgfw.efi`；否则用 F7 启动菜单。
 - 迁移 Rime 用户词典/配置：Arch 的 `~/.local/share/fcitx5/rime` 中的
   `*.userdb`、`sync/` 等可复制到新系统同一路径。
 - 检查 DMS 种子中的城市（天气）、电池阈值、图标主题是否符合预期；可随时

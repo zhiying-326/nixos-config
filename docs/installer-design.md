@@ -32,7 +32,8 @@
 
 ## 1. 背景
 
-当前真机安装流程是：
+设计时（2026-11）的真机手工安装流程是（现已被安装器完全取代，手工路径
+已从安装文档移除，旧步骤见 git 历史）：
 
 1. 启动 NixOS live ISO；
 2. 手工执行 `sgdisk`、`cryptsetup`、`mkfs.btrfs`、挂载；
@@ -42,8 +43,8 @@
 6. 把 age 私钥放到 `/mnt/var/lib/age/keys.txt`；
 7. 重启。
 
-disko 已在安装器 VM 测试中验证过；真机 `wujie14` 仍使用手写磁盘配置。v1 不做
-`nixos-anywhere` 远程安装。
+disko 已在安装器 VM 测试中验证过；真机 `wujie14` 于 2026-12-05 由安装器重装，
+转为生成的 disko 配置。v1 不做 `nixos-anywhere` 远程安装。
 
 本项目的目标不是做通用 NixOS 发行版安装器，而是：
 
@@ -775,7 +776,7 @@ q35 + OVMF（非安全启动）UEFI、官方 NixOS 27.05pre minimal ISO
   按 vmx·svm 加载 kvm；另显式补 `kvm-amd`/`kvm-intel`、自带 sof/alsa 固件。
   zram=min(RAM/2, 8 GiB) 用 `memoryPercent=50`+`memoryMax=8GiB`（zram 模块取较小值），
   无需探测内存。已 eval 验证 AMD→kvm-amd、Intel→kvm-intel。
-- 安装后开发流程记入 `docs/install-real-hardware.md` §9：fnm 装 Node、rustup 装
+- 安装后开发流程记入 `docs/install-real-hardware.md` §5：fnm 装 Node、rustup 装
   Rust（二进制与镜像已由 home-manager/zsh 配好）、mmx-cli（`npm i -g mmx-cli` +
   `mmx auth login`，pi web_search 依赖）、AI 密钥入 keyring。
 

@@ -6,7 +6,7 @@
 > `nvme0n1`），**不要按 `nvme0n1`/`nvme1n1` 写死**，安装器用 by-id 选盘。
 > 执行前先备份当前 NixOS 上的数据：`/home/wzy` 个人文件、git 推送 SSH 私钥
 > （`~/.ssh/id_ed25519`）、`~/.mmx` 认证、keyring、`~/nixos-config` 未提交改动等
-> （AI 密钥/mmx/gh 装完可按 §8/§9 重新录入/登录）。
+> （AI 密钥/mmx/gh 装完可按 §4/§5 重新录入/登录）。
 >
 > 重装本机时还要先备份 age 私钥（现在是 root-only，旧路径
 > `~/.config/age/keys.txt` 已不再使用）：
@@ -16,23 +16,17 @@
 > age-keygen -y /path/to/backup/age-keys.txt  # 公钥应与 secrets/agenix-rules.nix 一致
 > ```
 
-## 选择安装路径
+## 安装路径：只有 Loom 安装器
 
-两条路径，装出的**主机不同**，按需求选：
+唯一安装路径是交互式安装器 **Loom**（curl 入口，见下文「安装步骤」）。
+生成的 host（flake attr = hostname）按 facter 报告做**机型自适应调优**：
+CPU 厂商→ `amd_pstate=active`/microcode/kvm（facter 自动）+ 显式
+kvm-amd/kvm-intel，自带 sof/alsa 固件，zram=min(RAM/2, 8 GiB)。
 
-| 路径 | 主机 | 硬件 | 适用 |
-|---|---|---|---|
-| **A 交互式安装器**（推荐） | `<hostname>`（TUI 输入值） | nixos-facter 自动探测 | 快速重装、新机器 |
-| **B 手工安装**（备选） | `wujie14` | 手写机型调优 | 保留本机 AMD 调优 |
-
-- 安装器生成的 host 也按 facter 报告做**机型自适应调优**：CPU 厂商→
-  `amd_pstate=active`/microcode/kvm（facter 自动）+ 显式 kvm-amd/kvm-intel，
-  自带 sof/alsa 固件，zram=min(RAM/2, 8 GiB)。`wujie14` 是手写同类调优。
-- **分区标签不同**：disko（路径 A）用 `disk-main-ESP`/`disk-main-root`，
-  wujie14（路径 B）用 `NIXOS-ESP`/`NIXOS-LUKS`。装完后**不能直接互换主机**：
-  路径 A 用 `/etc/nixos#<hostname>`（目录 `hosts/<hostname>`），路径 B 用
-  `#wujie14`。
-- 调优已大致对齐；主要剩余差异是分区标签与 flake host 名。仍可按需走路径 B。
+旧的「手工安装」路径（sgdisk/cryptsetup 手工分区，`NIXOS-ESP`/`NIXOS-LUKS`
+标签）已于 2026-12 移除：`wujie14` 在 2026-12-05 由安装器重装，
+`hosts/wujie14/` 现在就是安装器生成的 disko 布局
+（`disk-main-ESP`/`disk-main-root`），与模板一致。需要旧手工步骤时查 git 历史。
 
 ## 在 live ISO 里使用 U 盘上的 age key
 
@@ -57,8 +51,7 @@ mesh（mihomo/EasyTier）需要 `/var/lib/age/keys.txt`。私钥不在仓库里�
    ls -l /tmp/usb/keys.txt
    ```
 
-3. （可选）确认备份公钥与仓库接收者一致。先进入仓库（路径 A 的安装器会自动
-   clone；手工路径 B 已经克隆/复制了 repo）：
+3. （可选）确认备份公钥与仓库接收者一致。先进入仓库（安装器会自动 clone）：
 
    ```bash
    cd /path/to/nixos-config
@@ -68,22 +61,15 @@ mesh（mihomo/EasyTier）需要 `/var/lib/age/keys.txt`。私钥不在仓库里�
 
    两行输出应相同。安装器在 TUI 提交后也会自动做这项校验。
 
-4. 两条安装路径的用法：
-
-   - **路径 A（Loom）**：TUI 的 “age key 路径” 填 `/tmp/usb/keys.txt`。校验通过
-     后安装器先缓存到 `/run`（0600），再复制到目标 `/var/lib/age/keys.txt`
-     （0600 root）；之后可以拔掉 U 盘。
-   - **路径 B（手工）**：在首次启动前执行（`nixos-install` 之后也可以）：
-
-     ```bash
-     install -d -m 700 -o root -g root /mnt/var/lib/age
-     install -m 600 -o root -g root /tmp/usb/keys.txt /mnt/var/lib/age/keys.txt
-     ```
+4. 在 Loom TUI 的 “age key 路径” 填 `/tmp/usb/keys.txt`。校验通过后安装器先
+   缓存到 `/run`（0600），再复制到目标 `/var/lib/age/keys.txt`（0600 root）；
+   之后可以拔掉 U 盘。
 
 不启用 mesh 时不需要 age key。使用完可以 `umount /tmp/usb`。不要把 `keys.txt`
-复制进仓库或 Nix store。
+复制进仓库或 Nix store。私钥务必离线备份：丢失后需要重新生成并重新加密
+`secrets/` 下的所有文件。
 
-## 路径 A：交互式安装器（curl + Loom）
+## 安装步骤（curl + Loom）
 
 **前提**：x86_64 + **UEFI** 启动 + 联网 + **Secure Boot 关闭** + 内存 ≥8 GiB
 （低内存见下方）+ 目标盘 ≥20 GiB（桌面闭包解包约 10.4 GiB）。先备份目标盘数据与
@@ -127,18 +113,21 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    → 是否 mesh → hostname → age key 路径 / EasyTier IP（mesh）→ LUKS/wzy/root 密码
    → 汇总 → 输入 `ERASE` 确认清盘。
    **hostname 同时也是 flake host 名**；安装器生成 `hosts/<hostname>/` 并安装
-   `#<hostname>`。不要拿它去切 repo 里旧的 manual `#wujie14`（磁盘布局不同）。
+   `#<hostname>`。重装本机时 hostname 仍填 `wujie14`，与 repo 已提交的 host 同名。
 4. 后端自动：facter 报告 → **清盘前 eval** → disko 分区/LUKS/btrfs → 复制配置到
    `/mnt/etc/nixos` →（mesh）复制 age key → `nixos-install` → `chpasswd` → umount。
 5. 重启，UEFI 启动菜单选 `Linux Boot Manager`/`NixOS`，输 LUKS 密码，登录 `wzy`。
 
-> **重装本机（hostname 仍填 `wujie14`）**：安装器会用生成版（facter 模板 + disko）
-> **替换** `/etc/nixos` 与 `~/nixos-config` 里手写的 `hosts/wujie14`：分区标签从
-> `NIXOS-ESP/NIXOS-LUKS` 变为 `disk-main-ESP/disk-main-root`，手写调优仍在 git
-> 历史里。首启后 `cd ~/nixos-config && git diff` 审查再 commit/push。若曾 enroll
-> TPM2 自动解锁，重装后需重新 enroll（§6，LUKS 容器是新的）。EasyTier IP 保持
-> `10.126.126.1/24`（约定 wujie14=.1）。mesh=true 尚未做过安装器真机端到端，
-> 建议先跑一遍 dry-run（不动磁盘）：Loom 汇总屏按 `d` 切换 Dry run 再 Enter。
+> **重装本机（hostname 仍填 `wujie14`）**：安装器会用 `hosts/template` 覆盖
+> `hosts/wujie14/` 的 `default.nix`/`hardware.nix`/`disk.nix`（含注释），并重新
+> 生成 `settings.nix`/`hardware-report.json`——这是文档化的正常流程，磁盘布局
+> 不变（同为 disko 的 `disk-main-ESP`/`disk-main-root`）。首启后
+> `cd ~/nixos-config && git diff` 审查：按 §5 第 7 项恢复 `NH_FLAKE` 指向
+> `~/nixos-config` 的覆盖与真机注释（对照 git HEAD 版本），再 commit/push。
+> 若曾 enroll TPM2 自动解锁，重装后需重新 enroll（§2，LUKS 容器是新的）。
+> EasyTier IP 保持 `10.126.126.1/24`（约定 wujie14=.1）。mesh=true 已在
+> 2026-12 重装中真机端到端验证；求稳可先跑 dry-run（不动磁盘）：Loom 汇总屏
+> 按 `d` 切换 Dry run 再 Enter。
 
 **mesh 需要 age 私钥**：私钥不在仓库里，安装时从离线备份提供。U 盘的挂载方式
 见上一节「在 live ISO 里使用 U 盘上的 age key」；在 TUI 的 “age key 路径” 填
@@ -175,132 +164,9 @@ sudo nixos-rebuild switch --flake /etc/nixos#<hostname>
 
 设计与实现细节见 [installer-design.md](installer-design.md)。
 
-## 路径 B：手工安装（wujie14，保留机型调优）
+## 1. 重启与首次启动
 
-以下为原手工步骤，装 `wujie14` 主机。若用路径 A 可跳过本节。
-
-## 0. 确认磁盘
-
-从 NixOS 安装 U 盘启动后：
-
-```bash
-lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE,PARTLABEL,MOUNTPOINTS
-ls -l /dev/disk/by-id | grep -iE 'topmore|ymtc'
-```
-
-确认：
-
-- 2.05T Topmore Aquarius（SERIAL `DTMCJLGW10AN1227`）是原来的 Arch 盘 → 将被清空
-- 1T YMTC PC300-1TB-B（SERIAL `YMA21T0KA234420789`）是 Windows 盘 → 保留
-- Windows ESP 在 1T YMTC 上（200 MiB vfat）；本次不同启动环境里可能是
-  `nvme0n1p1` 或 `nvme1n1p1`，配置不使用它，不要写死
-
-设置稳定的目标盘路径（by-id，live/安装后都不会变）：
-
-```bash
-DISK=/dev/disk/by-id/nvme-Topmore_Aquarius_DTMCJLGW10AN1227
-readlink -f "$DISK"
-lsblk -o NAME,SIZE,MODEL,SERIAL,FSTYPE,PARTLABEL "$(readlink -f "$DISK")"
-```
-
-## 1. 分区目标盘
-
-```bash
-DISK=/dev/disk/by-id/nvme-Topmore_Aquarius_DTMCJLGW10AN1227
-# 确认 readlink -f "$DISK" 指向 2.05T Topmore 后再执行
-sgdisk --zap-all "$DISK"
-
-sgdisk \
-  --new=1:0:+1G   --typecode=1:EF00 --change-name=1:NIXOS-ESP \
-  --new=2:0:0     --typecode=2:8309 --change-name=2:NIXOS-LUKS \
-  "$DISK"
-```
-
-- p1：1 GiB EFI 系统分区
-- p2：剩余空间，LUKS 容器
-
-## 2. 创建 LUKS 与 btrfs 子卷
-
-```bash
-cryptsetup luksFormat --type luks2 --label cryptroot /dev/disk/by-partlabel/NIXOS-LUKS
-cryptsetup open /dev/disk/by-partlabel/NIXOS-LUKS cryptroot
-
-mkfs.fat -F 32 -n NIXOS-ESP /dev/disk/by-partlabel/NIXOS-ESP
-mkfs.btrfs -L nixos /dev/mapper/cryptroot
-
-# 先挂临时目录创建子卷
-mount /dev/mapper/cryptroot /mnt
-btrfs subvolume create /mnt/@root /mnt/@nix /mnt/@home /mnt/@log
-umount /mnt
-```
-
-## 3. 挂载目标系统
-
-```bash
-OPTS="compress=zstd:3,noatime"
-
-mount -o "subvol=@root,$OPTS" /dev/mapper/cryptroot /mnt
-mkdir -p /mnt/{nix,home,var/log,boot}
-
-mount -o "subvol=@nix,$OPTS"  /dev/mapper/cryptroot /mnt/nix
-mount -o "subvol=@home,$OPTS" /dev/mapper/cryptroot /mnt/home
-mount -o "subvol=@log,$OPTS"  /dev/mapper/cryptroot /mnt/var/log
-
-mount /dev/disk/by-partlabel/NIXOS-ESP /mnt/boot
-```
-
-确认挂载：
-
-```bash
-findmnt -R /mnt
-```
-
-## 4. 放置配置并安装
-
-把本仓库复制到安装环境（U 盘、scp、或临时 `git clone`），然后：
-
-```bash
-mkdir -p /mnt/etc/nixos
-cp -r /path/to/nixos-config/. /mnt/etc/nixos/
-
-# nixos-install 会在目标盘的 /mnt/nix/store 中构建；国内网络建议带镜像参数。
-# 配置里不再保存密码哈希；--no-root-passwd 跳过安装器的 root 密码交互，
-# wzy/root 的密码统一在安装完成后用 nixos-enter 设置（见下）。
-nixos-install --flake /mnt/etc/nixos#wujie14 --no-root-passwd \
-  --option substituters "https://mirrors.ustc.edu.cn/nix-channels/store https://mirrors.nju.edu.cn/nix-channels/store https://cache.nixos.org"
-```
-
-安装完成后、重启前，必须设置 wzy/root 的登录密码（配置里没有密码，不设置
-的话图形登录、sudo 和 keyring 解锁都不可用）：
-
-```bash
-nixos-enter --root /mnt -c 'passwd wzy; passwd root'
-```
-
-SSH 只允许 `wzy` 密钥登录（公钥在 `modules/ssh-keys.nix`，wujie14 与生成的
-host 共用）；root 禁止 SSH 登录（`PermitRootLogin = "no"`），日常运维用
-`wzy` + sudo。密码只用于本地图形登录、sudo 和 keyring 解锁。
-LUKS 密码是安装时单独指定的。
-
-系统密钥（mihomo 配置、EasyTier 网络密钥）由 agenix 加密，新机器必须在
-首次启动前恢复 age 私钥，否则 activation 无法解密 `/run/agenix/*`（U 盘挂载
-见前文「在 live ISO 里使用 U 盘上的 age key」，下面以 `/tmp/usb/keys.txt` 为例）：
-
-```bash
-install -d -m 700 -o root -g root /mnt/var/lib/age
-install -m 600 -o root -g root /tmp/usb/keys.txt /mnt/var/lib/age/keys.txt
-```
-
-`/var/lib/age` 在根子卷上，initrd 阶段 activation 可以直接读取，不需要把
-`/home` 设为 `neededForBoot`。
-
-这个私钥请离线备份；丢失后需要重新生成并重新加密 secrets/ 下的文件。
-其他新机器/测试环境同样需要把该文件复制到 `/var/lib/age/keys.txt`。
-
-## 5. 重启与首次启动
-
-> 路径 A 的安装器已自动 umount 并提示重启；以下首次启动说明两路径通用，
-> 但 rebuild 的 flake attr 不同（路径 A 用 `#<hostname>`，路径 B 用 `#wujie14`）。
+> 安装器已自动 umount 并提示重启；以下首次启动说明适用于所有安装器生成的 host。
 
 ```bash
 umount -R /mnt
@@ -308,18 +174,19 @@ cryptsetup close cryptroot
 reboot
 ```
 
-UEFI 启动顺序中应该出现 `NixOS`。Windows 位于另一块硬盘的独立 ESP 上，
-systemd-boot 不会自动探测，默认按 **F7** 使用固件启动菜单选择
-`Windows Boot Manager`。如果希望 systemd-boot 菜单直接显示 Windows，
-按 `hosts/wujie14/disk.nix` 里的注释启用 EDK2 UEFI Shell 并填入
-`efiDeviceHandle`。
+UEFI 启动顺序中应该出现 `Linux Boot Manager`（NixOS）。Windows 位于另一块
+硬盘的独立 ESP 上，systemd-boot 不会自动探测，默认按 **F7** 使用固件启动菜单
+选择 `Windows Boot Manager`。如果希望 systemd-boot 菜单直接显示 Windows，
+可启用 `boot.loader.systemd-boot.edk2-uefi-shell.enable = true`，再用
+`boot.loader.systemd-boot.extraEntries` 经 UEFI Shell 链载 Windows ESP 上的
+`bootmgfw.efi`（fs 编号因机器而异，先在 Shell 里确认）。
 
 首次启动会要求：
 
 1. 输入 LUKS 密码
-2. 在 Dux Greeter（运行在 niri 中）登录：`wzy` + 上一步设置的密码
+2. 在 Dux Greeter（运行在 niri 中）登录：`wzy` + 安装器 TUI 里设置的密码
 
-路径 A 已自动把 repo 复制到 `~/nixos-config`（含生成的 `hosts/<hostname>`），
+安装器已自动把 repo 复制到 `~/nixos-config`（含生成的 `hosts/<hostname>`），
 首启后审查并提交：
 
 ```bash
@@ -328,11 +195,10 @@ git diff    # 确认生成的 host（settings.nix / hardware-report.json 等）
 git add -A && git commit -m "hosts: regenerate <hostname> via installer" && git push
 ```
 
-路径 B 才需要自己取仓库：`git clone <仓库地址> ~/nixos-config`。
-日常升级用 `nh os switch`（等价 `sudo nixos-rebuild switch --flake /etc/nixos#<attr>`，
-路径 A attr 为 `<hostname>`，路径 B 为 `wujie14`；转入 repo 工作流后见第 9 节第 7 项）。
+日常升级用 `nh os switch`（等价 `sudo nixos-rebuild switch --flake /etc/nixos#<hostname>`；
+转入 repo 工作流后见第 5 节第 7 项，不再需要先同步 `/etc/nixos`）。
 
-## 6.（可选）TPM2 自动解锁
+## 2.（可选）TPM2 自动解锁
 
 确认系统稳定后再做。先注册密钥：
 
@@ -340,32 +206,32 @@ git add -A && git commit -m "hosts: regenerate <hostname> via installer" && git 
 sudo systemd-cryptenroll \
   --tpm2-device=auto \
   --tpm2-pcrs=0+7 \
-  /dev/disk/by-partlabel/NIXOS-LUKS   # 路径 A（安装器生成）为 disk-main-root
+  /dev/disk/by-partlabel/disk-main-root
 ```
 
-然后在 `hosts/wujie14/disk.nix` 的 LUKS 配置里加：
+然后在 `hosts/<hostname>/disk.nix` 的 LUKS 配置里加：
 
 ```nix
 boot.initrd.luks.devices."cryptroot".crypttabExtraOpts = [ "tpm2-device=auto" ];
 ```
 
-再 `sudo nixos-rebuild switch --flake .#wujie14`。
+再 `nh os switch`。
 
 > PCR 7 与 Secure Boot 状态绑定；以后开启/关闭 Secure Boot 会导致 TPM 解锁失效，
 > 仍可用密码解锁，然后重新 enroll。
 
-## 7.（可选）btrfs 快照
+## 3.（可选）btrfs 快照
 
 当前 root 子卷已经独立（`@root`），但未配置自动快照。需要时可以加
 `snapper` 或 `btrbk`，并把快照放在 `/.snapshots` 或独立子卷。NixOS 自身的
 generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
 
-## 8. 安装后必做的手工步骤
+## 4. 安装后必做步骤
 
 以下运行时状态不进 Nix store，新机器需一次性完成：
 
 1. **EasyTier 入网密钥**：已由 agenix 管理
-   （`secrets/easytier-network.env.age`）。恢复 age key（见第 4 节）后随
+   （`secrets/easytier-network.env.age`）。恢复 age key（见前文 U 盘 age key 一节）后随
    activation 自动解密，无需手工创建 `/var/lib/easytier/network.env`。
    需要修改网络名/密码时：
 
@@ -400,7 +266,7 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    当前使用 `dankNotepadModule`（Notepad 的 chroma 语法高亮）；安装后按需
    在 DMS 的 Notepad/插件设置里启用。
 
-## 9. 开发工具链与 mmx-cli（安装后）
+## 5. 开发工具链与 mmx-cli（安装后）
 
 `fnm` / `rustup` / `uv` / `deno` 等**二进制已由 home-manager 装好**（见
 `home/wzy/packages.nix`），且国内镜像已在 `home/wzy/files/zsh/.zshenv` 配好
@@ -440,7 +306,7 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    > 订阅 Key 是 secret：只在本机终端输入，不要发给 Agent/写进仓库/日志。
    > 调用返回 401 时见官方文档的 troubleshooting。
 
-4. **AI 密钥入 keyring**：见第 8 节第 2 项（`secret-tool store ...`）。
+4. **AI 密钥入 keyring**：见第 4 节第 2 项（`secret-tool store ...`）。
    keyring 只在图形登录时自动解锁；纯 SSH 场景见 README 的 Claude Code 一节。
 
 5. **gh（GitHub CLI）与 git SSH 密钥**：`gh` 已装。git 只把
