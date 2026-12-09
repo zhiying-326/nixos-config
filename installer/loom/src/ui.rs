@@ -714,15 +714,35 @@ fn render_install(frame: &mut Frame, area: Rect, app: &App) {
                 "download" => "dl",
                 _ => "copy",
             };
-            let mut detail = fmt_duration(a.started.elapsed());
-            if a.kind == "download" && a.total > 0 {
-                detail = format!("{}% · {detail}", a.done * 100 / a.total);
-            }
-            act_lines.push(Line::from(vec![
+            let mut spans = vec![
                 Span::styled(format!("{tag:<5} "), theme::hint()),
                 Span::styled(a.name.clone(), theme::accent()),
-                Span::styled(format!(" · {detail}"), theme::hint()),
-            ]));
+            ];
+            // Downloads (FODs: VSCode, claude-code, …) are slow and know
+            // their byte size: nom-style 1/8-cell glyph bar + exact MB
+            // numbers. Copies/builds flash by — elapsed time only (nom
+            // likewise only times builds >1s).
+            if a.kind == "download" {
+                if a.total > 0 {
+                    let (fill, track) = download_bar(a.done, a.total);
+                    spans.push(Span::styled(format!(" {fill}"), theme::ok()));
+                    spans.push(Span::styled(track, theme::hint()));
+                    spans.push(Span::styled(
+                        format!(" {}/{}", fmt_bytes(a.done), fmt_bytes(a.total)),
+                        theme::hint(),
+                    ));
+                } else if a.done > 0 {
+                    spans.push(Span::styled(
+                        format!(" {}", fmt_bytes(a.done)),
+                        theme::hint(),
+                    ));
+                }
+            }
+            spans.push(Span::styled(
+                format!(" · {}", fmt_duration(a.started.elapsed())),
+                theme::hint(),
+            ));
+            act_lines.push(Line::from(spans));
         }
         if app.activities.len() > 4 {
             act_lines.push(Line::from(Span::styled(
@@ -881,6 +901,43 @@ fn fmt_duration(d: std::time::Duration) -> String {
     } else {
         format!("{}m{:02}s", s / 60, s % 60)
     }
+}
+
+/// Human byte size for the download row: exact numbers carry the precision,
+/// the bar only carries the glance.
+fn fmt_bytes(n: u64) -> String {
+    const M: u64 = 1024 * 1024;
+    const G: u64 = 1024 * M;
+    if n >= G {
+        format!("{:.2}G", n as f64 / G as f64)
+    } else if n >= M {
+        format!("{:.1}M", n as f64 / M as f64)
+    } else if n >= 1024 {
+        format!("{}K", n / 1024)
+    } else {
+        format!("{n}B")
+    }
+}
+
+/// 8-cell download bar with 1/8-cell precision (▏▎▍▌▋▊▉█ over a ░ track).
+/// All glyphs are in installer/fonts/loom-console*.psfu (verified unicode
+/// tables) — no Nerd Font needed, works on the live TTY. Returns
+/// (filled part, empty track) so they can be styled separately.
+fn download_bar(done: u64, total: u64) -> (String, String) {
+    const CELLS: u64 = 8;
+    let eighths = done
+        .saturating_mul(CELLS * 8)
+        .checked_div(total)
+        .unwrap_or(0)
+        .min(CELLS * 8);
+    let full = (eighths / 8) as usize;
+    let frac = (eighths % 8) as usize;
+    let mut fill = "█".repeat(full);
+    if frac > 0 && full < CELLS as usize {
+        fill.push(['▏', '▎', '▍', '▌', '▋', '▊', '▉'][frac - 1]);
+    }
+    let empty = CELLS as usize - full - usize::from(frac > 0);
+    (fill, "░".repeat(empty))
 }
 
 // --- Done ------------------------------------------------------------------
@@ -1127,9 +1184,29 @@ mod tests {
         assert!(text.contains("build"));
         assert!(text.contains("loom-marker-1.0"));
         assert!(text.contains("dl"));
-        assert!(text.contains("51%"));
+        // Download row: glyph bar + exact byte numbers (51/100 B).
+        assert!(text.contains("51B/100B"), "{text}");
+        assert!(text.contains('░'), "bar track rendered: {text}");
         // Newest first: the download row precedes the build row.
         assert!(text.find("source.tar.gz").unwrap() < text.find("loom-marker-1.0").unwrap());
+    }
+
+    #[test]
+    fn bytes_and_bar_formats() {
+        assert_eq!(fmt_bytes(51), "51B");
+        assert_eq!(fmt_bytes(2048), "2K");
+        assert_eq!(fmt_bytes(12_900_000), "12.3M");
+        assert_eq!(fmt_bytes(430_000_000), "410.1M");
+        assert_eq!(fmt_bytes(2_000_000_000), "1.86G");
+        // 0%, 50% (4 full cells), 100%, and a 1/8 boundary.
+        assert_eq!(download_bar(0, 100), ("".into(), "░░░░░░░░".into()));
+        assert_eq!(download_bar(50, 100), ("████".into(), "░░░░".into()));
+        assert_eq!(download_bar(100, 100), ("████████".into(), "".into()));
+        assert_eq!(download_bar(1, 64), ("▏".into(), "░░░░░░░".into()));
+        assert_eq!(download_bar(9, 64), ("█▏".into(), "░░░░░░".into()));
+        // Overshoot clamps; indeterminate total renders empty.
+        assert_eq!(download_bar(200, 100), ("████████".into(), "".into()));
+        assert_eq!(download_bar(5, 0), ("".into(), "░░░░░░░░".into()));
     }
 
     #[test]

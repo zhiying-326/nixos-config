@@ -37,8 +37,9 @@ pub(crate) struct NixJson {
 }
 
 struct Transfer {
-    /// Last emitted whole percent, to throttle byte-progress events.
-    last_pct: u64,
+    /// Last emitted 1/400 fraction step, to throttle byte-progress events
+    /// (finer than the 8-cell bar's 1/64 resolution, cheap: ≤400 events).
+    last_step: u64,
 }
 
 impl NixJson {
@@ -126,7 +127,7 @@ impl NixJson {
                     if url.ends_with(".narinfo") {
                         return Ok(());
                     }
-                    self.transfers.insert(id, Transfer { last_pct: 101 });
+                    self.transfers.insert(id, Transfer { last_step: 401 });
                     self.log_line(&format!("downloading '{url}'"), out, log)?;
                     emit(
                         out,
@@ -156,9 +157,9 @@ impl NixJson {
                     if let Some(t) = self.transfers.get_mut(&id) {
                         let done = e["fields"][0].as_u64().unwrap_or(0);
                         let total = e["fields"][1].as_u64().unwrap_or(0);
-                        let pct = done.saturating_mul(100).checked_div(total).unwrap_or(0);
-                        if pct != t.last_pct {
-                            t.last_pct = pct;
+                        let step = done.saturating_mul(400).checked_div(total).unwrap_or(0);
+                        if step != t.last_step {
+                            t.last_step = step;
                             emit(out, &activity(id, "download", "", "progress", done, total))?;
                         }
                     }

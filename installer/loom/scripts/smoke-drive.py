@@ -161,7 +161,7 @@ else:
     keywords = wizard + ["Installing", "preflight", r"re:\d+/11", "Log",
                          "doingdisko", "copyingpath", "Systemwoven",
                          "removetheinstallUSB", "loginaswzy",
-                         "Activity", "dlfixture-source.tar.gz"]
+                         "Activity", "dlfixture-source.tar.gz", "M/391.0M"]
 
 ok = exit_code == 0
 print("exit:", exit_code)

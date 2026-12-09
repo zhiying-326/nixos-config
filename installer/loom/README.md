@@ -58,7 +58,10 @@ v1.3 文本解析一致（gauge 不变），另发 `activity` 事件（kind=copy
 download，state=start/progress/stop，download 带字节 done/total）驱动
 nom 风格动态面板；构建器输出（resBuildLogLine）实时进日志，FOD 下载
 （actFileTransfer，narinfo 查询除外）有字节进度——修复文本解析时代 FOD
-下载期 gauge 干等的问题（现在面板可见下载活动）。ANSI/控制字符在 JSON
+下载期 gauge 干等的问题（现在面板可见下载活动）。下载行渲染 nom 风格
+1/8 格字形条（▏▎▍▌▋▊▉█ + ░ 轨道，两种 psfu 均含该字形集，零 Nerd Font
+依赖）+ 精确字节数（如 12.3M/410.1M）+ 耗时；copy/build 一闪而过，仅显
+耗时（nom 同样只对 >1s 的构建计时）。字节进度按 1/400 分数步节流上报。ANSI/控制字符在 JSON
 路径同样过滤。真实 nix 输出 fixture 在 `tests/fixtures/`，单测直接回放。
 
 安装期 backend 在 `--progress` 模式下把命令输出接入进程内的 relay：
@@ -172,6 +175,9 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       4 份真实 nix 输出 fixture 回放测试（fetch/build/copy-to-store/FOD）；
       loom-test VM 真安装端到端验证（135s，Activity 面板/真实 gauge 计数/
       低内存自动化/装完可启动均确认，见 design doc §15）
+- [x] **0.7.1**（2026-12-09）：下载行 nom 风格进度条——8 格字形条带 1/8 格
+      精度（▏▎▍▌▋▊▉█/░，psfu 已含，非 Nerd Font）+ X.XM/Y.YM 精确数字 +
+      耗时；copy/build 保持仅耗时；字节节流 1%→1/400；冒烟断言 MB 格式
 
 ## 开发 / 验证
 

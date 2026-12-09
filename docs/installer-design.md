@@ -2,7 +2,7 @@
 
 > 状态：v1 已实现（`install.sh` + `installer/` + `hosts/template/`）；VM 端到端
 > （Rust `loom --config`，desktop + LUKS）与真机端到端（2026-12 wujie14 重装，
-> mesh=true）均已跑通。当前 Loom **0.7.0**，后端协议 **v1.5**。
+> mesh=true）均已跑通。当前 Loom **0.7.1**，后端协议 **v1.5**。
 > 日期：2026-11-28；2026-12-02 后端迁移到 Rust（v0.5.0）；2026-12-03→06 0.6.x
 > 真机调试轮（见 §15 末条）
 > 目标：为这份 flake 提供一个类似发行版安装器的交互式安装体验
@@ -957,3 +957,18 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   启动：LUKS（disk-main-root）testpw 解锁、wzy 登录、hostname 正确、
   /etc/nixos/hosts/wujie14 导出齐全、settings.nix 无 luksKeyFile、
   目标系统自带 zram swap。
+
+### 0.7.1（2026-12-09）：下载行 nom 风格进度条 + 字节数
+
+- 动机：VSCode/claude-code 等 FOD 下载慢且字节已知，Activity 面板原来只显
+  百分比；nom 的下载条用 Unicode 块元素（非 Nerd Font）。实测两种 psfu 的
+  unicode 表均含 U+2580–259F 全集（▏▎▍▌▋▊▉█░），故直接用 1/8 格字形条
+  （8 格 = 1.25% 粒度），零字体风险；数字（12.3M/410.1M）给精确精度，
+  条给观感。total=0（无 content-length）时只显已下字节 + 耗时。
+- copy/build 不加条：一闪而过无意义，nom 同样只对 >1s 构建计时——面板
+  统一、按 kind 分渲染。
+- 后端字节进度节流从整百分比改为 1/400 分数步（≤400 事件/下载，比条的
+  1/64 分辨率更细）。
+- 回归：cargo test 62（fmt_bytes/download_bar 边界：0%/50%/100%/1⁄8 边界/
+  越界钳制/total=0）、冒烟假后端改 410MB 下载并断言 M/391.0M 渲染；
+  二进制同步重建。

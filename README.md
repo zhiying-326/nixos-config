@@ -234,7 +234,7 @@ nixpkgs 的 DMS 2.1.2 不支持，因此没有写入。本机 EC 未暴露
 
 ## 安装器（Loom）
 
-Loom 是唯一的交互前端（Rust/ratatui，当前 0.7.0），后端也是同一个静态二进制；
+Loom 是唯一的交互前端（Rust/ratatui，当前 0.7.1），后端也是同一个静态二进制；
 `installer/bin/loom` 由 `./installer/update-loom.sh` 从 `installer/loom`
 构建。gum 前端已移除；`--loom` 是兼容用的 no-op，`--gum` 会报错。
 

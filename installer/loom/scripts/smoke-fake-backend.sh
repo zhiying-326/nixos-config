@@ -56,14 +56,14 @@ case "$cmd" in
         # fetch 8 paths (download + local copy), build 4 derivations.
         # v1.5: activity events feed the dynamic panel; one long-lived
         # download spans the whole install so smoke frames always catch it.
-        printf '{"type":"activity","id":900,"kind":"download","name":"fixture-source.tar.gz","state":"start","done":0,"total":100}\n'
+        printf '{"type":"activity","id":900,"kind":"download","name":"fixture-source.tar.gz","state":"start","done":0,"total":410000000}\n'
         pkgs="hello-2.12.3 coreutils-9.5 bash-5.2p32 glibc-2.40 gcc-13.3.0 vim-9.1 git-2.46.0 curl-8.9.1"
         i=0
         for p in $pkgs; do
           i=$((i + 1))
           printf '{"type":"activity","id":%d,"kind":"copy","name":"%s","state":"start","done":0,"total":0}\n' "$i" "$p"
           printf '{"type":"progress","id":"install","phase":"fetch","done":%d,"total":8}\n' "$i"
-          printf '{"type":"activity","id":900,"kind":"download","name":"","state":"progress","done":%d,"total":100}\n' "$((i * 12))"
+          printf '{"type":"activity","id":900,"kind":"download","name":"","state":"progress","done":%d,"total":410000000}\n' "$((i * 49200000))"
           line="[00:00:$(printf '%02d' "$i")] copying path '/nix/store/aaaa-$p' from 'https://cache'..."
           printf '{"type":"log","line":"%s"}\n' "$line"
           sleep 0.12
@@ -78,7 +78,7 @@ case "$cmd" in
           sleep 0.12
           printf '{"type":"activity","id":%d,"kind":"build","name":"","state":"stop","done":0,"total":0}\n' "$((100 + i))"
         done
-        printf '{"type":"activity","id":900,"kind":"download","name":"","state":"stop","done":100,"total":100}\n'
+        printf '{"type":"activity","id":900,"kind":"download","name":"","state":"stop","done":410000000,"total":410000000}\n'
       fi
       if [ "$fail" = true ] && [ "$s" = disko ]; then
         printf '{"type":"step","id":"disko","state":"fail"}\n'
