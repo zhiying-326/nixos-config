@@ -6,7 +6,7 @@
 仓库同时包含交互式安装器 **Loom**（`installer/`）。
 
 当前真机 `wujie14`（MECHREVO 无界14 GX4HRXL）运行 NixOS 27.05 unstable，
-内核 7.3.7。`hosts/wujie14/` 已提交并由 flake 自动发现；`hosts/template/`
+内核 7.3.7。`hosts/wujie14/` 已提交并由 flake 自动发现；`hosts/_template/`
 是安装器使用的 host 模板，不是 flake host。
 
 ## 快速开始
@@ -93,8 +93,9 @@ install.sh                     # curl bootstrap（live ISO 内 sudo bash）
 installer/                     # Loom 前端 + 后端子命令 + Rust 源码（loom/）
 installer/bin/loom             # 随仓库携带的静态 musl 二进制
 hosts/
+  _template/                   # 安装器 host 模板（置顶，不直接作为 flake host）
+  samsung/                     # 三星老机器 headless（安装器生成后转入 repo 工作流）
   wujie14/                     # 已提交的真机配置（安装器生成后转入 repo 工作流）
-  template/                    # 安装器 host 模板（不直接作为 flake host）
   <hostname>/                  # 安装器生成并提交的配置（settings + profile + hardware-report）
 profiles/
   desktop.nix                  # niri / Dux / 输入法 / 字体 + HM 桌面层
@@ -127,7 +128,7 @@ docs/installer-design.md       # 安装器设计 + 历史实现记录
 
 flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 `hardware-report.json` 时，自动成为 `nixosConfigurations.<name>`。新机器由
-安装器生成这两个文件；缺它们的目录（如 `hosts/template`）不会成为 flake host。
+安装器生成这两个文件；缺它们的目录（如 `hosts/_template`）不会成为 flake host。
 
 ## 日常维护
 
@@ -145,7 +146,7 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 
   保存后 `nh os switch`；secret 变化会触发对应服务重启。age 私钥
   `/var/lib/age/keys.txt`（0600，root）务必备份，新机器必须恢复。
-- 安装器模板 `hosts/template/` 改完后，`installer/bin/loom` 若涉及路径/逻辑
+- 安装器模板 `hosts/_template/` 改完后，`installer/bin/loom` 若涉及路径/逻辑
   变更，需 `./installer/update-loom.sh` 重建并提交。
 
 ## 系统设计
@@ -249,7 +250,7 @@ Loom 是唯一的交互前端（Rust/ratatui，当前 0.7.2），后端也是同
   （spleen 衍生，BSD-2-Clause），否则 CP437 字体没有圆角边框和 ✓/✗ 字形。
   Loom 启动时也会再尝试一次；`LOOM_CONSOLE_FONT` 可覆盖。
 - 退出键 **Ctrl+Q**；Ctrl+C 不绑定，Esc 统一为返回。
-- host 模板在 `hosts/template/`；安装器把 `default.nix`、`hardware.nix`、
+- host 模板在 `hosts/_template/`；安装器把 `default.nix`、`hardware.nix`、
   `disk.nix` 复制到 `hosts/<hostname>/`，写入 `settings.nix` 和
   `hardware-report.json`。模板本身不满足自动发现条件，不会成为 host。
 - 密码只经 Loom 掩码输入收集到内存；LUKS 密码经 `/run` tmpfs 0600 文件传给

@@ -21,10 +21,10 @@ rm -rf "$REPO/.git" "$REPO/.direnv" "$REPO/result" "$REPO"/result-*
 rm -rf "$REPO/hosts/$HOST"
 mkdir -p "$REPO/hosts/$HOST"
 cp -a \
-  "$REPO_ROOT/hosts/template/default.nix" \
-  "$REPO_ROOT/hosts/template/hardware.nix" \
-  "$REPO_ROOT/hosts/template/disk.nix" \
-  "$REPO_ROOT/hosts/template/profile.nix" \
+  "$REPO_ROOT/hosts/_template/default.nix" \
+  "$REPO_ROOT/hosts/_template/hardware.nix" \
+  "$REPO_ROOT/hosts/_template/disk.nix" \
+  "$REPO_ROOT/hosts/_template/profile.nix" \
   "$REPO/hosts/$HOST/"
 
 cat >"$REPO/hosts/$HOST/hardware-report.json" <<'JSON'
@@ -58,7 +58,7 @@ for profile in desktop headless; do
 }
 EOF
   else
-    cp -a "$REPO_ROOT/hosts/template/profile.nix" "$REPO/hosts/$HOST/profile.nix"
+    cp -a "$REPO_ROOT/hosts/_template/profile.nix" "$REPO/hosts/$HOST/profile.nix"
   fi
 
   for encrypt in true false; do

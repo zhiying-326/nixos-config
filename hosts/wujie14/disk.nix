@@ -62,7 +62,7 @@ let
       btrfsContent;
 in
 {
-  # 与安装器模板 hosts/template/disk.nix 相同的布局，但整盘参数化：
+  # 与安装器模板 hosts/_template/disk.nix 相同的布局，但整盘参数化：
   #   p1  1 GiB  vfat  -> /boot（ESP）
   #   p2  剩余   LUKS（可选）-> btrfs @root @nix @home @log
   disko.devices.disk.main = {

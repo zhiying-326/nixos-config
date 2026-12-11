@@ -1033,7 +1033,7 @@ impl Installer {
     }
 
     fn make_host_dir(&mut self, dest: &Path) -> Result<()> {
-        let template = self.workdir()?.join("hosts/template");
+        let template = self.workdir()?.join("hosts/_template");
         if !template.is_dir() {
             bail!("installer template missing: {}", template.display());
         }
