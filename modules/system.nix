@@ -88,10 +88,9 @@
   services.xserver.xkb.layout = "us";
 
   # TTY 控制台字体：fonts.packages 只服务 fontconfig/GUI；虚拟控制台走
-  # console.*。启动早期由 systemd-vconsole-setup 应用 ter-122b 兜底；
-  # console-font 在 getty/Plymouth 退出后再按 framebuffer 宽度换字号
+  # console.*。不设置 console.font（启动早期用内核内置字体）；
+  # console-font 在 getty/Plymouth 退出后按 framebuffer 宽度自动切换
   # （1080p → 122b，2.5K/4K → 132b）。
-  console.font = "ter-122b";
   console.packages = [ pkgs.terminus_font ];
   systemd.services.console-font = {
     description = "Select Terminus console font by framebuffer width";
