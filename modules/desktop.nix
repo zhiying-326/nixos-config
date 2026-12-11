@@ -56,15 +56,6 @@ in
     configHome = u.home;
   };
 
-  # 自动登录：开机直接进 niri，跳过 greeter。走 dux-greeter 原生模块支持的
-  # 标准选项 services.displayManager.autoLogin（内部接 greetd 的
-  # initial_session），会话名取 defaultSession（niri 模块已 mkDefault "niri"）。
-  # 登录仍走 greetd 的 PAM 栈（substack login），gnome-keyring 照常自动解锁。
-  services.displayManager.autoLogin = {
-    enable = true;
-    user = u.name;
-  };
-
   # ---------------------------------------------------------------------------
   # Dux 应用套件（Arch 上对应的 dux-files / dux-calendar / dux-search / dux-gop）
   # ---------------------------------------------------------------------------
