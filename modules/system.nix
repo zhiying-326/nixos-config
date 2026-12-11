@@ -80,8 +80,9 @@
   time.timeZone = "Asia/Shanghai";
   time.hardwareClockInLocalTime = false;
 
+  # 系统/TTY/SSH 一律英文；桌面中文只加在图形会话里（见 modules/desktop.nix）。
+  # TTY console font 没有 CJK 字形，所以不在系统层设置 zh_CN。
   i18n.defaultLocale = "en_US.UTF-8";
-  i18n.extraLocaleSettings.LC_MESSAGES = "zh_CN.UTF-8";
 
   console.useXkbConfig = true;
   services.xserver.xkb.layout = "us";

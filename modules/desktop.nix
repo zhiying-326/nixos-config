@@ -53,6 +53,30 @@ in
   qt.enable = true;
 
   # ---------------------------------------------------------------------------
+  # 图形会话中文（系统/TTY/SSH 仍是 en_US）
+  # ---------------------------------------------------------------------------
+  # TTY console font 没有 CJK 字形，所以 zh_CN 只给图形会话；桌面 profile
+  # 才安装 zh_CN locale 数据，headless 不装。
+  i18n.supportedLocales = [
+    "C.UTF-8/UTF-8"
+    "en_US.UTF-8/UTF-8"
+    "zh_CN.UTF-8/UTF-8"
+  ];
+
+  systemd.services.greetd.environment = {
+    LANG = "zh_CN.UTF-8";
+    LC_MESSAGES = "zh_CN.UTF-8";
+  };
+  systemd.user.services.dms.environment = {
+    LANG = "zh_CN.UTF-8";
+    LC_MESSAGES = "zh_CN.UTF-8";
+  };
+  systemd.user.services.dfiles.environment = {
+    LANG = "zh_CN.UTF-8";
+    LC_MESSAGES = "zh_CN.UTF-8";
+  };
+
+  # ---------------------------------------------------------------------------
   # Niri（系统级会话注册）
   # ---------------------------------------------------------------------------
   programs.niri.enable = true;

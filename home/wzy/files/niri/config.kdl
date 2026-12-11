@@ -87,6 +87,9 @@ cursor {
 // ---------------------------------------------------------------------------
 environment {
     XDG_CURRENT_DESKTOP "niri"
+    // 图形会话中文；TTY/SSH 的系统 locale 仍是 en_US。
+    LANG "zh_CN.UTF-8"
+    LC_MESSAGES "zh_CN.UTF-8"
 }
 
 hotkey-overlay {
