@@ -1,15 +1,12 @@
 { config, ... }:
 {
-  # Home Manager core 层：CLI、开发工具、AI 终端工具。桌面层在
-  # ./desktop.nix，由 profiles/desktop.nix 按安装 profile 导入。
+  # Home Manager core 层：CLI、开发工具。桌面层在 ./desktop.nix，AI 工具层
+  # 在 ./ai.nix；两者都由 profiles/desktop.nix 按安装 profile 导入。
   imports = [
     ./packages.nix
     ./nvim.nix
     ./git.nix
     ./direnv.nix
-    ./claude.nix
-    ./pi.nix
-    ./herdr.nix
     ./zsh.nix
   ];
 

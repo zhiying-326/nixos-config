@@ -235,9 +235,11 @@ pub fn list_disks(backend: &Path) -> Result<Vec<Disk>> {
 
 /// Environment checks via `preflight --json` (v1.1). Runs without root;
 /// failing checks come back as `ok:false` rather than a non-zero exit.
-pub fn preflight(backend: &Path) -> Result<Vec<EnvCheck>> {
+/// `profile` lets the backend skip checks that do not apply (headless does
+/// not install claude-code, so its CDN check is skipped).
+pub fn preflight(backend: &Path, profile: &str) -> Result<Vec<EnvCheck>> {
     let out = Command::new(backend)
-        .args(["preflight", "--json"])
+        .args(["preflight", "--json", "--profile", profile])
         .output()
         .with_context(|| format!("failed to run backend: {}", backend.display()))?;
     if !out.status.success() {

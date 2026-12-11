@@ -34,7 +34,9 @@ pub fn main<I: Iterator<Item = String>>(mut args: I) -> Result<()> {
             println!(
                 "  list-disks --json              candidate disks (path/size/model/serial/tran)"
             );
-            println!("  preflight --json               environment checks (no root needed)");
+            println!(
+                "  preflight --json [--profile P] environment checks (no root needed; P=desktop|headless)"
+            );
             println!(
                 "  validate --config FILE         field-level answers validation {{ok, errors}}"
             );
@@ -56,10 +58,28 @@ fn list_disks_cmd<I: Iterator<Item = String>>(args: I) -> Result<()> {
     Ok(())
 }
 
-/// `preflight --json`: environment report; never fails because a check failed.
-fn preflight_cmd<I: Iterator<Item = String>>(args: I) -> Result<()> {
-    parse_json_only(args, "usage: loom backend preflight --json")?;
-    let checks = preflight_checks();
+/// `preflight --json [--profile desktop|headless]`: environment report; never
+/// fails because a check failed. Headless skips the claude-code CDN check
+/// because the headless profile does not install AI tools.
+fn preflight_cmd<I: Iterator<Item = String>>(mut args: I) -> Result<()> {
+    let mut profile = "desktop".to_string();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--json" => {}
+            "--profile" => {
+                profile = args.next().context("--profile needs desktop|headless")?;
+            }
+            "-h" | "--help" => {
+                println!("usage: loom backend preflight --json [--profile desktop|headless]");
+                std::process::exit(0);
+            }
+            other => bail!("unknown argument: {other} (see --help)"),
+        }
+    }
+    if !matches!(profile.as_str(), "desktop" | "headless") {
+        bail!("invalid profile: {profile} (expected desktop or headless)");
+    }
+    let checks = preflight_checks(&profile);
     println!("{}", serde_json::to_string(&json!({"checks": checks}))?);
     Ok(())
 }
@@ -541,7 +561,7 @@ fn parent_disk(dev: &str) -> Option<String> {
 }
 
 /// Environment checks, mirroring installer/lib/checks.sh preflight_report().
-fn preflight_checks() -> Vec<Value> {
+fn preflight_checks(profile: &str) -> Vec<Value> {
     let mut checks = Vec::new();
 
     let euid = unsafe { libc::geteuid() };
@@ -653,14 +673,16 @@ fn preflight_checks() -> Vec<Value> {
         net_detail,
     ));
 
-    let (claude_ok, claude_detail) = claude_cdn_check();
-    checks.push(check(
-        "claude",
-        "Claude Code CDN reachable",
-        claude_ok,
-        true,
-        &claude_detail,
-    ));
+    if profile == "desktop" {
+        let (claude_ok, claude_detail) = claude_cdn_check();
+        checks.push(check(
+            "claude",
+            "Claude Code CDN reachable",
+            claude_ok,
+            true,
+            &claude_detail,
+        ));
+    }
 
     let mem_kib = read_mem_total_kib();
     match mem_kib {

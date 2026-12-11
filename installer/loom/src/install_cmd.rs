@@ -731,9 +731,10 @@ impl Installer {
             bail!("no network; run nmtui to connect first");
         }
         self.inherit_proxy_to_nix_daemon()?;
-        // claude-code（nixpkgs 原版）只能从该 CDN 下载；在 disko 清盘前探测，
-        // 避免装到一半才失败。dry-run 不下载，跳过。
-        if !self.answers.dry_run {
+        // claude-code（nixpkgs 原版）只能从该 CDN 下载，且只在 desktop
+        // profile 安装；headless 不装 AI 工具，无需探测。在 disko 清盘前
+        // 探测，避免装到一半才失败。dry-run 不下载，跳过。
+        if !self.answers.dry_run && self.answers.profile == "desktop" {
             let (claude_ok, claude_detail) = claude_cdn_check();
             if !claude_ok {
                 bail!("{claude_detail}");

@@ -210,17 +210,6 @@
 
   programs.nix-ld.enable = true;
 
-  # 登录密钥环：claude/pi 的 apiKeyHelper 通过 secret-tool 取 key。
-  # 图形登录时自动解锁：gnome-keyring 模块会设
-  # security.pam.services.login.enableGnomeKeyring = true，而 greetd 的四个
-  # PAM 栈都是 substack/include `login`，规则直接继承，日志里真实登录也是
-  # pam_unix(greetd:session)。
-  # 反例（勿踩）：不要挂到 security.pam.services.dms-greeter 上。greetd 的 toml
-  # 没设 [general] service，默认用 `greetd` 这个栈，dms-greeter 那段根本不会被
-  # 调用（pam_unix(dms-greeter:…) 在 journal 里一次都不出现）。
-  # headless 主机没有图形登录，需要自行启动/解锁 keyring，或改用环境变量。
-  services.gnome.gnome-keyring.enable = true;
-
   users.users.wzy = {
     isNormalUser = true;
     description = "wzy";

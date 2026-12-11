@@ -1,10 +1,10 @@
 { pkgs, ... }:
 {
-  # core 层包：终端、CLI、开发工具。GUI/媒体包在 desktop-packages.nix。
+  # core 层包：终端、CLI、开发工具。GUI/媒体包在 desktop-packages.nix，
+  # AI 工具在 ai.nix（仅 desktop profile 导入）。
   home.packages = with pkgs; [
     # 终端与 CLI
     gh
-    libsecret # secret-tool：gnome-keyring 统一密钥存取
     fd
     ripgrep
     fastfetch
@@ -18,9 +18,6 @@
     fnm
     uv
     python3
-    claude-code
-    pi-coding-agent
-    herdr
     gcc # nvim-treesitter 编译 parser 需要
     pkg-config # rustup 工具链编译 *-sys crate 时查找系统库
     nixd # Nix LSP（VS Code nix-ide 插件用，选项补全/诊断）

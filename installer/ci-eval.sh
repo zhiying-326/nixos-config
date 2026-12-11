@@ -93,11 +93,13 @@ EOF
         expect_bool config.programs.dux-shell.enable true
         expect_bool config.services.pipewire.enable true
         expect_bool config.qt.enable true
+        expect_bool config.services.gnome.gnome-keyring.enable true
       else
         expect_bool config.programs.niri.enable false
         expect_bool config.programs.dux-shell.enable false
         expect_bool config.services.pipewire.enable false
         expect_bool config.qt.enable false
+        expect_bool config.services.gnome.gnome-keyring.enable false
       fi
 
       # HM 桌面层同样按 profile 切换：ELECTRON_* 只由 home/wzy/desktop.nix 设置。
@@ -109,6 +111,20 @@ EOF
         fi
       elif printf '%s' "$hm_vars" | grep -q 'ELECTRON_OZONE_PLATFORM_HINT'; then
         printf 'error: headless HM layer unexpectedly loaded desktop config\n' >&2
+        exit 1
+      fi
+
+      # AI 层（claude/pi/herdr/Continue 的种子脚本）只随 desktop profile
+      # 加载；headless 不安装这些工具，也不启用 gnome-keyring。
+      want_ai='{"claude":false,"continue":false,"herdr":false,"pi":false}'
+      if [ "$profile" = desktop ]; then
+        want_ai='{"claude":true,"continue":true,"herdr":true,"pi":true}'
+      fi
+      got_ai=$(nix eval --json --apply \
+        'a: { claude = a ? seedClaudeSettings; continue = a ? seedContinueConfig; herdr = a ? seedHerdrConfig; pi = a ? seedPiAuth; }' \
+        "$REPO#nixosConfigurations.$HOST.config.home-manager.users.wzy.home.activation")
+      if [ "$got_ai" != "$want_ai" ]; then
+        printf 'error: unexpected AI layer for %s: %s (want %s)\n' "$profile" "$got_ai" "$want_ai" >&2
         exit 1
       fi
 

@@ -520,11 +520,12 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 |---|---|---|
 | `list-disks --json` | `[{path,size,model,serial,tran}]` | 复用 `list_disks`（排除 live 启动盘，by-id/by-path 稳定路径）；`tran` 是接口（nvme/sata/usb/...），可为 `""` |
 | `validate --config FILE` | `{ok, errors:[{field,msg}]}` | 复用安装期校验器，一次收集多个字段错误 |
-| `preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}` | 查询版 preflight：镜像安装期判断，但只报告、绝不 die |
+| `preflight --json [--profile P]` | `{checks:[{id,label,ok,detail,fatal}]}` | 查询版 preflight：镜像安装期判断，但只报告、绝不 die；headless 跳过 claude CDN 检查 |
 | `plan --config FILE [--dry-run] --json` | `{protocol:"1.4", steps:[{id,label,weight}], phases:{fetch,build}}` | v1.4：步骤顺序/标签/权重与 fetch/build 阶段权重由后端下发；前端校验协议 major，旧后端无 `plan` 时回退内置清单 |
 
-`preflight` 固定顺序输出 9 项：`root` / `arch` / `uefi` / `live` / `mnt` /
-`network` / `claude` / `memory` / `tools`。`fatal=true` 表示该项会阻塞真实安装；
+`preflight` 在 desktop 下固定输出 9 项：`root` / `arch` / `uefi` / `live` /
+`mnt` / `network` / `claude` / `memory` / `tools`；headless 不安装
+claude-code，跳过 `claude`（8 项）。`fatal=true` 表示该项会阻塞真实安装；
 `claude` 探测 downloads.claude.ai（claude-code 的 CDN），403/451 识别为区域封锁
 并给出代理出口建议，`INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过；
 `memory` 仅警告（`fatal=false`，低内存 live /nix tmpfs OOM 风险）；
@@ -1009,7 +1010,8 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   `modules/desktop.nix` 与 HM 桌面层，并断言 profile 一致；HM 拆为
   `home/wzy/default.nix`（core）+ `desktop.nix` / `desktop-packages.nix`；
   系统桌面服务（pipewire/bluetooth/Qt/dconf/scx 等）移入 `modules/desktop.nix`，
-  gnome-keyring 留在 core（claude/pi 的 secret-tool 依赖）。
+  gnome-keyring 当时留在 core（claude/pi 的 secret-tool 依赖；同日随后移入
+  desktop，见下）。
 - 回归：cargo test 65（新增 settings/profile 生成文本单测）；test-backend 37、
   test-frontend 9、冒烟三模式；`ci-eval.sh` 扩到 profile×encrypt×mesh 8 组，
   并双向断言 desktop 有 niri/dux/pipewire/HM 桌面变量、headless 全部关闭。
@@ -1019,3 +1021,16 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   `profile.nix`/`profile="desktop"`，最终 `settings.nix` 无 `luksKeyFile`；
   低内存自动 zram 8G + `/nix/.rw-store` 10G；USTC 镜像 429/timeout 时回退
   cache.nixos.org，安装仍成功。
+
+### AI 层与 headless 解耦（2026-12-11）
+
+- 背景：headless 没有输入法和 CJK 控制台字形，也没有图形登录自动解锁
+  gnome-keyring；claude/pi/herdr 实际不可用，却仍随 core 层安装。
+- 实现：HM 新增 `home/wzy/ai.nix`（claude.nix / pi.nix / herdr.nix +
+  claude-code/pi-coding-agent/herdr/libsecret），只由 `profiles/desktop.nix`
+  导入；`gnome-keyring` 从 `modules/system.nix` 移到 `modules/desktop.nix`。
+- 安装器：`preflight --json` 增加 `--profile`（默认 desktop）；headless
+  跳过 `claude` CDN 检查；安装路径的 claude 预检也只在 desktop 执行。
+- 回归：cargo test 65；test-backend 40（新增 headless 无 claude、非法
+  profile）；ci-eval 8 组新增 keyring 与 AI 种子脚本的双向断言；README/docs
+  同步。

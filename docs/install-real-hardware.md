@@ -114,9 +114,14 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    > 机器）；U 盘离线缓存 `INSTALLER_EXTRA_SUBSTITUTERS=file:///tmp/usb/nix-cache`
    > （先在能下载的机器上 `nix copy --to file://... .#nixosConfigurations.wujie14.pkgs.claude-code`）。
    > 配置里去掉 claude-code 时可 `INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过探测。
+   >
+   > **headless profile 不安装 AI 工具**（claude/pi/herdr，也不启用
+   > gnome-keyring），安装器会自动跳过 claude CDN 探测，不需要
+   > `INSTALLER_SKIP_CLAUDE_CHECK`。
 
 3. TUI 依次选择：目标盘（选 2.05T Topmore，by-id；会显示现有分区）→ LUKS（默认开）
-   → 是否桌面（desktop 默认；headless 不装图形会话）→ 是否 mesh → hostname
+   → 是否桌面（desktop 默认；headless 不装图形会话和 AI 工具，也不启用
+   gnome-keyring）→ 是否 mesh → hostname
    → age key 路径 / EasyTier IP（mesh）→ LUKS/wzy/root 密码 → 汇总
    → 输入 `ERASE` 确认清盘。
    **hostname 同时也是 flake host 名**；安装器生成 `hosts/<hostname>/` 并安装

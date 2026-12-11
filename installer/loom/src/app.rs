@@ -489,10 +489,15 @@ impl App {
         self.env_checks = None;
         self.env_error = None;
         let backend = self.backend.clone();
+        let profile = if self.answers.desktop {
+            "desktop"
+        } else {
+            "headless"
+        };
         let (tx, rx) = mpsc::channel();
         self.env_rx = Some(rx);
         thread::spawn(move || {
-            let result = backend::preflight(&backend).map_err(|e| format!("{e:#}"));
+            let result = backend::preflight(&backend, profile).map_err(|e| format!("{e:#}"));
             let _ = tx.send(result);
         });
     }

@@ -76,6 +76,12 @@ check "preflight memory non-fatal" "false" \
   "$(printf '%s' "$pre" | jq -r '.checks[] | select(.id=="memory") | .fatal')"
 check "preflight claude fatal" "true" \
   "$(printf '%s' "$pre" | jq -r '.checks[] | select(.id=="claude") | .fatal')"
+pre_headless=$("$LOOM" preflight --json --profile headless)
+check "headless preflight skips claude" "false" \
+  "$(printf '%s' "$pre_headless" | jq 'any(.checks[]; .id=="claude")')"
+check "headless preflight fields" "true" "$(printf '%s' "$pre_headless" \
+  | jq 'all(.checks[]; has("label") and has("ok") and has("detail") and has("fatal"))')"
+fails "preflight invalid profile" "$LOOM" preflight --profile toaster
 fails "preflight unknown argument" "$LOOM" preflight --bogus
 
 # ---- validate：字段级错误和顺序 ----

@@ -158,8 +158,16 @@ in
   # ---------------------------------------------------------------------------
   # 登录密钥环
   # ---------------------------------------------------------------------------
-  # 由 modules/system.nix 在 core 层启用：claude/pi 的 apiKeyHelper 依赖
-  # secret-tool，headless 主机同样需要 keyring 服务。
+  # 只服务桌面 AI 工具（claude/pi/Continue 通过 secret-tool 取 API key）。
+  # 图形登录时自动解锁：gnome-keyring 模块会设
+  # security.pam.services.login.enableGnomeKeyring = true，而 greetd 的四个
+  # PAM 栈都是 substack/include `login`，规则直接继承，日志里真实登录也是
+  # pam_unix(greetd:session)。
+  # 反例（勿踩）：不要挂到 security.pam.services.dms-greeter 上。greetd 的 toml
+  # 没设 [general] service，默认用 `greetd` 这个栈，dms-greeter 那段根本不会被
+  # 调用（pam_unix(dms-greeter:…) 在 journal 里一次都不出现）。
+  # headless 没有图形登录，也不加载 AI 层，故不启用。
+  services.gnome.gnome-keyring.enable = true;
 
   # ---------------------------------------------------------------------------
   # 输入法

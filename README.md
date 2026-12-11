@@ -37,10 +37,12 @@ hostname → age key / EasyTier 静态 IPv4 → 密码 → 汇总确认。安装
 `hardware-report.json`），安装 `#<hostname>`，并把 repo 复制到目标
 `/home/wzy/nixos-config`（`INSTALLER_EXPORT_HOME=0` 可关闭）。
 
-> claude-code 从 downloads.claude.ai 下载（大陆直连 403，HK 出口也被封）：
-> 旁路由需让 claude.ai/anthropic.com 走 JP/US/SG 节点（OpenClash 规则已配好，
-> 见 docs），或加 `sudo HTTPS_PROXY=http://<局域网主机>:7890 bash`。安装器会
-> 在擦盘前探测，详见 [docs/install-real-hardware.md](docs/install-real-hardware.md)。
+> claude-code（仅 desktop profile 安装）从 downloads.claude.ai 下载（大陆直连
+> 403，HK 出口也被封）：旁路由需让 claude.ai/anthropic.com 走 JP/US/SG 节点
+> （OpenClash 规则已配好，见 docs），或加
+> `sudo HTTPS_PROXY=http://<局域网主机>:7890 bash`。安装器会在擦盘前探测；
+> headless 不装 AI 工具，自动跳过探测。详见
+> [docs/install-real-hardware.md](docs/install-real-hardware.md)。
 
 mesh 需要 U 盘上的 age 私钥：只读挂载到 `/tmp/usb`（不要挂 `/mnt`），在 TUI
 的 “age key 路径” 填 `/tmp/usb/keys.txt`。完整步骤和公钥校验命令见
@@ -93,7 +95,7 @@ install.sh                     # curl bootstrap（live ISO 内 sudo bash）
 installer/                     # Loom 前端 + 后端子命令 + Rust 源码（loom/）
 installer/bin/loom             # 随仓库携带的静态 musl 二进制
 hosts/
-  _template/                   # 安装器 host 模板（置顶，不直接作为 flake host）
+  0_template/                  # 安装器 host 模板（置顶，不直接作为 flake host）
   samsung/                     # 三星老机器 headless（安装器生成后转入 repo 工作流）
   wujie14/                     # 已提交的真机配置（安装器生成后转入 repo 工作流）
   <hostname>/                  # 安装器生成并提交的配置（settings + profile + hardware-report）
@@ -117,7 +119,8 @@ secrets/
   easytier-network.env.age     # 加密后的 EasyTier 网络名/密码
   github-token.age             # 加密后的 GitHub token（nix access-tokens）
 home/wzy/                      # home-manager 用户配置
-  default.nix                  # core 层：CLI/开发/AI 工具
+  default.nix                  # core 层：CLI/开发工具
+  ai.nix                       # AI 工具层：claude/pi/herdr（仅 desktop profile）
   desktop.nix                  # 桌面层：niri/kitty/DMS/输入法/GTK/mime
   packages.nix                 # core 包
   desktop-packages.nix         # 桌面 GUI/媒体包
@@ -271,8 +274,11 @@ Loom 是唯一的交互前端（Rust/ratatui，当前 0.7.2），后端也是同
 # {ok, errors:[{field,msg}]}：一次收集多个字段错误
 
 ./installer/bin/loom preflight --json
-# {checks:[{id,label,ok,detail,fatal}]}：root/arch/uefi/live/mnt/network/memory/tools
+# {checks:[{id,label,ok,detail,fatal}]}：root/arch/uefi/live/mnt/network/claude/memory/tools
 # 只报告；fatal=true 表示会阻塞真实安装，memory 仅警告
+
+./installer/bin/loom preflight --json --profile headless
+# headless 不装 claude-code，跳过 claude CDN 检查
 
 ./installer/bin/loom plan --config installer/example-config.json --json
 # {protocol, steps:[{id,label,weight}], phases:{fetch,build}}
@@ -291,7 +297,10 @@ deadnix / shellcheck、Loom 的 fmt/clippy/test 和无头 TUI 冒烟。
 
 ## 用户环境
 
-### Claude Code
+> AI 工具（Claude Code / Continue / pi / herdr）与 gnome-keyring 只在 desktop
+> profile 安装；headless 不加载 `home/wzy/ai.nix`，也不启用 keyring。
+
+### Claude Code（仅 desktop profile）
 
 - 安装 nixpkgs 的 `claude-code`（unfree，已通过 `allowUnfreePackages` 放行）。
 - 非敏感配置在 `~/.claude/settings.json` 的 `env` 块（`home/wzy/claude.nix`
@@ -330,7 +339,7 @@ deadnix / shellcheck、Loom 的 fmt/clippy/test 和无头 TUI 冒烟。
   Quick Fix / 遥测关），其他设置不动。配置种子为 `~/.continue/config.yaml`；
   改了 `continue.nix` 里的 YAML 后，删掉本地文件再 `nh os switch` 重新播种。
 
-### pi / herdr / 工具链
+### pi / herdr / 工具链（仅 desktop profile）
 
 - **DMS 插件**：用 DMS 设置里的插件管理或 `dms plugins install <id>` 手动
   安装/更新；当前使用 `dankNotepadModule`（Notepad 的 chroma 语法高亮/预览）。
