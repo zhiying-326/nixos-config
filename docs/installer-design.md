@@ -178,7 +178,7 @@ umount + reboot
 - 目标磁盘 model/serial/by-id
 - 是否 LUKS
 - hostname
-- desktop / desktop+mesh
+- desktop / headless（可叠加 mesh）
 - mesh IPv4
 - age key 路径（只显示路径，不显示内容）
 - 不显示任何密码
@@ -198,15 +198,17 @@ installer/
   test-frontend.sh                 # install.sh 分派回归
   test-backend.sh                  # 后端协议回归
 hosts/template/                   # 模板（不直接作为 flake host）
-  default.nix                      # 模板：desktop + ssh-keys + stateVersion/NH_FLAKE
+  default.nix                      # 模板：profile/ssh-keys/stateVersion/NH_FLAKE
+  profile.nix                      # 静态 profile 导入（模板默认 desktop）
   hardware.nix                     # hardware.facter.reportPath（nixpkgs 内置模块）
   disk.nix                         # 参数化磁盘布局（LUKS 可选）
 hosts/<hostname>/                  # 安装时生成并提交的真机配置
   default.nix                      # 模板副本
   hardware.nix                     # 模板副本
   disk.nix                         # 模板副本
+  profile.nix                      # 静态 profile 导入（desktop/headless，安装器生成）
   hardware-report.json             # nixos-facter 现场生成
-  settings.nix                     # hostname/disk/encrypt/mesh（无密码/key）
+  settings.nix                     # hostname/disk/encrypt/profile/mesh（无密码/key）
 modules/installer.nix              # installer.* 契约（options/断言/mesh 推导，mkHost 统一导入）
 modules/ssh-keys.nix               # wujie14 与生成的 host 共用 SSH 公钥/策略
 docs/installer-design.md
@@ -298,7 +300,7 @@ nix develop .#installer -c ./installer/tui.sh
 - 导入 `hardware.nix`
 - 导入 `disk.nix`
 - 导入 `settings.nix`
-- 导入 `profiles/desktop.nix`
+- 导入 `profile.nix`（安装器按 desktop/headless 静态生成）
 - 固定 `home-manager.users.wzy`
 - 固定 SSH authorized keys
 - 固定 systemd-boot
@@ -319,6 +321,7 @@ nix develop .#installer -c ./installer/tui.sh
   installer = {
     disk = "/dev/disk/by-id/...";
     encrypt = true;
+    profile = "desktop";
     mesh = true;
     meshIpv4 = "10.126.126.4/24";
   };
@@ -332,8 +335,7 @@ TUI 生成，例如：
 ```nix
 { lib, ... }:
 {
-  # desktop 由生成目录的 default.nix（模板副本）固定导入；
-  # 这里只按是否安装 mesh 条件导入。
+  # profile.nix 静态导入 desktop/headless；这里只按是否安装 mesh 条件导入。
   imports = lib.optional true ../../profiles/mesh.nix;
 
   networking.hostName = "wujie14";
@@ -341,6 +343,7 @@ TUI 生成，例如：
   installer = {
     disk = "/dev/disk/by-id/nvme-...";
     encrypt = true;
+    profile = "desktop";
     mesh = true;
     meshIpv4 = "10.126.126.4/24";
   };
@@ -993,3 +996,26 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   回放 + build→download 行切换 + 最久优先渲染）；VM 真安装截到
   `dl claude.zst █ 143.7M/143.7M · 4s`（~/Pictures/loom-download-bar-claude.png，
   日志含 48%→96%→100% meter 推进）；二进制同步重建。
+
+### profile 完整化（2026-12-11）：静态 profile.nix + VM 端到端
+
+- 背景：`hosts/template` 与 `wujie14` 的 installer 契约逐字节重复；`profiles/`
+  只负责系统桌面模块，Home Manager 桌面层仍被无条件加载。目标：
+  `host → profile → system modules + Home Manager modules`，且不依赖 `config`
+  做条件 import（nixpkgs 模块系统会无限递归）。
+- 实现：`installer.profile`（desktop/headless）写入 `settings.nix`；安装器按
+  答案生成静态 `hosts/<name>/profile.nix`（desktop → `profiles/desktop.nix`，
+  headless → `profiles/headless.nix`）；`profiles/desktop.nix` 同时导入
+  `modules/desktop.nix` 与 HM 桌面层，并断言 profile 一致；HM 拆为
+  `home/wzy/default.nix`（core）+ `desktop.nix` / `desktop-packages.nix`；
+  系统桌面服务（pipewire/bluetooth/Qt/dconf/scx 等）移入 `modules/desktop.nix`，
+  gnome-keyring 留在 core（claude/pi 的 secret-tool 依赖）。
+- 回归：cargo test 65（新增 settings/profile 生成文本单测）；test-backend 37、
+  test-frontend 9、冒烟三模式；`ci-eval.sh` 扩到 profile×encrypt×mesh 8 组，
+  并双向断言 desktop 有 niri/dux/pipewire/HM 桌面变量、headless 全部关闭。
+- **VM 端到端（2026-12-11，loom-test）**：6G RAM/48G virtio/LUKS。dry-run
+  5/5（14s eval），生成 `profile.nix → desktop`、`settings.nix profile="desktop"`；
+  真安装 11/11，约 8m43s；目标 `/etc/nixos` 与 `~/nixos-config` 均含
+  `profile.nix`/`profile="desktop"`，最终 `settings.nix` 无 `luksKeyFile`；
+  低内存自动 zram 8G + `/nix/.rw-store` 10G；USTC 镜像 429/timeout 时回退
+  cache.nixos.org，安装仍成功。

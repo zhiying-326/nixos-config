@@ -116,8 +116,9 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    > 配置里去掉 claude-code 时可 `INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过探测。
 
 3. TUI 依次选择：目标盘（选 2.05T Topmore，by-id；会显示现有分区）→ LUKS（默认开）
-   → 是否 mesh → hostname → age key 路径 / EasyTier IP（mesh）→ LUKS/wzy/root 密码
-   → 汇总 → 输入 `ERASE` 确认清盘。
+   → 是否桌面（desktop 默认；headless 不装图形会话）→ 是否 mesh → hostname
+   → age key 路径 / EasyTier IP（mesh）→ LUKS/wzy/root 密码 → 汇总
+   → 输入 `ERASE` 确认清盘。
    **hostname 同时也是 flake host 名**；安装器生成 `hosts/<hostname>/` 并安装
    `#<hostname>`。重装本机时 hostname 仍填 `wujie14`，与 repo 已提交的 host 同名。
 4. 后端自动：facter 报告 → **清盘前 eval** → disko 分区/LUKS/btrfs → 复制配置到

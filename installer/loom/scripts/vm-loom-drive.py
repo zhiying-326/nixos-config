@@ -62,7 +62,8 @@ else:
     if not wait_for(r"LOOMTEST01", 180, "disk card"):
         sys.exit(1)
     send("\r", 1.0)          # select vda -> Encrypt
-    send("\r", 0.5)          # keep encrypt=true -> Hostname
+    send("\r", 0.5)          # keep encrypt=true -> Profile
+    send("\r", 0.5)          # keep desktop=true -> Hostname
     send("\r", 0.5)          # accept wujie14 -> Mesh
     send("\r", 0.5)          # keep mesh=false -> LuksPass
     for _ in range(3):

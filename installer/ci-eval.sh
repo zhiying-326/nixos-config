@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# CI fixture: evaluate a generated hosts/<hostname> configuration without
+# CI fixture: evaluate generated hosts/<hostname> configurations without
 # real hardware or disks. Creates a temporary path flake, writes a synthetic
 # nixos-facter report and generated-style settings, then evaluates all
-# encrypt × mesh combinations. Run from the repo root or any cwd.
+# profile × encrypt × mesh combinations. Run from the repo root or any cwd.
 set -Eeuo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -24,6 +24,7 @@ cp -a \
   "$REPO_ROOT/hosts/template/default.nix" \
   "$REPO_ROOT/hosts/template/hardware.nix" \
   "$REPO_ROOT/hosts/template/disk.nix" \
+  "$REPO_ROOT/hosts/template/profile.nix" \
   "$REPO/hosts/$HOST/"
 
 cat >"$REPO/hosts/$HOST/hardware-report.json" <<'JSON'
@@ -38,16 +39,38 @@ cat >"$REPO/hosts/$HOST/hardware-report.json" <<'JSON'
 }
 JSON
 
-for encrypt in true false; do
-  for mesh in true false; do
-    mesh_import_line=""
-    mesh_line=""
-    if [ "$mesh" = "true" ]; then
-      mesh_import_line=$'  imports = [ ../../profiles/mesh.nix ];\n\n'
-      mesh_line=$'\n''    meshIpv4 = "10.126.126.250/24";'
-    fi
+expect_bool() {
+  local attr=$1 want=$2 got
+  got=$(nix eval --json "$REPO#nixosConfigurations.$HOST.$attr")
+  if [ "$got" != "$want" ]; then
+    printf 'error: %s = %s, want %s (profile=%s)\n' "$attr" "$got" "$want" "$profile" >&2
+    exit 1
+  fi
+}
 
-    cat >"$REPO/hosts/$HOST/settings.nix" <<EOF
+for profile in desktop headless; do
+  # 安装器按 profile 生成静态导入；headless 用独立 profile。
+  if [ "$profile" = headless ]; then
+    cat >"$REPO/hosts/$HOST/profile.nix" <<'EOF'
+{ ... }:
+{
+  imports = [ ../../profiles/headless.nix ];
+}
+EOF
+  else
+    cp -a "$REPO_ROOT/hosts/template/profile.nix" "$REPO/hosts/$HOST/profile.nix"
+  fi
+
+  for encrypt in true false; do
+    for mesh in true false; do
+      mesh_import_line=""
+      mesh_line=""
+      if [ "$mesh" = "true" ]; then
+        mesh_import_line=$'  imports = [ ../../profiles/mesh.nix ];\n\n'
+        mesh_line=$'\n''    meshIpv4 = "10.126.126.250/24";'
+      fi
+
+      cat >"$REPO/hosts/$HOST/settings.nix" <<EOF
 { ... }:
 {
 ${mesh_import_line}  networking.hostName = "$HOST";
@@ -55,19 +78,46 @@ ${mesh_import_line}  networking.hostName = "$HOST";
   installer = {
     disk = "/dev/disk/by-id/nvme-CI_FIXTURE";
     encrypt = $encrypt;
+    profile = "$profile";
     mesh = $mesh;$mesh_line
   };
 }
 EOF
 
-    printf '==> encrypt=%s mesh=%s\n' "$encrypt" "$mesh"
-    nix eval --raw "$REPO#nixosConfigurations.$HOST.config.system.build.toplevel.drvPath" >/dev/null
+      printf '==> profile=%s encrypt=%s mesh=%s\n' "$profile" "$encrypt" "$mesh"
+      nix eval --raw "$REPO#nixosConfigurations.$HOST.config.system.build.toplevel.drvPath" >/dev/null
 
-    flakeref=$(nix eval --raw "$REPO#nixosConfigurations.$HOST.config.home-manager.users.wzy.home.sessionVariables.NH_FLAKE")
-    if [ "$flakeref" != "/etc/nixos#$HOST" ]; then
-      printf 'error: unexpected NH_FLAKE for %s: %s\n' "$HOST" "$flakeref" >&2
-      exit 1
-    fi
+      # profile 必须真正控制系统层：desktop 启用桌面服务，headless 全部关闭。
+      if [ "$profile" = desktop ]; then
+        expect_bool config.programs.niri.enable true
+        expect_bool config.programs.dux-shell.enable true
+        expect_bool config.services.pipewire.enable true
+        expect_bool config.qt.enable true
+      else
+        expect_bool config.programs.niri.enable false
+        expect_bool config.programs.dux-shell.enable false
+        expect_bool config.services.pipewire.enable false
+        expect_bool config.qt.enable false
+      fi
+
+      # HM 桌面层同样按 profile 切换：ELECTRON_* 只由 home/wzy/desktop.nix 设置。
+      hm_vars=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.home-manager.users.wzy.home.sessionVariables")
+      if [ "$profile" = desktop ]; then
+        if ! printf '%s' "$hm_vars" | grep -q 'ELECTRON_OZONE_PLATFORM_HINT'; then
+          printf 'error: desktop HM layer not loaded\n' >&2
+          exit 1
+        fi
+      elif printf '%s' "$hm_vars" | grep -q 'ELECTRON_OZONE_PLATFORM_HINT'; then
+        printf 'error: headless HM layer unexpectedly loaded desktop config\n' >&2
+        exit 1
+      fi
+
+      flakeref=$(nix eval --raw "$REPO#nixosConfigurations.$HOST.config.home-manager.users.wzy.home.sessionVariables.NH_FLAKE")
+      if [ "$flakeref" != "/etc/nixos#$HOST" ]; then
+        printf 'error: unexpected NH_FLAKE for %s: %s\n' "$HOST" "$flakeref" >&2
+        exit 1
+      fi
+    done
   done
 done
 

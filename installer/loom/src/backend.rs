@@ -48,11 +48,18 @@ pub struct InstallConfig {
     pub disk: String,
     pub encrypt: bool,
     pub hostname: String,
+    /// "desktop" or "headless"; old configs default to desktop.
+    #[serde(default = "default_profile")]
+    pub profile: String,
     pub mesh: bool,
     pub mesh_ipv4: Option<String>,
     pub age_key: Option<String>,
     /// Must be "ERASE" (or the disk basename) to confirm wiping.
     pub confirm: String,
+}
+
+fn default_profile() -> String {
+    "desktop".to_string()
 }
 
 /// One row of `list-disks --json`.
@@ -432,7 +439,7 @@ mod tests {
 
     #[test]
     fn config_roundtrip_matches_backend_example() {
-        let json = r#"{"disk":"/dev/disk/by-id/nvme-EXAMPLE","encrypt":true,"hostname":"wujie14","mesh":false,"meshIpv4":null,"ageKey":null,"confirm":"ERASE"}"#;
+        let json = r#"{"disk":"/dev/disk/by-id/nvme-EXAMPLE","encrypt":true,"hostname":"wujie14","profile":"desktop","mesh":false,"meshIpv4":null,"ageKey":null,"confirm":"ERASE"}"#;
         let cfg: InstallConfig = serde_json::from_str(json).unwrap();
         assert_eq!(cfg.hostname, "wujie14");
         assert!(cfg.encrypt);
@@ -441,6 +448,11 @@ mod tests {
             back,
             serde_json::from_str::<serde_json::Value>(json).unwrap()
         );
+
+        // Pre-profile configs keep working and default to desktop.
+        let legacy = r#"{"disk":"/dev/vda","encrypt":false,"hostname":"old","mesh":false,"confirm":"ERASE"}"#;
+        let cfg: InstallConfig = serde_json::from_str(legacy).unwrap();
+        assert_eq!(cfg.profile, "desktop");
     }
 
     #[test]
@@ -582,6 +594,7 @@ mod tests {
             disk: "/dev/vda".into(),
             encrypt: false,
             hostname: "test".into(),
+            profile: "desktop".into(),
             mesh: false,
             mesh_ipv4: None,
             age_key: None,

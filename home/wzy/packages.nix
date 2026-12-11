@@ -1,28 +1,17 @@
 { pkgs, ... }:
 {
+  # core 层包：终端、CLI、开发工具。GUI/媒体包在 desktop-packages.nix。
   home.packages = with pkgs; [
     # 终端与 CLI
-    kitty
     gh
     libsecret # secret-tool：gnome-keyring 统一密钥存取
     fd
     ripgrep
-    cava
     fastfetch
     imagemagick
     resvg
-
-    # 浏览器 / 媒体 / 文件
-    chromium
-    showtime # GNOME 的新视频播放器（GTK4/libadwaita）
-    amberol # GNOME Circle 音乐播放器
     yt-dlp # B站 / YouTube 等视频下载（合并音视频用系统 ffmpeg）
     deno # yt-dlp 处理 YouTube JS challenge 的运行时
-    loupe
-    seahorse # gnome-keyring 图形管理（密码和密钥）
-    ffmpegthumbnailer # 视频缩略图（dux-files / 其他文件管理器）
-    obsidian
-    # vscode 由 continue.nix 安装包装版（启动时从 keyring 注入 DeepSeek key）
 
     # 开发工具链
     rustup

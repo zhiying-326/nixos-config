@@ -55,7 +55,8 @@ def send(keys, wait=0.25):
 
 drain(0.8)                      # Disk screen (cards + transport badges)
 send("\r")                      # select /dev/vda -> Encrypt
-send("\r")                      # keep encrypt=true -> Hostname
+send("\r")                      # keep encrypt=true -> Profile
+send("\r")                      # keep desktop=true -> Hostname
 send("\r")                      # accept wujie14 -> Mesh
 send("\r")                      # keep mesh=false -> LuksPass
 for _ in range(3):              # Luks / Wzy / Root passwords

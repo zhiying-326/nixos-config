@@ -31,10 +31,11 @@ nh os switch            # 或 sudo nixos-rebuild switch --flake .#wujie14
 curl -fsSL https://zhiying-326.github.io/nix | sudo bash
 ```
 
-TUI 依次选择目标整盘 → LUKS → 是否 mesh → hostname → age key / EasyTier
-静态 IPv4 → 密码 → 汇总确认。安装器会生成 `hosts/<hostname>/`（模板副本 +
-`settings.nix` + `hardware-report.json`），安装 `#<hostname>`，并把 repo
-复制到目标 `/home/wzy/nixos-config`（`INSTALLER_EXPORT_HOME=0` 可关闭）。
+TUI 依次选择目标整盘 → LUKS → 是否桌面（desktop/headless）→ 是否 mesh →
+hostname → age key / EasyTier 静态 IPv4 → 密码 → 汇总确认。安装器会生成
+`hosts/<hostname>/`（模板副本 + `settings.nix` + `profile.nix` +
+`hardware-report.json`），安装 `#<hostname>`，并把 repo 复制到目标
+`/home/wzy/nixos-config`（`INSTALLER_EXPORT_HOME=0` 可关闭）。
 
 > claude-code 从 downloads.claude.ai 下载（大陆直连 403，HK 出口也被封）：
 > 旁路由需让 claude.ai/anthropic.com 走 JP/US/SG 节点（OpenClash 规则已配好，
@@ -94,9 +95,10 @@ installer/bin/loom             # 随仓库携带的静态 musl 二进制
 hosts/
   wujie14/                     # 已提交的真机配置（安装器生成后转入 repo 工作流）
   template/                    # 安装器 host 模板（不直接作为 flake host）
-  <hostname>/                  # 安装器生成并提交的配置（settings + hardware-report）
+  <hostname>/                  # 安装器生成并提交的配置（settings + profile + hardware-report）
 profiles/
-  desktop.nix                  # niri / Dux / 输入法 / 字体
+  desktop.nix                  # niri / Dux / 输入法 / 字体 + HM 桌面层
+  headless.nix                 # 无桌面 profile（预留无头配置）
   mesh.nix                     # mihomo + EasyTier
 modules/
   installer.nix                # 安装器契约（options/断言/mesh 推导，mkHost 统一导入）
@@ -114,6 +116,10 @@ secrets/
   easytier-network.env.age     # 加密后的 EasyTier 网络名/密码
   github-token.age             # 加密后的 GitHub token（nix access-tokens）
 home/wzy/                      # home-manager 用户配置
+  default.nix                  # core 层：CLI/开发/AI 工具
+  desktop.nix                  # 桌面层：niri/kitty/DMS/输入法/GTK/mime
+  packages.nix                 # core 包
+  desktop-packages.nix         # 桌面 GUI/媒体包
   files/                       # niri/kitty/fcitx5/nvim/DMS/zsh 等种子或静态配置
 docs/install-real-hardware.md  # 真机安装步骤（Loom）与安装后指南
 docs/installer-design.md       # 安装器设计 + 历史实现记录

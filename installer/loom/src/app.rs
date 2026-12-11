@@ -1,8 +1,9 @@
 //! Wizard state machine: a linear, conditional question flow that mirrors
 //! the gum `tui.sh`, then hands the terminal to the backend for the install.
 //!
-//! Screens: Disk -> Encrypt -> Hostname -> Mesh -> [AgeKey -> MeshIpv4] ->
-//! [LuksPass] -> WzyPass -> RootPass -> Summary -> (install) -> Done.
+//! Screens: Disk -> Encrypt -> Profile -> Hostname -> Mesh ->
+//! [AgeKey -> MeshIpv4] -> [LuksPass] -> WzyPass -> RootPass -> Summary ->
+//! (install) -> Done.
 //!
 //! The frontend does format-level validation (hostname/CIDR shape, non-empty,
 //! password match); the backend `validate` is authoritative for environment
@@ -30,6 +31,7 @@ use crate::backend::{
 pub enum Screen {
     Disk,
     Encrypt,
+    Profile,
     Hostname,
     Mesh,
     AgeKey,
@@ -86,7 +88,7 @@ impl Stage {
 pub fn stage_of(screen: Screen) -> Option<Stage> {
     match screen {
         Screen::Disk => Some(Stage::Disk),
-        Screen::Encrypt | Screen::Mesh => Some(Stage::Options),
+        Screen::Encrypt | Screen::Profile | Screen::Mesh => Some(Stage::Options),
         Screen::Hostname | Screen::AgeKey | Screen::MeshIpv4 => Some(Stage::Identity),
         Screen::LuksPass | Screen::WzyPass | Screen::RootPass => Some(Stage::Security),
         Screen::Summary => Some(Stage::Review),
@@ -151,6 +153,8 @@ pub fn repeat_matches(first: &str, repeat: &str) -> bool {
 pub struct Answers {
     pub disk: String,
     pub encrypt: bool,
+    /// true = desktop profile, false = headless.
+    pub desktop: bool,
     pub hostname: String,
     pub mesh: bool,
     pub mesh_ipv4: String,
@@ -165,6 +169,7 @@ impl Default for Answers {
         Self {
             disk: String::new(),
             encrypt: true,
+            desktop: true,
             hostname: "wujie14".into(),
             mesh: false,
             mesh_ipv4: String::new(),
@@ -404,7 +409,7 @@ impl App {
     /// Visible screens given the current answers (conditional steps included).
     fn visible_screens(&self) -> Vec<Screen> {
         use Screen::*;
-        let mut v = vec![Disk, Encrypt, Hostname, Mesh];
+        let mut v = vec![Disk, Encrypt, Profile, Hostname, Mesh];
         if self.answers.mesh {
             v.push(AgeKey);
             v.push(MeshIpv4);
@@ -625,6 +630,11 @@ impl App {
             disk: a.disk.clone(),
             encrypt: a.encrypt,
             hostname: a.hostname.clone(),
+            profile: if a.desktop {
+                "desktop".into()
+            } else {
+                "headless".into()
+            },
             mesh: a.mesh,
             mesh_ipv4: if a.mesh {
                 Some(a.mesh_ipv4.clone())
@@ -842,6 +852,7 @@ impl App {
         match self.screen {
             Screen::Disk => self.on_disk(key.code),
             Screen::Encrypt => self.on_toggle(key.code, ToggleTarget::Encrypt),
+            Screen::Profile => self.on_toggle(key.code, ToggleTarget::Profile),
             Screen::Mesh => self.on_toggle(key.code, ToggleTarget::Mesh),
             Screen::Hostname | Screen::AgeKey | Screen::MeshIpv4 => self.on_text(key),
             Screen::LuksPass | Screen::WzyPass | Screen::RootPass => self.on_password(key),
@@ -905,6 +916,7 @@ impl App {
     fn on_toggle(&mut self, code: KeyCode, target: ToggleTarget) {
         let val = match target {
             ToggleTarget::Encrypt => &mut self.answers.encrypt,
+            ToggleTarget::Profile => &mut self.answers.desktop,
             ToggleTarget::Mesh => &mut self.answers.mesh,
         };
         match code {
@@ -1165,6 +1177,7 @@ impl App {
 
 enum ToggleTarget {
     Encrypt,
+    Profile,
     Mesh,
 }
 
@@ -1273,6 +1286,7 @@ mod tests {
     fn stage_mapping() {
         assert_eq!(stage_of(Screen::Disk), Some(Stage::Disk));
         assert_eq!(stage_of(Screen::Encrypt), Some(Stage::Options));
+        assert_eq!(stage_of(Screen::Profile), Some(Stage::Options));
         assert_eq!(stage_of(Screen::Mesh), Some(Stage::Options));
         assert_eq!(stage_of(Screen::Hostname), Some(Stage::Identity));
         assert_eq!(stage_of(Screen::AgeKey), Some(Stage::Identity));

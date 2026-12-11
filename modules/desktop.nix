@@ -32,6 +32,27 @@ let
 in
 {
   # ---------------------------------------------------------------------------
+  # 桌面会话环境 / Qt
+  # ---------------------------------------------------------------------------
+  environment.sessionVariables = {
+    TERMINAL = "kitty";
+    BROWSER = "chromium";
+    NIXOS_OZONE_WL = "1";
+
+    # Dux Shell 检测该变量后会用 qtengine 应用动态主题
+    QT_QPA_PLATFORMTHEME = "qtengine";
+    QT_QPA_PLATFORMTHEME_QT6 = "qtengine";
+
+    # 让 gsettings 找到 gsettings-desktop-schemas（DMS 用它读写图标/GTK 设置）
+    XDG_DATA_DIRS = [
+      "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}"
+    ];
+  };
+
+  # 让系统 profile 中的 Qt 插件（qtengine、输入法等）进入 QT_PLUGIN_PATH
+  qt.enable = true;
+
+  # ---------------------------------------------------------------------------
   # Niri（系统级会话注册）
   # ---------------------------------------------------------------------------
   programs.niri.enable = true;
@@ -113,16 +134,8 @@ in
   # ---------------------------------------------------------------------------
   # 登录密钥环
   # ---------------------------------------------------------------------------
-  # keyring 在图形登录时自动解锁，这里不需要额外配置：
-  # services.gnome.gnome-keyring.enable 会自己设
-  # security.pam.services.login.enableGnomeKeyring = true（见 nixpkgs
-  # nixos/modules/services/desktops/gnome/gnome-keyring.nix），而 greetd 的四个
-  # PAM 栈都是 substack/include `login`，规则直接继承，日志里真实登录也是
-  # pam_unix(greetd:session)。
-  # 反例（勿踩）：不要挂到 security.pam.services.dms-greeter 上。greetd 的 toml
-  # 没设 [general] service，默认用 `greetd` 这个栈，dms-greeter 那段根本不会被
-  # 调用（pam_unix(dms-greeter:…) 在 journal 里一次都不出现）。
-  services.gnome.gnome-keyring.enable = true;
+  # 由 modules/system.nix 在 core 层启用：claude/pi 的 apiKeyHelper 依赖
+  # secret-tool，headless 主机同样需要 keyring 服务。
 
   # ---------------------------------------------------------------------------
   # 输入法
@@ -145,6 +158,38 @@ in
         qt6Packages.fcitx5-configtool
       ];
     };
+  };
+
+  # ---------------------------------------------------------------------------
+  # 音频 / 电源 / 外设 / 存储
+  # ---------------------------------------------------------------------------
+  services.pipewire = {
+    enable = true;
+    alsa.enable = true;
+    pulse.enable = true;
+  };
+  services.pulseaudio.enable = false;
+  security.rtkit.enable = true;
+
+  hardware.bluetooth = {
+    enable = true;
+    powerOnBoot = true;
+  };
+
+  services.upower.enable = true;
+  services.power-profiles-daemon.enable = true;
+
+  services.gvfs.enable = true;
+  services.udisks2.enable = true;
+
+  programs.dconf.enable = true;
+
+  # sched_ext 桌面调度器（lavd 面向交互延迟，内核 ≥6.12，latest 满足）。
+  # BPF 调度器异常时内核会自动回退默认 CFS；不想要时改 enable = false。
+  # 运行状态：scxctl get / journalctl -u scx_loader。
+  services.scx-loader = {
+    enable = true;
+    config.default_sched = "scx_lavd";
   };
 
   # ---------------------------------------------------------------------------
@@ -200,6 +245,15 @@ in
     # GIO/Nautilus 通过 org.gnome.desktop.default-applications.terminal
     # 调用 xdg-terminal-exec 来启动 Terminal=true 应用；提供这个二进制。
     xdg-terminal-exec
+
+    # DMS / 桌面工具依赖
+    glib
+    gsettings-desktop-schemas
+    cups-pk-helper # DMS 系统检查：打印机管理（可选功能）
+    qt6.qtbase # qmake6/qtpaths6：供 dms doctor 核实 qtengine (Qt6) 平台插件
+    libva-utils
+    vulkan-tools
+    mesa-demos
 
     # GTK 主题 / 图标
     adw-gtk3

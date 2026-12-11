@@ -11,7 +11,7 @@
     ./hardware.nix
     ./disk.nix
     ./settings.nix
-    ../../profiles/desktop.nix
+    ./profile.nix
     ../../modules/ssh-keys.nix
   ];
 

@@ -68,28 +68,11 @@
     "vscode-deepseek" # continue.nix 里包装过的 vscode
   ];
 
-  # 国内下载 Node / Rust 工具链使用的镜像（与 Arch 上保持一致）
+  # 桌面会话相关的 TERMINAL/BROWSER/Qt/XDG_DATA_DIRS 在 modules/desktop.nix。
   environment.sessionVariables = {
     EDITOR = "nvim";
     VISUAL = "nvim";
-    TERMINAL = "kitty";
-    BROWSER = "chromium";
-    NIXOS_OZONE_WL = "1";
-
-    # Dux Shell 检测该变量后会用 qtengine 应用动态主题
-    QT_QPA_PLATFORMTHEME = "qtengine";
-    QT_QPA_PLATFORMTHEME_QT6 = "qtengine";
-
-    # Claude Code 的密钥存 gnome-keyring，经 apiKeyHelper 动态读取（见 home/wzy/claude.nix）
-
-    # 让 gsettings 找到 gsettings-desktop-schemas（DMS 用它读写图标/GTK 设置）
-    XDG_DATA_DIRS = [
-      "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}"
-    ];
   };
-
-  # 让系统 profile 中的 Qt 插件（qtengine、输入法等）进入 QT_PLUGIN_PATH
-  qt.enable = true;
 
   # ---------------------------------------------------------------------------
   # 本地化
@@ -138,14 +121,6 @@
     enableUserSlices = true;
   };
 
-  # sched_ext 桌面调度器（lavd 面向交互延迟，内核 ≥6.12，latest 满足）。
-  # BPF 调度器异常时内核会自动回退默认 CFS；不想要时改 enable = false。
-  # 运行状态：scxctl get / journalctl -u scx_loader。
-  services.scx-loader = {
-    enable = true;
-    config.default_sched = "scx_lavd";
-  };
-
   services.fstrim.enable = true;
 
   # /var/log 是独立 btrfs 子卷；限制 journal 体积，防止异常服务刷爆日志盘
@@ -166,28 +141,10 @@
   # 需放宽反向路径过滤，否则部分流量被 nftables 丢弃。
   networking.firewall.checkReversePath = "loose";
 
-  hardware.bluetooth = {
-    enable = true;
-    powerOnBoot = true;
-  };
-
   # ---------------------------------------------------------------------------
-  # 音频 / 电源 / 外设
+  # 固件
   # ---------------------------------------------------------------------------
-  services.pipewire = {
-    enable = true;
-    alsa.enable = true;
-    pulse.enable = true;
-  };
-  services.pulseaudio.enable = false;
-  security.rtkit.enable = true;
-
-  services.upower.enable = true;
-  services.power-profiles-daemon.enable = true;
   services.fwupd.enable = true;
-
-  services.gvfs.enable = true;
-  services.udisks2.enable = true;
 
   # ---------------------------------------------------------------------------
   # 用户
@@ -196,7 +153,17 @@
   users.defaultUserShell = pkgs.zsh;
 
   programs.nix-ld.enable = true;
-  programs.dconf.enable = true;
+
+  # 登录密钥环：claude/pi 的 apiKeyHelper 通过 secret-tool 取 key。
+  # 图形登录时自动解锁：gnome-keyring 模块会设
+  # security.pam.services.login.enableGnomeKeyring = true，而 greetd 的四个
+  # PAM 栈都是 substack/include `login`，规则直接继承，日志里真实登录也是
+  # pam_unix(greetd:session)。
+  # 反例（勿踩）：不要挂到 security.pam.services.dms-greeter 上。greetd 的 toml
+  # 没设 [general] service，默认用 `greetd` 这个栈，dms-greeter 那段根本不会被
+  # 调用（pam_unix(dms-greeter:…) 在 journal 里一次都不出现）。
+  # headless 主机没有图形登录，需要自行启动/解锁 keyring，或改用环境变量。
+  services.gnome.gnome-keyring.enable = true;
 
   users.users.wzy = {
     isNormalUser = true;

@@ -71,6 +71,7 @@ fn is_install_flag(arg: &str) -> bool {
             | "--disk"
             | "--hostname"
             | "--encrypt"
+            | "--profile"
             | "--mesh"
             | "--mesh-ipv4"
             | "--age-key"

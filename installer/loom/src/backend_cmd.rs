@@ -132,6 +132,7 @@ fn validate_config(config: &Value) -> Result<Value> {
         Some(value) => jq_string(value),
         None => "false".to_string(),
     };
+    let profile = jq_field(config, "profile").unwrap_or_else(|| "desktop".to_string());
     let mesh_ipv4 = jq_field(config, "meshIpv4");
     let age_key = jq_field(config, "ageKey");
 
@@ -147,6 +148,9 @@ fn validate_config(config: &Value) -> Result<Value> {
     }
     if !matches!(mesh.as_str(), "true" | "false") {
         errors.push(validation_error("mesh", "must be true/false"));
+    }
+    if !matches!(profile.as_str(), "desktop" | "headless") {
+        errors.push(validation_error("profile", "must be desktop or headless"));
     }
     if let Err(msg) = validate_disk(disk.as_deref()) {
         errors.push(validation_error("disk", &msg));

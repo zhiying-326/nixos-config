@@ -5,9 +5,6 @@
     git
     neovim
 
-    # DMS / 桌面工具通过 gsettings 读写 GTK 图标主题、字体等设置
-    glib
-    gsettings-desktop-schemas
     wget
     curl
 
@@ -18,9 +15,6 @@
     lm_sensors
     smartmontools
     nvme-cli
-
-    cups-pk-helper # DMS 系统检查：打印机管理（可选功能）
-    qt6.qtbase # qmake6/qtpaths6：供 dms doctor 核实 qtengine (Qt6) 平台插件
 
     btrfs-progs
     cryptsetup
@@ -44,9 +38,6 @@
     bc
 
     ffmpeg
-    libva-utils
-    vulkan-tools
-    mesa-demos
 
     iw
     ethtool

@@ -75,6 +75,7 @@ struct Answers {
     disk: String,
     encrypt: bool,
     hostname: String,
+    profile: String,
     mesh: bool,
     mesh_ipv4: String,
     age_key: String,
@@ -93,6 +94,7 @@ impl Answers {
         let mut disk = None;
         let mut hostname = None;
         let mut encrypt = None;
+        let mut profile = None;
         let mut mesh = None;
         let mut mesh_ipv4 = None;
         let mut age_key = None;
@@ -113,6 +115,7 @@ impl Answers {
                     let value = next_value(&mut it, "--encrypt")?;
                     encrypt = Some(norm_bool(value)?);
                 }
+                "--profile" => profile = Some(next_value(&mut it, "--profile")?),
                 "--mesh" => {
                     let value = next_value(&mut it, "--mesh")?;
                     mesh = Some(norm_bool(value)?);
@@ -131,6 +134,7 @@ impl Answers {
             disk: String::new(),
             encrypt: true,
             hostname: "wujie14".to_string(),
+            profile: "desktop".to_string(),
             mesh: false,
             mesh_ipv4: String::new(),
             age_key: String::new(),
@@ -159,6 +163,7 @@ impl Answers {
                 Some(v) => norm_bool(&jq_string(v))?,
                 None => true,
             };
+            answers.profile = field(&value, "profile").unwrap_or_else(|| "desktop".to_string());
             answers.mesh = match value.get("mesh") {
                 Some(v) => norm_bool(&jq_string(v))?,
                 None => false,
@@ -176,6 +181,9 @@ impl Answers {
         }
         if let Some(v) = encrypt {
             answers.encrypt = v;
+        }
+        if let Some(v) = profile {
+            answers.profile = v.to_string();
         }
         if let Some(v) = mesh {
             answers.mesh = v;
@@ -195,6 +203,59 @@ impl Answers {
         }
         Ok(answers)
     }
+}
+
+fn profile_content(profile: &str) -> Result<String> {
+    let target = match profile {
+        "desktop" => "../../profiles/desktop.nix",
+        "headless" => "../../profiles/headless.nix",
+        other => bail!("invalid profile: {other} (expected desktop or headless)"),
+    };
+    Ok(format!(
+        "# 由 NixOS 交互式安装器生成（{}）。\n# 静态导入配置档；与 settings.nix 的 installer.profile 保持一致。\n{{ ... }}:\n{{\n  imports = [ {} ];\n}}\n",
+        rfc3339_now(),
+        target
+    ))
+}
+
+fn settings_content(a: &Answers, with_keyfile: bool) -> String {
+    let mesh_import = if a.mesh {
+        "  imports = [ ../../profiles/mesh.nix ];\n\n"
+    } else {
+        ""
+    };
+    let mesh_ipv4 = if a.mesh {
+        format!("\n    meshIpv4 = \"{}\";", a.mesh_ipv4)
+    } else {
+        String::new()
+    };
+    let keyfile = if with_keyfile && a.encrypt {
+        format!("\n    luksKeyFile = \"{LUKS_KEYFILE}\";")
+    } else {
+        String::new()
+    };
+    format!(
+        "# 由 NixOS 交互式安装器生成（{}）。不含密码与 age key 内容。
+# 重新安装会覆盖；日常修改请直接编辑本文件后 nixos-rebuild。
+{{ ... }}:
+{{
+{mesh_import}  networking.hostName = \"{}\";
+
+  installer = {{
+    disk = \"{}\";
+    encrypt = {};
+    profile = \"{}\";
+    mesh = {};{mesh_ipv4}{keyfile}
+  }};
+}}
+",
+        rfc3339_now(),
+        a.hostname,
+        a.disk,
+        a.encrypt,
+        a.profile,
+        a.mesh
+    )
 }
 
 fn next_value<'a>(it: &mut std::slice::Iter<'a, String>, flag: &str) -> Result<&'a str> {
@@ -403,6 +464,7 @@ impl Installer {
         self.copy_src()?;
         let host_dir = workdir.join("hosts").join(&self.answers.hostname);
         self.make_host_dir(&host_dir)?;
+        self.write_profile(&host_dir.join("profile.nix"))?;
         self.write_settings(&host_dir.join("settings.nix"), true)?;
         self.step_done("prepare")?;
 
@@ -846,11 +908,15 @@ impl Installer {
     fn validate_answers(&mut self) -> Result<()> {
         let hostname = self.answers.hostname.clone();
         let disk = self.answers.disk.clone();
+        let profile = self.answers.profile.clone();
         let mesh = self.answers.mesh;
         let mesh_ipv4 = self.answers.mesh_ipv4.clone();
         let encrypt = self.answers.encrypt;
         if !hostname_valid(&hostname) {
             bail!("invalid hostname: {hostname}");
+        }
+        if !matches!(profile.as_str(), "desktop" | "headless") {
+            bail!("invalid profile: {profile} (expected desktop or headless)");
         }
         if let Err(msg) = validate_disk(Some(&disk)) {
             bail!("{msg}");
@@ -976,7 +1042,7 @@ impl Installer {
         }
         let _ = fs::remove_dir_all(dest);
         fs::create_dir_all(dest)?;
-        for name in ["default.nix", "hardware.nix", "disk.nix"] {
+        for name in ["default.nix", "hardware.nix", "disk.nix", "profile.nix"] {
             let status = Command::new("cp")
                 .arg("-a")
                 .arg(template.join(name))
@@ -989,43 +1055,17 @@ impl Installer {
         Ok(())
     }
 
-    fn write_settings(&mut self, dest: &Path, with_keyfile: bool) -> Result<()> {
-        let a = &self.answers;
-        let mesh_import = if a.mesh {
-            "  imports = [ ../../profiles/mesh.nix ];\n\n"
-        } else {
-            ""
-        };
-        let mesh_ipv4 = if a.mesh {
-            format!("\n    meshIpv4 = \"{}\";", a.mesh_ipv4)
-        } else {
-            String::new()
-        };
-        let keyfile = if with_keyfile && a.encrypt {
-            format!("\n    luksKeyFile = \"{LUKS_KEYFILE}\";")
-        } else {
-            String::new()
-        };
-        let content = format!(
-            "# 由 NixOS 交互式安装器生成（{}）。不含密码与 age key 内容。
-# 重新安装会覆盖；日常修改请直接编辑本文件后 nixos-rebuild。
-{{ ... }}:
-{{
-{mesh_import}  networking.hostName = \"{}\";
+    /// 生成静态 profile 导入（不做 config 依赖的条件 import，避免求值递归）。
+    fn write_profile(&self, dest: &Path) -> Result<()> {
+        let content = profile_content(&self.answers.profile)?;
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(dest, content).with_context(|| format!("write {}", dest.display()))
+    }
 
-  installer = {{
-    disk = \"{}\";
-    encrypt = {};
-    mesh = {};{mesh_ipv4}{keyfile}
-  }};
-}}
-",
-            rfc3339_now(),
-            a.hostname,
-            a.disk,
-            a.encrypt,
-            a.mesh
-        );
+    fn write_settings(&self, dest: &Path, with_keyfile: bool) -> Result<()> {
+        let content = settings_content(&self.answers, with_keyfile);
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -1613,6 +1653,7 @@ fn print_help() {
     println!("  --backend PATH  TUI backend executable (default: $LOOM_BACKEND or");
     println!("                  ~/nixos-config/installer/bin/loom)");
     println!("  --config FILE   unattended install (see installer/example-config.json)");
+    println!("  --profile NAME  desktop (default) or headless");
     println!("  --dry-run       evaluate only; no disk changes");
     println!("  --progress      emit JSONL events on stdout");
     println!("  -V, --version   print version");
@@ -1639,6 +1680,35 @@ mod tests {
             assert_eq!(norm_bool(value).unwrap(), want, "{value}");
         }
         assert!(norm_bool("maybe").is_err());
+    }
+
+    #[test]
+    fn generated_settings_and_profile_track_profile() {
+        let a = Answers {
+            disk: "/dev/disk/by-id/nvme-TEST".into(),
+            encrypt: true,
+            hostname: "host".into(),
+            profile: "headless".into(),
+            mesh: true,
+            mesh_ipv4: "10.126.126.9/24".into(),
+            age_key: "/run/nixos-installer/age.key".into(),
+            confirm: "ERASE".into(),
+            dry_run: true,
+            progress: false,
+            yes_erase: true,
+            log: PathBuf::from("/tmp/loom.log"),
+            src: PathBuf::from("/tmp/src"),
+            export_home: false,
+        };
+        let settings = settings_content(&a, false);
+        assert!(settings.contains("profile = \"headless\";"), "{settings}");
+        assert!(
+            settings.contains("imports = [ ../../profiles/mesh.nix ];"),
+            "{settings}"
+        );
+        let profile = profile_content(&a.profile).unwrap();
+        assert!(profile.contains("../../profiles/headless.nix"), "{profile}");
+        assert!(profile_content("bogus").is_err());
     }
 
     #[test]

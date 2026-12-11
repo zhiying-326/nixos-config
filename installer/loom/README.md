@@ -83,6 +83,8 @@ v1.3：运行中的步骤内按 **fetch/build 两阶段**持续发 `progress` �
 Summary 页后台线程跑 preflight（与安装同样的 mpsc 模式）：fatal 失败红色并阻止安装，
 memory 不足仅黄色警告；`r` 重跑校验 + 环境检查，`d` 切换 dry-run（免 ERASE 确认），
 `e` 导出答案 JSON（`loom-answers-<hostname>.json`，不含密码，可 `loom --config` 无人值守重跑）。
+问卷含 disk / encrypt / **profile（desktop|headless）** / hostname / mesh；profile 同时写入
+`settings.nix` 的 `installer.profile` 和静态导入 `hosts/<name>/profile.nix`。
 
 ## 运行
 

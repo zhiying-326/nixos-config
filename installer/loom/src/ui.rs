@@ -137,6 +137,16 @@ fn render_body(frame: &mut Frame, area: Rect, app: &App) {
                 "Recommended — protects your data if the machine is lost.",
             ],
         ),
+        Screen::Profile => render_toggle(
+            frame,
+            area,
+            "Install the desktop environment?",
+            app.answers.desktop,
+            [
+                "Desktop: niri + Dux Shell + input method + GUI apps.",
+                "Headless: CLI/ops base only; no graphical session.",
+            ],
+        ),
         Screen::Mesh => render_toggle(
             frame,
             area,
@@ -484,7 +494,12 @@ fn render_summary(frame: &mut Frame, area: Rect, app: &App) {
     .areas(area);
 
     // Review card: one line per section, then validation status.
-    let profile = if a.mesh { "desktop + mesh" } else { "desktop" };
+    let profile = match (a.desktop, a.mesh) {
+        (true, true) => "desktop + mesh",
+        (true, false) => "desktop",
+        (false, true) => "headless + mesh",
+        (false, false) => "headless",
+    };
     let value = Style::default().fg(Color::White);
     let section = |label: &str, text: String| {
         Line::from(vec![
@@ -1018,7 +1033,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
     } else {
         let tokens: Vec<(&str, &str)> = match app.screen {
             Screen::Disk => vec![("↑/↓", "select"), ("Enter", "confirm")],
-            Screen::Encrypt | Screen::Mesh => {
+            Screen::Encrypt | Screen::Profile | Screen::Mesh => {
                 vec![
                     ("←/→", "toggle"),
                     ("y/n", "set"),
