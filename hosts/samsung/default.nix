@@ -1,6 +1,6 @@
 { lib, config, ... }:
 {
-  # hosts/samsung：三星老机器的无头配置。安装时由 loom 从 hosts/_template
+  # hosts/samsung：三星老机器的无头配置。安装时由 loom 从 hosts/0_template
   # 复制 default/hardware/disk，并生成该目录下的 settings.nix、profile.nix
   # 与 hardware-report.json。已转入 repo 工作流：NH_FLAKE 指向 ~/nixos-config，
   # 改动后直接 nh os switch，不再先 rsync 到 /etc/nixos。

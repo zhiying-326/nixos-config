@@ -125,7 +125,7 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    `/mnt/etc/nixos` →（mesh）复制 age key → `nixos-install` → `chpasswd` → umount。
 5. 重启，UEFI 启动菜单选 `Linux Boot Manager`/`NixOS`，输 LUKS 密码，登录 `wzy`。
 
-> **重装本机（hostname 仍填 `wujie14`）**：安装器会用 `hosts/_template` 覆盖
+> **重装本机（hostname 仍填 `wujie14`）**：安装器会用 `hosts/0_template` 覆盖
 > `hosts/wujie14/` 的 `default.nix`/`hardware.nix`/`disk.nix`（含注释），并重新
 > 生成 `settings.nix`/`hardware-report.json`——这是文档化的正常流程，磁盘布局
 > 不变（同为 disko 的 `disk-main-ESP`/`disk-main-root`）。首启后
@@ -157,7 +157,7 @@ mount -o remount,size=10G /nix/.rw-store
 ```
 
 装的是 `<hostname>` 主机，配置在目标盘 `/etc/nixos/hosts/<hostname>`；生成目录里
-的 `default.nix`/`hardware.nix`/`disk.nix` 来自 `hosts/_template` 模板，`settings.nix`
+的 `default.nix`/`hardware.nix`/`disk.nix` 来自 `hosts/0_template` 模板，`settings.nix`
 和 `hardware-report.json` 是现场生成。`NH_FLAKE` 已覆盖为
 `/etc/nixos#<hostname>`，日后升级：
 
@@ -351,7 +351,7 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    --exclude='.direnv' --exclude='result*' ~/nixos-config/ /etc/nixos/`
    后 `nh os switch`，再开新终端。此后直接改仓库 → `nh os switch` →
    commit/push，不再 rsync；新文件须先 `git add` 才被 git flake 看见，
-   `/etc/nixos` 留作已知良好备份。安装器模板（`hosts/_template`）不改，
+   `/etc/nixos` 留作已知良好备份。安装器模板（`hosts/0_template`）不改，
    新装机仍默认 `/etc/nixos`。
 
 ## 清盘范围与双系统
