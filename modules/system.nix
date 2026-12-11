@@ -136,7 +136,7 @@
       esac
       for tty in /dev/tty[1-9] /dev/tty[1-5][0-9] /dev/tty6[0-3]; do
         [ -c "$tty" ] || continue
-        if ! ${pkgs.kbd}/bin/setfont -C "$tty" -d /etc/kbd/consolefonts "$font"; then
+        if ! ${pkgs.kbd}/bin/setfont -C "$tty" "/etc/kbd/consolefonts/$font.psf.gz"; then
           echo "console-font: setfont failed on $tty (font=$font)" >&2
         fi
       done
