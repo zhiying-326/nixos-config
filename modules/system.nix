@@ -87,6 +87,55 @@
   console.useXkbConfig = true;
   services.xserver.xkb.layout = "us";
 
+  # TTY 控制台字体：fonts.packages 只服务 fontconfig/GUI；虚拟控制台走
+  # console.*。按 framebuffer 宽度自动选 Terminus bold 字号（1080p → 122b，
+  # 2.5K/4K → 132b），避免一台机器写死字号。
+  console.packages = [ pkgs.terminus_font ];
+  systemd.services.console-font = {
+    description = "Select Terminus console font by framebuffer width";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "systemd-vconsole-setup.service" ];
+    before = [ "getty.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    script = ''
+      res=""
+      if [ -r /sys/class/graphics/fb0/virtual_size ]; then
+        read -r res < /sys/class/graphics/fb0/virtual_size || true
+      fi
+      if [ -z "$res" ]; then
+        for f in /sys/class/drm/card*-*/modes; do
+          [ -r "$f" ] || continue
+          read -r res < "$f" || true
+          [ -n "$res" ] && break
+        done
+      fi
+      width=''${res%%[x,]*}
+      case "$width" in
+        "" | *[!0-9]*)
+          font=ter-122b
+          ;;
+        *)
+          if [ "$width" -ge 2560 ]; then
+            font=ter-132b
+          elif [ "$width" -ge 1920 ]; then
+            font=ter-122b
+          elif [ "$width" -ge 1280 ]; then
+            font=ter-120b
+          else
+            font=ter-116b
+          fi
+          ;;
+      esac
+      for tty in /dev/tty[1-9] /dev/tty[1-5][0-9] /dev/tty6[0-3]; do
+        [ -c "$tty" ] || continue
+        ${pkgs.kbd}/bin/setfont -C "$tty" -d /etc/kbd/consolefonts "$font" 2>/dev/null || true
+      done
+    '';
+  };
+
   # ---------------------------------------------------------------------------
   # 内存 / 磁盘维护
   # ---------------------------------------------------------------------------
