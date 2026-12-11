@@ -66,6 +66,7 @@
               home-manager.backupFileExtension = "hm-backup";
               home-manager.users.wzy = import ./home/wzy;
             }
+            ./modules/installer.nix
             ./modules/system.nix
             ./modules/packages.nix
             ./modules/virtualisation.nix

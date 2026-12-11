@@ -198,7 +198,7 @@ installer/
   test-frontend.sh                 # install.sh 分派回归
   test-backend.sh                  # 后端协议回归
 hosts/template/                   # 模板（不直接作为 flake host）
-  default.nix                      # 模板：desktop + ssh-keys + installer.* 选项
+  default.nix                      # 模板：desktop + ssh-keys + stateVersion/NH_FLAKE
   hardware.nix                     # hardware.facter.reportPath（nixpkgs 内置模块）
   disk.nix                         # 参数化磁盘布局（LUKS 可选）
 hosts/<hostname>/                  # 安装时生成并提交的真机配置
@@ -207,6 +207,7 @@ hosts/<hostname>/                  # 安装时生成并提交的真机配置
   disk.nix                         # 模板副本
   hardware-report.json             # nixos-facter 现场生成
   settings.nix                     # hostname/disk/encrypt/mesh（无密码/key）
+modules/installer.nix              # installer.* 契约（options/断言/mesh 推导，mkHost 统一导入）
 modules/ssh-keys.nix               # wujie14 与生成的 host 共用 SSH 公钥/策略
 docs/installer-design.md
 ```
@@ -302,6 +303,9 @@ nix develop .#installer -c ./installer/tui.sh
 - 固定 SSH authorized keys
 - 固定 systemd-boot
 - 固定 btrfs 子卷布局
+
+`installer.*` 选项、断言与 mesh 推导不随模板复制：由 `flake.nix` 的 `mkHost`
+统一导入 `modules/installer.nix`，所有 host 共享同一份契约。
 
 可变部分全部来自该目录的 `settings.nix`：
 

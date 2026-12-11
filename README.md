@@ -99,6 +99,7 @@ profiles/
   desktop.nix                  # niri / Dux / 输入法 / 字体
   mesh.nix                     # mihomo + EasyTier
 modules/
+  installer.nix                # 安装器契约（options/断言/mesh 推导，mkHost 统一导入）
   system.nix                   # Nix、本地化、网络、音频、用户、zram
   ssh-keys.nix                 # SSH 公钥（wujie14 与安装器目标机共用）
   secrets.nix                  # age 身份路径 + agenix secret 声明
