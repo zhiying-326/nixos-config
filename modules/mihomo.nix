@@ -24,6 +24,10 @@
     serviceConfig = {
       AmbientCapabilities = [ "CAP_NET_RAW" ];
       CapabilityBoundingSet = [ "CAP_NET_RAW" ];
+      # 首启/手动联网前 geodata 下载失败会 exit 1；联网后自动重试，
+      # 而不是停在 failed。10s 间隔不会触发 systemd 默认 start limit。
+      Restart = "on-failure";
+      RestartSec = "10s";
     };
     # 重新加密 secrets/mihomo-config.yaml.age 后自动重启
     restartTriggers = [ config.age.secrets.mihomo-config.file ];
