@@ -812,7 +812,7 @@
         "fpu_exception": false,
         "cpuid_level": 22,
         "write_protect": false,
-        "tlb_size": 3469,
+        "tlb_size": 8603,
         "clflush_size": 64,
         "cache_alignment": 64,
         "address_sizes": {
@@ -1006,7 +1006,7 @@
         "model": "Disk",
         "sysfs_id": "/class/block/zram0",
         "unix_device_names": [
-          "/dev/disk/by-uuid/807de217-a9a2-49c5-83e6-b4d3c361ae43",
+          "/dev/disk/by-uuid/861a65f8-98e7-41e6-bb0d-781a0fe3526b",
           "/dev/zram0"
         ],
         "resources": [
