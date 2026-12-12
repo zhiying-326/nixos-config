@@ -9,4 +9,13 @@
       message = "profiles/headless.nix 已导入，但 installer.profile != \"headless\"；请同步 hosts/<name>/profile.nix 与 settings.nix。";
     }
   ];
+
+  # 无头机器可能合盖放在一边：不要让 systemd-logind 因盒盖挂起。
+  # 不设置时 systemd 默认 HandleLidSwitch=suspend（deep sleep），
+  # 合盖后 mesh/SSH 会一起断开。三个来源都显式忽略。
+  services.logind.settings.Login = {
+    HandleLidSwitch = "ignore";
+    HandleLidSwitchExternalPower = "ignore";
+    HandleLidSwitchDocked = "ignore";
+  };
 }
