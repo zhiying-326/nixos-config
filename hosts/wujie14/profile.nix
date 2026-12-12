@@ -5,5 +5,6 @@
   imports = [
     ../../profiles/desktop.nix
     ../../profiles/virtualisation.nix
+    ../../profiles/netdata.nix
   ];
 }

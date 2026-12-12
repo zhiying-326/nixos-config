@@ -2,5 +2,9 @@
 # 静态导入配置档；与 settings.nix 的 installer.profile 保持一致。
 { ... }:
 {
-  imports = [ ../../profiles/headless.nix ];
+  imports = [
+    ../../profiles/headless.nix
+    ../../profiles/netdata.nix
+    ../../profiles/gatus.nix
+  ];
 }

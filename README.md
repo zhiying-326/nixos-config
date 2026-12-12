@@ -107,6 +107,8 @@ profiles/
   headless.nix                 # 无桌面 profile（预留无头配置）
   mesh.nix                     # mihomo + EasyTier
   virtualisation.nix           # 可选能力：libvirt / virt-manager（宿主机显式导入）
+  netdata.nix                  # 可选监控：本机 Netdata 资源图表
+  gatus.nix                    # 可选监控：Gatus 状态页（仅一台常开主机导入）
 modules/
   installer.nix                # 安装器契约（options/断言/mesh 推导，mkHost 统一导入）
   system.nix                   # Nix、本地化、网络、音频、用户、zram
@@ -116,6 +118,8 @@ modules/
   desktop.nix                  # 桌面实现（由 profiles/desktop.nix 导入）
   packages.nix                 # 系统排查/维护工具
   virtualisation.nix           # libvirt / virt-manager（由 profiles/virtualisation.nix 导入）
+  netdata.nix                  # Netdata 服务与 mesh 防火墙（由 profiles/netdata.nix 导入）
+  gatus.nix                    # Gatus 状态页与检查项（由 profiles/gatus.nix 导入）
   mihomo.nix                   # mihomo（TUN + 运行时下载面板）
   easytier.nix                 # EasyTier mesh
 secrets/
@@ -206,6 +210,18 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
   `nix store prefetch-file --json <url>` 重新取哈希更新即可。
 - 字体：Maple Mono NF CN + Noto CJK；GTK 用 adw-gtk3-dark + Papirus-Dark，
   Qt 用 `qtengine`。
+
+### 监控
+
+- `profiles/netdata.nix` 给需要被监控的主机启用 Netdata（本机 CPU/内存/
+  磁盘/温度/网络图表），通过 mesh 访问：
+  - wujie14：`http://10.126.126.1:19999`
+  - samsung：`http://10.126.126.2:19999`
+- `profiles/gatus.nix` 只在 samsung 上启用 Gatus 状态页：
+  `http://10.126.126.2:8080`。检查项（ICMP/SSH/EasyTier/Netdata/互联网）
+  在 `modules/gatus.nix`；新增 mesh 节点时在那里补 IP。
+- 两个服务都只在 `easytier0` 上放行端口，不暴露到局域网/公网。Netdata/Gatus
+  自身没有登录认证，安全边界是 mesh + 防火墙；不要把这两个端口开到其他接口。
 
 ### 密钥
 
