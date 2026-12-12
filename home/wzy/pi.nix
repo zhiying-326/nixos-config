@@ -35,7 +35,7 @@ let
   seed = import ./lib/seed.nix { inherit pkgs; };
 
   # pi-hermes-memory 版本升级改这里，switch 后 pi update --extensions（或 /reload）。
-  hermesMemoryVersion = "0.11.0";
+  hermesMemoryVersion = "0.13.0";
 in
 {
   # 不能用只读 store 链接：pi 的凭据锁加在符号链接解析后的真实路径上
@@ -78,9 +78,14 @@ in
     [ -s "$f" ] || echo '{}' > "$f"
     ${pkgs.jq}/bin/jq --arg pkg "npm:pi-hermes-memory@${hermesMemoryVersion}" \
       --arg npm "${pkgs.nodejs}/bin/npm" \
-      '.packages = ((.packages // []) |
-        if any(.[]; . == $pkg or (type == "object" and .source == $pkg))
-        then . else . + [$pkg] end)
+      '.packages = ((.packages // [])
+        # 先剔除 pi-hermes-memory 的其它版本（字符串或对象条目），
+        # 否则改版本号只会追加新条目，旧版本仍被 pi 优先加载。
+        | map(select(
+            (if type == "object" then .source else . end) as $s
+            | ($s | startswith("npm:pi-hermes-memory@") | not) or $s == $pkg))
+        | if any(.[]; . == $pkg or (type == "object" and .source == $pkg))
+          then . else . + [$pkg] end)
       | .npmCommand = [$npm]' \
       "$f" > "$f.tmp" && ${pkgs.coreutils}/bin/mv "$f.tmp" "$f"
   '';
