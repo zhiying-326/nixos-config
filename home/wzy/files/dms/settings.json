@@ -3,6 +3,7 @@
     "niri"
   ],
   "configVersion": 42,
+  "greeterEnableFprint": true,
   "blurWallpaperOnOverview": true,
   "iconThemeDark": "Papirus-Dark",
   "batteryChargeLimit": 100,
