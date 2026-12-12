@@ -4,7 +4,7 @@
 {
   imports = [
     ../../profiles/headless.nix
-    ../../profiles/netdata.nix
-    ../../profiles/gatus.nix
+    ../../profiles/lantel.nix
+    ../../profiles/lantel-agent.nix
   ];
 }

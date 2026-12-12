@@ -92,11 +92,13 @@ nix build .#nixosConfigurations.wujie14.config.system.build.toplevel -L
 ## 仓库结构
 
 ```
-flake.nix                      # nixos-unstable + home-manager + agenix + disko；自动发现 host
+flake.nix                      # nixos-unstable + home-manager + agenix + disko + lantel；自动发现 host
 flake.lock                     # 已锁定输入
 install.sh                     # curl bootstrap（live ISO 内 sudo bash）
 installer/                     # Loom 前端 + 后端子命令 + Rust 源码（loom/）
 installer/bin/loom             # 随仓库携带的静态 musl 二进制
+# lantel/                      监控面板是独立仓库（flake input）：
+#                              https://github.com/zhiying-326/lantel
 hosts/
   0_template/                  # 安装器 host 模板（置顶，不直接作为 flake host）
   samsung/                     # 三星老机器 headless（安装器生成后转入 repo 工作流）
@@ -107,8 +109,10 @@ profiles/
   headless.nix                 # 无桌面 profile（预留无头配置）
   mesh.nix                     # mihomo + EasyTier
   virtualisation.nix           # 可选能力：libvirt / virt-manager（宿主机显式导入）
-  netdata.nix                  # 可选监控：本机 Netdata 资源图表
-  gatus.nix                    # 可选监控：Gatus 状态页（仅一台常开主机导入）
+  netdata.nix                  # legacy：可选 Netdata 资源图表（当前未导入）
+  gatus.nix                    # legacy：可选 Gatus 状态页（当前未导入）
+  lantel.nix                   # 监控：Lantel core/面板（仅常开主机导入）
+  lantel-agent.nix             # 监控：Lantel 主机指标 agent（每台主机导入）
 modules/
   installer.nix                # 安装器契约（options/断言/mesh 推导，mkHost 统一导入）
   system.nix                   # Nix、本地化、网络、音频、用户、zram
@@ -118,8 +122,10 @@ modules/
   desktop.nix                  # 桌面实现（由 profiles/desktop.nix 导入）
   packages.nix                 # 系统排查/维护工具
   virtualisation.nix           # libvirt / virt-manager（由 profiles/virtualisation.nix 导入）
-  netdata.nix                  # Netdata 服务与 mesh 防火墙（由 profiles/netdata.nix 导入）
-  gatus.nix                    # Gatus 状态页与检查项（由 profiles/gatus.nix 导入）
+  netdata.nix                  # legacy：Netdata 服务与 mesh 防火墙
+  gatus.nix                    # legacy：Gatus 状态页与检查项
+  # lantel 的 NixOS 模块由 flakes 输入提供（nixosModules.default /
+  # nixosModules.agent），本仓库只保留 profiles/lantel*.nix 里的站点配置。
   mihomo.nix                   # mihomo（TUN + 运行时下载面板）
   easytier.nix                 # EasyTier mesh
 secrets/
@@ -213,15 +219,24 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 
 ### 监控
 
-- `profiles/netdata.nix` 给需要被监控的主机启用 Netdata（本机 CPU/内存/
-  磁盘/温度/网络图表），通过 mesh 访问：
-  - wujie14：`http://10.126.126.1:19999`
-  - samsung：`http://10.126.126.2:19999`
-- `profiles/gatus.nix` 只在 samsung 上启用 Gatus 状态页：
-  `http://10.126.126.2:8080`。检查项（ICMP/SSH/EasyTier/Netdata/互联网）
-  在 `modules/gatus.nix`；新增 mesh 节点时在那里补 IP。
-- 两个服务都只在 `easytier0` 上放行端口，不暴露到局域网/公网。Netdata/Gatus
-  自身没有登录认证，安全边界是 mesh + 防火墙；不要把这两个端口开到其他接口。
+监控栈现在是独立项目 [Lantel](https://github.com/zhiying-326/lantel)：
+
+- `profiles/lantel.nix` 只在 samsung 上启用 panel/core：
+  - 面板与 API：`http://10.126.126.2:8484`
+  - 设备清单、原生 TCP/HTTP 检查项都在这个文件里
+  - SQLite 时序：`/var/lib/lantel/lantel.db`，默认保留 30 天
+  - EasyTier 提供设备在线/路径延迟；Lantel 负责主机指标、检查与历史
+- `profiles/lantel-agent.nix` 在 wujie14 和 samsung 上启用主机 agent：
+  - mesh 内只读接口：`http://<mesh-ip>:8485`
+  - 采集 CPU/内存/磁盘/温度/网络/uptime，core 每 10 秒拉取一次
+  - 手机跑不了 agent，只通过 EasyTier 出现在设备列表（仅有链路质量）
+- `profiles/netdata.nix` 与 `profiles/gatus.nix` 仍保留为 legacy/可选：
+  当前 host 不再导入它们，8080/19999 也不再放行；需要对照旧数据时可以
+  临时加回来。
+- 以上端口都只在 `easytier0` 上放行，不暴露到局域网/公网。Lantel 自身
+  没有登录认证，安全边界是 mesh + 防火墙；不要把端口开到其他接口。
+- 升级面板：`nix flake update lantel`（或让 input 跟随分支后
+  `nix flake update`）。服务器代码、NixOS 模块、API 文档都在 lantel 仓库。
 
 ### 密钥
 

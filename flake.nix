@@ -22,6 +22,13 @@
       url = "github:nix-community/disko/v1.13.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # 监控面板：独立项目 https://github.com/zhiying-326/lantel。
+    # 只在本仓库做 host/设备清单等站点配置，代码与 NixOS 模块由 lantel 提供。
+    lantel = {
+      url = "github:zhiying-326/lantel";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -31,6 +38,7 @@
       home-manager,
       agenix,
       disko,
+      lantel,
       ...
     }:
     let
@@ -49,6 +57,7 @@
         }:
         nixpkgs.lib.nixosSystem {
           inherit system;
+          specialArgs = { inherit lantel; };
           modules = [
             home-manager.nixosModules.home-manager
             agenix.nixosModules.default
