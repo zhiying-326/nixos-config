@@ -21,10 +21,6 @@ let
         type = "api_key";
         key = keyFrom "minimax";
       };
-      qwen-token-plan-cn = {
-        type = "api_key";
-        key = keyFrom "qwen";
-      };
       xiaomi-token-plan-cn = {
         type = "api_key";
         key = keyFrom "mimo";
@@ -41,7 +37,7 @@ in
   # 不能用只读 store 链接：pi 的凭据锁加在符号链接解析后的真实路径上
   # （auth-storage.js，issue #11655），store 只读会导致 /model 等报 EROFS。
   # 种子模式：首次激活复制为可写文件（无明文密钥）。
-  # 注意：对这 4 个 provider 不要用 /login（会明文写入 key 并覆盖
+  # 注意：对这 3 个 provider 不要用 /login（会明文写入 key 并覆盖
   # !command 引用）和 /logout（连引用一起删）；换 key 用 secret-tool store，
   # 增删 provider 改本文件后删掉本地 auth.json 重新播种。
   # /login 只用于 OAuth 类登录（token 需 pi 自行刷新写盘）。

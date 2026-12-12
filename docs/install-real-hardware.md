@@ -267,7 +267,6 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    ```bash
    secret-tool store --label='DeepSeek' provider deepseek
    secret-tool store --label='MiniMax'  provider minimax
-   secret-tool store --label='Qwen'     provider qwen
    secret-tool store --label='MiMo'     provider mimo
    ```
 
