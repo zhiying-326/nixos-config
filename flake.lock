@@ -74,11 +74,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797056002,
-        "narHash": "sha256-8dxRdn2MDOVuxFLNOLGHwfj0Rari5P08f9l6DgeIyTc=",
+        "lastModified": 1797057112,
+        "narHash": "sha256-y0/ayjVZ9HXkusJXQhSqgJf0KfjwcErwuQLM1yfRSbM=",
         "owner": "zhiying-326",
         "repo": "lantel",
-        "rev": "12226ffb80e57fe0dee676513ae5e44f4d7658c2",
+        "rev": "7cd6f50914d46826147a32e7b38872b742a5b169",
         "type": "github"
       },
       "original": {
