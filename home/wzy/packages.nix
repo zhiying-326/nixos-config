@@ -25,5 +25,11 @@
     nix-output-monitor # nom build 进度
     age # age/age-keygen；agenix CLI 在 devShell 里
     tree-sitter
+    gnupg # gpg：git commit 签名、加密文件
+    yq # YAML/XML/TOML 处理，jq 语法包装器（依赖 jq）
+
+    # 磁盘分析
+    ncdu # ncurses 交互式磁盘占用分析
+    dust # du 的可视化替代（原名 du-dust）
   ];
 }
