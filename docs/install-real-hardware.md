@@ -262,7 +262,7 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    ```
 
 2. **AI 密钥录入 keyring**（桌面终端，交互式输入；keyring 只在图形登录时
-   自动解锁，纯 SSH 场景见 README 的 Claude Code 一节）：
+   自动解锁，纯 SSH 场景见 docs/user-environment.md 的 Claude Code 一节）：
 
    ```bash
    secret-tool store --label='DeepSeek' provider deepseek
@@ -327,7 +327,7 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    > 调用返回 401 时见官方文档的 troubleshooting。
 
 4. **AI 密钥入 keyring**：见第 4 节第 2 项（`secret-tool store ...`）。
-   keyring 只在图形登录时自动解锁；纯 SSH 场景见 README 的 Claude Code 一节。
+   keyring 只在图形登录时自动解锁；纯 SSH 场景见 docs/user-environment.md 的 Claude Code 一节。
 
 5. **gh（GitHub CLI）与 git SSH 密钥**：`gh` 已装。git 只把
    `https://github.com/zhiying-326/` 的 **push** 改走 SSH（fetch/clone 仍走
