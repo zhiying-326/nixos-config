@@ -109,8 +109,6 @@ profiles/
   headless.nix                 # 无桌面 profile（预留无头配置）
   mesh.nix                     # mihomo + EasyTier
   virtualisation.nix           # 可选能力：libvirt / virt-manager（宿主机显式导入）
-  netdata.nix                  # legacy：可选 Netdata 资源图表（当前未导入）
-  gatus.nix                    # legacy：可选 Gatus 状态页（当前未导入）
   lantel.nix                   # 监控：Lantel core/面板（仅常开主机导入）
   lantel-agent.nix             # 监控：Lantel 主机指标 agent（每台主机导入）
 modules/
@@ -122,8 +120,6 @@ modules/
   desktop.nix                  # 桌面实现（由 profiles/desktop.nix 导入）
   packages.nix                 # 系统排查/维护工具
   virtualisation.nix           # libvirt / virt-manager（由 profiles/virtualisation.nix 导入）
-  netdata.nix                  # legacy：Netdata 服务与 mesh 防火墙
-  gatus.nix                    # legacy：Gatus 状态页与检查项
   # lantel 的 NixOS 模块由 flakes 输入提供（nixosModules.default /
   # nixosModules.agent），本仓库只保留 profiles/lantel*.nix 里的站点配置。
   mihomo.nix                   # mihomo（TUN + 运行时下载面板）
@@ -230,9 +226,8 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
   - mesh 内只读接口：`http://<mesh-ip>:8485`
   - 采集 CPU/内存/磁盘/温度/网络/uptime，core 每 10 秒拉取一次
   - 手机跑不了 agent，只通过 EasyTier 出现在设备列表（仅有链路质量）
-- `profiles/netdata.nix` 与 `profiles/gatus.nix` 仍保留为 legacy/可选：
-  当前 host 不再导入它们，8080/19999 也不再放行；需要对照旧数据时可以
-  临时加回来。
+- 旧的 Gatus/Netdata profile 与 module 已删除；需要对照旧数据时从 git
+  历史恢复对应提交即可。
 - 以上端口都只在 `easytier0` 上放行，不暴露到局域网/公网。Lantel 自身
   没有登录认证，安全边界是 mesh + 防火墙；不要把端口开到其他接口。
 - 升级面板：`nix flake update lantel`（或让 input 跟随分支后
