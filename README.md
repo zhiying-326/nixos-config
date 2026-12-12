@@ -120,7 +120,6 @@ modules/
   easytier.nix                 # EasyTier mesh
 secrets/
   agenix-rules.nix             # agenix 接收者公钥（base / mesh 两把 key，可提交）
-  setup-mesh-key.sh            # 一次性迁移：安装 mesh key + 按新 recipients 重加密
   mihomo-config.yaml.age       # 加密后的 mihomo 配置（mesh key）
   easytier-network.env.age     # 加密后的 EasyTier 网络名/密码（mesh key）
   github-token.age             # 加密后的 GitHub token（base key）
@@ -159,8 +158,6 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
   保存后 `nh os switch`；secret 变化会触发对应服务重启。
   `/var/lib/age/keys.txt` 与 `/var/lib/age/mesh-keys.txt`（均 0600，root）
   务必备份；新机器必须恢复 base key，mesh 主机还要恢复 mesh key。
-  从单 key 迁移或轮换 mesh key 后，用 `secrets/setup-mesh-key.sh` 安装
-  `/var/lib/age/mesh-keys.txt` 并按 `agenix-rules.nix` 重加密（需 sudo）。
 - 安装器模板 `hosts/0_template/` 改完后，`installer/bin/loom` 若涉及路径/逻辑
   变更，需 `./installer/update-loom.sh` 重建并提交。
 

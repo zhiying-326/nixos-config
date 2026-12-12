@@ -1067,8 +1067,8 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   `--mesh-age-key`；两把 key 各自校验能解密对应 secret 后缓存到 `/run`
   并复制到目标；`agekey` 步骤始终存在（非 mesh 12 步），mesh 标签为
   “Copy age keys”。validate 按 `BASE_SECRETS` / `MESH_SECRETS` 分别检查。
-- 迁移：新增 `secrets/setup-mesh-key.sh`——安装 mesh 私钥、备份旧密文、
-  `agenix -r` 按新 rules 重加密、验证两把 key 的边界；其他 mesh 主机需
-  先复制 mesh key 再 rebuild。
+- 迁移：曾用一次性脚本 `secrets/setup-mesh-key.sh` 安装 mesh 私钥、备份旧
+  密文、`agenix -r` 按新 rules 重加密并验证两把 key 的边界；迁移完成后脚本
+  已从工作树删除（需要时查 git 历史）。
 - 回归：cargo test 65；test-backend plan/weights 改为 12 步；冒烟脚本
   问卷增加 base/mesh key 输入；ci-eval 仍覆盖所有 host 组合。
