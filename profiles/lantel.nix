@@ -27,6 +27,14 @@
         meshIp = "10.126.126.2";
         agentUrl = "http://10.126.126.2:8485";
       }
+      {
+        id = "t14";
+        name = "t14";
+        kind = "laptop";
+        role = "笔记本 · NixOS";
+        meshIp = "10.126.126.3";
+        agentUrl = "http://10.126.126.3:8485";
+      }
     ];
 
     # 原生 TCP/HTTP 检查，替代 Gatus。设备在线/延迟由 EasyTier 提供，
@@ -57,33 +65,58 @@
         target = "http://10.126.126.1:8485/health";
         expectedStatus = 200;
       }
-      # 三星暂时关机；恢复开机后取消注释以下三项检查。
-      /*
       {
-        id = "samsung-ssh";
+        id = "t14-ssh";
         name = "SSH";
         group = "services";
-        deviceId = "samsung";
+        deviceId = "t14";
         type = "tcp";
-        target = "10.126.126.2:22";
+        target = "10.126.126.3:22";
       }
       {
-        id = "samsung-easytier";
+        id = "t14-easytier";
         name = "EasyTier";
         group = "services";
-        deviceId = "samsung";
+        deviceId = "t14";
         type = "tcp";
-        target = "10.126.126.2:11010";
+        target = "10.126.126.3:11010";
       }
       {
-        id = "samsung-agent";
+        id = "t14-agent";
         name = "Agent";
         group = "services";
-        deviceId = "samsung";
+        deviceId = "t14";
         type = "http";
-        target = "http://10.126.126.2:8485/health";
+        target = "http://10.126.126.3:8485/health";
         expectedStatus = 200;
       }
+      # 三星暂时关机；恢复开机后取消注释以下三项检查。
+      /*
+        {
+          id = "samsung-ssh";
+          name = "SSH";
+          group = "services";
+          deviceId = "samsung";
+          type = "tcp";
+          target = "10.126.126.2:22";
+        }
+        {
+          id = "samsung-easytier";
+          name = "EasyTier";
+          group = "services";
+          deviceId = "samsung";
+          type = "tcp";
+          target = "10.126.126.2:11010";
+        }
+        {
+          id = "samsung-agent";
+          name = "Agent";
+          group = "services";
+          deviceId = "samsung";
+          type = "http";
+          target = "http://10.126.126.2:8485/health";
+          expectedStatus = 200;
+        }
       */
       {
         id = "internet";

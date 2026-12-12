@@ -162,7 +162,7 @@ umount + reboot
   `hosts/<hostname>/`，安装 `#<hostname>`）。首字符必须是字母（用于 attr 名）。
 - 是否安装 mesh：如果选择是，必须有 age key。
 - age key 路径：从 U 盘或临时挂载点选择；校验可读。
-- mesh 静态 IPv4：默认 `10.126.126.4/24`，新机器需要修改，避免与 wujie14(.1)/samsung(.2)/Arch(.3) 冲突。
+- mesh 静态 IPv4：默认 `10.126.126.4/24`，新机器需要修改，避免与 wujie14(.1)/samsung(.2)/t14(.3) 冲突。
 - 不安装 mesh 时，不导入 `profiles/mesh.nix`，不复制 age key，mihomo/EasyTier 不会安装/启动。
 
 ### 5.4 密码

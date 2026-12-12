@@ -5,9 +5,9 @@
 桌面使用 nixpkgs 原生集成的 niri + Dux Shell（DMS）/ Dux Greeter。
 仓库同时包含交互式安装器 **Loom**（`installer/`）。
 
-当前真机 `wujie14`（MECHREVO 无界14 GX4HRXL）运行 NixOS 27.05 unstable，
-内核 7.3.7。`hosts/wujie14/` 已提交并由 flake 自动发现；`hosts/0_template/`
-是安装器使用的 host 模板，不是 flake host。
+当前真机 `wujie14`（MECHREVO 无界14 GX4HRXL）和 `t14`（ThinkPad T14 Gen 4）
+运行 NixOS 27.05 unstable。`hosts/wujie14/`、`hosts/t14/` 已提交并由 flake
+自动发现；`hosts/0_template/` 是安装器使用的 host 模板，不是 flake host。
 
 ## 快速开始
 
@@ -217,10 +217,10 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 
 监控栈现在是独立项目 [Lantel](https://github.com/zhiying-326/lantel)：
 
-- `profiles/lantel.nix` 在所有 mesh NixOS 主机（wujie14、samsung）上启用
+- `profiles/lantel.nix` 在所有 mesh NixOS 主机（wujie14、samsung、t14）上启用
   独立的 core/panel：
   - 面板与 API：wujie14 为 `http://10.126.126.1:8484`，samsung 为
-    `http://10.126.126.2:8484`
+    `http://10.126.126.2:8484`，t14 为 `http://10.126.126.3:8484`
   - 每台主机各自发现 EasyTier 节点、轮询 agent、执行检查并保存自己的
     SQLite 历史（`/var/lib/lantel/lantel.db`，默认保留 30 天）；实例之间
     不做数据复制，页面结果会有少量时间差
@@ -232,7 +232,7 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
     和 agent 检查目标都使用 mesh IP，避免每个 core 把本机的 8485 误认成
     其他主机
   - EasyTier 提供设备在线/路径延迟；Lantel 负责主机指标、检查与历史
-- `profiles/lantel-agent.nix` 在 wujie14 和 samsung 上启用主机 agent：
+- `profiles/lantel-agent.nix` 在 wujie14、samsung 和 t14 上启用主机 agent：
   - mesh 内只读接口：`http://<mesh-ip>:8485`
   - 采集 CPU/内存/磁盘/温度/网络/uptime，core 每 10 秒拉取一次
   - 手机跑不了 agent，只通过 EasyTier 出现在设备列表（仅有链路质量）
@@ -496,11 +496,11 @@ systemctl --user restart app-org.fcitx.Fcitx5@autostart.service
 
 ## SSH 与账户
 
-- `wujie14` 启用 OpenSSH，**只在 mesh 接口 `easytier0` 放行 22**（局域网不
-  暴露），**只有 `wzy` 可以密钥登录**；root 禁止 SSH（`PermitRootLogin = "no"`），
-  日常运维用 `wzy` + sudo。
-- 允许的 Arch 宿主机公钥在 `modules/ssh-keys.nix`（wujie14 与安装器
-  目标机共用）；换机器时替换该公钥。
+- 所有 NixOS 主机启用 OpenSSH，**只在 mesh 接口 `easytier0` 放行 22**
+  （局域网不暴露），**只有 `wzy` 可以密钥登录**；root 禁止 SSH
+  （`PermitRootLogin = "no"`），日常运维用 `wzy` + sudo。
+- SSH 公钥在 `modules/ssh-keys.nix`：wujie14、samsung、t14 互为 peer，
+  互相接受对方的 wzy key；没有专门的管理员/break-glass 主机。
 - 密码不保存在仓库：LUKS/wzy/root 密码由安装器掩码输入设置；之后用本机
   `passwd` 修改。密码同时用于图形登录、sudo 和 keyring 解锁。
 
