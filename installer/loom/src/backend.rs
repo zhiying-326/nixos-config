@@ -51,9 +51,15 @@ pub struct InstallConfig {
     /// "desktop" or "headless"; old configs default to desktop.
     #[serde(default = "default_profile")]
     pub profile: String,
+    /// Optional host capability: libvirt + virt-manager.
+    #[serde(default)]
+    pub virtualisation: bool,
     pub mesh: bool,
     pub mesh_ipv4: Option<String>,
+    /// Base age identity (GitHub token); required on every host.
     pub age_key: Option<String>,
+    /// Mesh-only age identity (mihomo/EasyTier); required when mesh=true.
+    pub mesh_age_key: Option<String>,
     /// Must be "ERASE" (or the disk basename) to confirm wiping.
     pub confirm: String,
 }
@@ -441,7 +447,7 @@ mod tests {
 
     #[test]
     fn config_roundtrip_matches_backend_example() {
-        let json = r#"{"disk":"/dev/disk/by-id/nvme-EXAMPLE","encrypt":true,"hostname":"wujie14","profile":"desktop","mesh":false,"meshIpv4":null,"ageKey":null,"confirm":"ERASE"}"#;
+        let json = r#"{"disk":"/dev/disk/by-id/nvme-EXAMPLE","encrypt":true,"hostname":"wujie14","profile":"desktop","virtualisation":false,"mesh":false,"meshIpv4":null,"ageKey":null,"meshAgeKey":null,"confirm":"ERASE"}"#;
         let cfg: InstallConfig = serde_json::from_str(json).unwrap();
         assert_eq!(cfg.hostname, "wujie14");
         assert!(cfg.encrypt);
@@ -455,6 +461,8 @@ mod tests {
         let legacy = r#"{"disk":"/dev/vda","encrypt":false,"hostname":"old","mesh":false,"confirm":"ERASE"}"#;
         let cfg: InstallConfig = serde_json::from_str(legacy).unwrap();
         assert_eq!(cfg.profile, "desktop");
+        assert!(!cfg.virtualisation);
+        assert!(cfg.mesh_age_key.is_none());
     }
 
     #[test]
@@ -597,9 +605,11 @@ mod tests {
             encrypt: false,
             hostname: "test".into(),
             profile: "desktop".into(),
+            virtualisation: false,
             mesh: false,
             mesh_ipv4: None,
             age_key: None,
+            mesh_age_key: None,
             confirm: "ERASE".into(),
         };
         let rx = spawn_install_progress(&backend, &cfg, &Passwords::default(), false).unwrap();

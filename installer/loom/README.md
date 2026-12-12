@@ -48,7 +48,7 @@ nixos-config/installer/bin/loom（NixOS 后端，Rust；Loom 前端也调用它�
 
 v1.4：`plan` 把步骤顺序/标签/权重和 fetch/build 阶段权重交给后端；Loom
 启动安装前取 plan，协议 major 不兼容会明确报错，旧后端（无 plan）回退到
-内置 11 步清单。
+内置 12 步清单。
 
 v1.5（增量，旧前端忽略未知事件类型）：nixos-install 带
 `--log-format internal-json -v`（nixos-install 转发给 nix build），nix 吐
@@ -83,8 +83,11 @@ v1.3：运行中的步骤内按 **fetch/build 两阶段**持续发 `progress` �
 Summary 页后台线程跑 preflight（与安装同样的 mpsc 模式）：fatal 失败红色并阻止安装，
 memory 不足仅黄色警告；`r` 重跑校验 + 环境检查，`d` 切换 dry-run（免 ERASE 确认），
 `e` 导出答案 JSON（`loom-answers-<hostname>.json`，不含密码，可 `loom --config` 无人值守重跑）。
-问卷含 disk / encrypt / **profile（desktop|headless）** / hostname / mesh；profile 同时写入
-`settings.nix` 的 `installer.profile` 和静态导入 `hosts/<name>/profile.nix`。
+问卷含 disk / encrypt / **profile（desktop|headless）** / **virtualisation** /
+hostname / mesh / **base age key** / **mesh age key（仅 mesh）**；profile 同时写入
+`settings.nix` 的 `installer.profile` 和静态导入 `hosts/<name>/profile.nix`；
+`virtualisation = true` 时在 `profile.nix` 追加 `profiles/virtualisation.nix`
+（libvirt + virt-manager）。
 
 ## 运行
 
@@ -133,7 +136,7 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       Done 绿卡（reboot/拔盘/登录三步）、最小终端尺寸守卫（60×20）
 - [x] **M3.1** 安装进度连续化（协议 v1.2）：`progress` 事件驱动进度条在 install
       步骤内连续推进（总比例 = 已完成步骤 + 当前步骤批次分数，标签
-      `65% · 7/11 · 3/8`）；日志高亮 `/nix/store` 包名（hash/前缀弱化、
+      `66% · 8/12 · 3/8`）；日志高亮 `/nix/store` 包名（hash/前缀弱化、
       name-version 加粗），install 步骤下方显示正在复制的包名；
       冒烟断言步间分数百分比帧 + 包名日志
 - [x] **M3.2** TTY 视觉对齐图形终端参考图 + 键位收尾：圆角边框在真实 live TTY
@@ -185,6 +188,18 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       （字节进度不在 actFileTransfer 里），build 行中途转 dl 行；Activity
       面板改最久运行优先（慢下载不被短 copy 挤出）；VM 真安装截图验证
       `dl claude.zst 143.7M/143.7M`
+- [x] **0.7.3**（2026-12-12）：安装问卷新增 Virtualisation 开关（默认关）——
+      选择后生成的 `profile.nix` 追加 `profiles/virtualisation.nix`，
+      启用 libvirt/virt-manager；desktop/headless 都可叠加，Summary 显示
+      `VMs` 行；config JSON / `--virtualisation true|false` 同步，旧 config
+      缺省 false
+- [x] **0.7.4**（2026-12-12）：age 身份拆分为 base + mesh——所有主机都要求
+      base key（`--age-key`，解密 GitHub token），mesh=true 额外要求
+      `--mesh-age-key`（解密 mihomo/EasyTier）；两者分别缓存到 `/run` 并复制
+      为 `/var/lib/age/keys.txt`、`/var/lib/age/mesh-keys.txt`；install 步骤
+      的 agekey 变为始终存在（12 步），mesh 时标签为 “Copy age keys”；
+      validate 按各自 secret 校验两把 key；EasyTier 静态 IP 约定改为
+      wujie14=.1 / **samsung=.2** / Arch=.3
 
 ## 开发 / 验证
 
@@ -201,4 +216,6 @@ nix build .#loom-static
 ```
 
 测试靶：`~/Projects/nixos-minimal`（nixos-config 结构精简版，装得快）+
-libvirt VM `loom-test`（UEFI/KVM/OpenGL，见 `~/VMs`）。
+libvirt VM `loom-test`（UEFI/KVM/OpenGL，见 `~/VMs`）。真机/VM 安装现在要求
+base age key：`vm-loom-drive.py` 会使用 VM 内的 `/root/keys.txt`，需提前放入
+能解密仓库 `secrets/github-token.age` 的私钥；mesh 场景再加 `/root/mesh-keys.txt`。

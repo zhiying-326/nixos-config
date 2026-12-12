@@ -2,7 +2,7 @@
 
 > 状态：v1 已实现（`install.sh` + `installer/` + `hosts/0_template/`）；VM 端到端
 > （Rust `loom --config`，desktop + LUKS）与真机端到端（2026-12 wujie14 重装，
-> mesh=true）均已跑通。当前 Loom **0.7.2**，后端协议 **v1.5**。
+> mesh=true）均已跑通。当前 Loom **0.7.4**，后端协议 **v1.5**。
 > 日期：2026-11-28；2026-12-02 后端迁移到 Rust（v0.5.0）；2026-12-03→06 0.6.x
 > 真机调试轮（见 §15 末条）
 > 目标：为这份 flake 提供一个类似发行版安装器的交互式安装体验
@@ -65,7 +65,7 @@ disko 已在安装器 VM 测试中验证过；真机 `wujie14` 于 2026-12-05 �
 - LUKS 可选，默认启用
 - systemd-boot
 - 固定用户 `wzy`
-- `desktop` profile，可选 `desktop + mesh`
+- `desktop` / `headless` profile，可选 mesh、virtualisation（libvirt + virt-manager）
 - 可选 age key，用于 mihomo / EasyTier secrets
 - 联网安装
 - 交互式 TUI + 可无人值守的后端
@@ -162,7 +162,7 @@ umount + reboot
   `hosts/<hostname>/`，安装 `#<hostname>`）。首字符必须是字母（用于 attr 名）。
 - 是否安装 mesh：如果选择是，必须有 age key。
 - age key 路径：从 U 盘或临时挂载点选择；校验可读。
-- mesh 静态 IPv4：默认 `10.126.126.4/24`，新机器需要修改，避免与 .1/.2/.3 冲突。
+- mesh 静态 IPv4：默认 `10.126.126.4/24`，新机器需要修改，避免与 wujie14(.1)/samsung(.2)/Arch(.3) 冲突。
 - 不安装 mesh 时，不导入 `profiles/mesh.nix`，不复制 age key，mihomo/EasyTier 不会安装/启动。
 
 ### 5.4 密码
@@ -1034,3 +1034,41 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
 - 回归：cargo test 65；test-backend 40（新增 headless 无 claude、非法
   profile）；ci-eval 8 组新增 keyring 与 AI 种子脚本的双向断言；README/docs
   同步。
+
+### 0.7.3（2026-12-12）：安装器新增可选虚拟机
+
+- 背景：`modules/virtualisation.nix` 原先由 `mkHost` 无条件导入，headless
+  也会启用 libvirt/virt-manager；改为可选 profile 后，需要宿主机能力的机器
+  必须显式导入 `profiles/virtualisation.nix`。手工 host 可以在 `profile.nix`
+  里加，但 Loom 安装流程没有对应选项。
+- 实现：Loom 问卷在 Profile 之后新增 **Virtualisation** 开关（默认关）；
+  `Answers.virtualisation` → `InstallConfig.virtualisation`（旧 config 缺省
+  false）→ `--virtualisation true|false` CLI；生成 `profile.nix` 时若为 true，
+  imports 追加 `../../profiles/virtualisation.nix`（desktop/headless 都可叠加）。
+  Summary 新增 `VMs` 行；`validate` 校验该字段为布尔。
+- 回归：cargo test 65（生成文本单测断言默认不出现 virtualisation、开启时
+  同时导入 desktop/virtualisation）；test-backend 新增非法值字段校验；
+  冒烟脚本问卷多一次 Enter；示例 config 同步。`nix flake check --no-build`
+  与 `ci-eval.sh` 继续覆盖 host 默认不启用虚拟化。
+
+### 0.7.4（2026-12-12）：age 身份拆分（base + mesh）
+
+- 背景：原先 `secrets/agenix-rules.nix` 把 github-token、mihomo、
+  EasyTier 三份密文都加密给同一个 `age1...` 公钥；恢复
+  `/var/lib/age/keys.txt` 就能解密全部。secrets 模块拆分只控制了
+  “哪些主机声明”，没有密码学隔离。
+- 密钥模型：基础 key `/var/lib/age/keys.txt` 只负责 `github-token.age`，
+  所有主机都需要（mkHost 导入 `modules/secrets.nix`）；mesh key
+  `/var/lib/age/mesh-keys.txt` 只负责 mihomo/EasyTier 两份密文，仅 mesh
+  主机安装（`modules/mesh-secrets.nix` 追加 identityPaths）。非 mesh 主机
+  的 key 无法解密 mesh 密文。
+- 安装器：Loom 问卷始终询问 base age key，mesh=true 时再问 mesh key；
+  `InstallConfig` 增加 `meshAgeKey`（旧 config 缺省 null）、CLI 增加
+  `--mesh-age-key`；两把 key 各自校验能解密对应 secret 后缓存到 `/run`
+  并复制到目标；`agekey` 步骤始终存在（非 mesh 12 步），mesh 标签为
+  “Copy age keys”。validate 按 `BASE_SECRETS` / `MESH_SECRETS` 分别检查。
+- 迁移：新增 `secrets/setup-mesh-key.sh`——安装 mesh 私钥、备份旧密文、
+  `agenix -r` 按新 rules 重加密、验证两把 key 的边界；其他 mesh 主机需
+  先复制 mesh key 再 rebuild。
+- 回归：cargo test 65；test-backend plan/weights 改为 12 步；冒烟脚本
+  问卷增加 base/mesh key 输入；ci-eval 仍覆盖所有 host 组合。

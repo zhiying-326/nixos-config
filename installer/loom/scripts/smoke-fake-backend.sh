@@ -31,7 +31,7 @@ case "$cmd" in
     if [ "$dry" = true ]; then
       steps='[{"id":"preflight","label":"preflight","weight":1},{"id":"validate","label":"validate","weight":1},{"id":"prepare","label":"prepare","weight":2},{"id":"facter","label":"facter","weight":4},{"id":"eval","label":"eval","weight":10}]'
     else
-      steps='[{"id":"preflight","label":"preflight","weight":1},{"id":"validate","label":"validate","weight":1},{"id":"prepare","label":"prepare","weight":2},{"id":"facter","label":"facter","weight":4},{"id":"eval","label":"eval","weight":10},{"id":"disko","label":"disko","weight":6},{"id":"target","label":"target","weight":1},{"id":"install","label":"install","weight":66},{"id":"passwords","label":"passwords","weight":1},{"id":"export","label":"export","weight":4},{"id":"cleanup","label":"cleanup","weight":3}]'
+      steps='[{"id":"preflight","label":"preflight","weight":1},{"id":"validate","label":"validate","weight":1},{"id":"prepare","label":"prepare","weight":2},{"id":"facter","label":"facter","weight":4},{"id":"eval","label":"eval","weight":10},{"id":"disko","label":"disko","weight":6},{"id":"target","label":"target","weight":1},{"id":"agekey","label":"agekey","weight":1},{"id":"install","label":"install","weight":66},{"id":"passwords","label":"passwords","weight":1},{"id":"export","label":"export","weight":4},{"id":"cleanup","label":"cleanup","weight":3}]'
     fi
     printf '{"protocol":"1.5","dryRun":%s,"steps":%s,"phases":{"fetch":0.45,"build":0.55}}\n' "$dry" "$steps"
     ;;
@@ -45,7 +45,7 @@ case "$cmd" in
     if [ "$dry" = true ]; then
       steps="preflight validate prepare facter eval"
     else
-      steps="preflight validate prepare facter eval disko target install passwords cleanup"
+      steps="preflight validate prepare facter eval disko target agekey install passwords cleanup"
     fi
     for s in $steps; do
       printf '{"type":"step","id":"%s","label":"%s","state":"start"}\n' "$s" "$s"

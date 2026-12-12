@@ -1,9 +1,9 @@
 //! Wizard state machine: a linear, conditional question flow that mirrors
 //! the gum `tui.sh`, then hands the terminal to the backend for the install.
 //!
-//! Screens: Disk -> Encrypt -> Profile -> Hostname -> Mesh ->
-//! [AgeKey -> MeshIpv4] -> [LuksPass] -> WzyPass -> RootPass -> Summary ->
-//! (install) -> Done.
+//! Screens: Disk -> Encrypt -> Profile -> Virtualisation -> Hostname -> Mesh ->
+//! AgeKey -> [MeshAgeKey -> MeshIpv4] -> [LuksPass] -> WzyPass -> RootPass ->
+//! Summary -> (install) -> Done.
 //!
 //! The frontend does format-level validation (hostname/CIDR shape, non-empty,
 //! password match); the backend `validate` is authoritative for environment
@@ -32,9 +32,11 @@ pub enum Screen {
     Disk,
     Encrypt,
     Profile,
+    Virtualisation,
     Hostname,
     Mesh,
     AgeKey,
+    MeshAgeKey,
     MeshIpv4,
     LuksPass,
     WzyPass,
@@ -88,8 +90,12 @@ impl Stage {
 pub fn stage_of(screen: Screen) -> Option<Stage> {
     match screen {
         Screen::Disk => Some(Stage::Disk),
-        Screen::Encrypt | Screen::Profile | Screen::Mesh => Some(Stage::Options),
-        Screen::Hostname | Screen::AgeKey | Screen::MeshIpv4 => Some(Stage::Identity),
+        Screen::Encrypt | Screen::Profile | Screen::Virtualisation | Screen::Mesh => {
+            Some(Stage::Options)
+        }
+        Screen::Hostname | Screen::AgeKey | Screen::MeshAgeKey | Screen::MeshIpv4 => {
+            Some(Stage::Identity)
+        }
         Screen::LuksPass | Screen::WzyPass | Screen::RootPass => Some(Stage::Security),
         Screen::Summary => Some(Stage::Review),
         Screen::Installing | Screen::Done => None,
@@ -155,10 +161,15 @@ pub struct Answers {
     pub encrypt: bool,
     /// true = desktop profile, false = headless.
     pub desktop: bool,
+    /// Optional host capability: libvirt + virt-manager (profiles/virtualisation.nix).
+    pub virtualisation: bool,
     pub hostname: String,
     pub mesh: bool,
     pub mesh_ipv4: String,
+    /// Base age identity (GitHub token); required on every host.
     pub age_key: String,
+    /// Mesh-only age identity (mihomo/EasyTier secrets).
+    pub mesh_age_key: String,
     pub luks_pass: Zeroizing<String>,
     pub wzy_pass: Zeroizing<String>,
     pub root_pass: Zeroizing<String>,
@@ -170,10 +181,12 @@ impl Default for Answers {
             disk: String::new(),
             encrypt: true,
             desktop: true,
+            virtualisation: false,
             hostname: "wujie14".into(),
             mesh: false,
             mesh_ipv4: String::new(),
             age_key: String::new(),
+            mesh_age_key: String::new(),
             luks_pass: Zeroizing::new(String::new()),
             wzy_pass: Zeroizing::new(String::new()),
             root_pass: Zeroizing::new(String::new()),
@@ -333,6 +346,7 @@ pub struct App {
     pub answers: Answers,
     pub hostname_input: Input,
     pub age_input: Input,
+    pub mesh_age_input: Input,
     pub ipv4_input: Input,
     pub erase_input: Input,
     pub pass_first: Input,
@@ -382,6 +396,7 @@ impl App {
             answers: Answers::default(),
             hostname_input: Input::new("wujie14".into()),
             age_input: Input::default(),
+            mesh_age_input: Input::default(),
             ipv4_input: Input::default(),
             erase_input: Input::default(),
             pass_first: Input::default(),
@@ -409,9 +424,17 @@ impl App {
     /// Visible screens given the current answers (conditional steps included).
     fn visible_screens(&self) -> Vec<Screen> {
         use Screen::*;
-        let mut v = vec![Disk, Encrypt, Profile, Hostname, Mesh];
+        let mut v = vec![
+            Disk,
+            Encrypt,
+            Profile,
+            Virtualisation,
+            Hostname,
+            Mesh,
+            AgeKey,
+        ];
         if self.answers.mesh {
-            v.push(AgeKey);
+            v.push(MeshAgeKey);
             v.push(MeshIpv4);
         }
         if self.answers.encrypt {
@@ -457,6 +480,9 @@ impl App {
         match s {
             Screen::Hostname => self.hostname_input = Input::new(self.answers.hostname.clone()),
             Screen::AgeKey => self.age_input = Input::new(self.answers.age_key.clone()),
+            Screen::MeshAgeKey => {
+                self.mesh_age_input = Input::new(self.answers.mesh_age_key.clone())
+            }
             Screen::MeshIpv4 => {
                 if self.answers.mesh_ipv4.is_empty() {
                     self.answers.mesh_ipv4 = default_ipv4(&self.answers.hostname);
@@ -640,14 +666,20 @@ impl App {
             } else {
                 "headless".into()
             },
+            virtualisation: a.virtualisation,
             mesh: a.mesh,
             mesh_ipv4: if a.mesh {
                 Some(a.mesh_ipv4.clone())
             } else {
                 None
             },
-            age_key: if a.mesh {
+            age_key: if a.age_key.is_empty() {
+                None
+            } else {
                 Some(a.age_key.clone())
+            },
+            mesh_age_key: if a.mesh {
+                Some(a.mesh_age_key.clone())
             } else {
                 None
             },
@@ -668,6 +700,8 @@ impl App {
             ("target", "Copy config to target"),
         ];
         if self.answers.mesh {
+            ids.push(("agekey", "Copy age keys"));
+        } else {
             ids.push(("agekey", "Copy age key"));
         }
         ids.push(("install", "Install system"));
@@ -858,8 +892,11 @@ impl App {
             Screen::Disk => self.on_disk(key.code),
             Screen::Encrypt => self.on_toggle(key.code, ToggleTarget::Encrypt),
             Screen::Profile => self.on_toggle(key.code, ToggleTarget::Profile),
+            Screen::Virtualisation => self.on_toggle(key.code, ToggleTarget::Virtualisation),
             Screen::Mesh => self.on_toggle(key.code, ToggleTarget::Mesh),
-            Screen::Hostname | Screen::AgeKey | Screen::MeshIpv4 => self.on_text(key),
+            Screen::Hostname | Screen::AgeKey | Screen::MeshAgeKey | Screen::MeshIpv4 => {
+                self.on_text(key)
+            }
             Screen::LuksPass | Screen::WzyPass | Screen::RootPass => self.on_password(key),
             Screen::Summary => self.on_summary(key),
             Screen::Installing => {
@@ -922,6 +959,7 @@ impl App {
         let val = match target {
             ToggleTarget::Encrypt => &mut self.answers.encrypt,
             ToggleTarget::Profile => &mut self.answers.desktop,
+            ToggleTarget::Virtualisation => &mut self.answers.virtualisation,
             ToggleTarget::Mesh => &mut self.answers.mesh,
         };
         match code {
@@ -945,6 +983,7 @@ impl App {
                     match screen {
                         Screen::Hostname => self.hostname_input.handle(req),
                         Screen::AgeKey => self.age_input.handle(req),
+                        Screen::MeshAgeKey => self.mesh_age_input.handle(req),
                         Screen::MeshIpv4 => self.ipv4_input.handle(req),
                         _ => None,
                     };
@@ -973,6 +1012,15 @@ impl App {
                     return;
                 }
                 self.answers.age_key = v;
+                self.goto_next();
+            }
+            Screen::MeshAgeKey => {
+                let v = self.mesh_age_input.value().to_string();
+                if v.is_empty() {
+                    self.error = Some("mesh age key path must not be empty".into());
+                    return;
+                }
+                self.answers.mesh_age_key = v;
                 self.goto_next();
             }
             Screen::MeshIpv4 => {
@@ -1183,14 +1231,15 @@ impl App {
 enum ToggleTarget {
     Encrypt,
     Profile,
+    Virtualisation,
     Mesh,
 }
 
-/// Convention: wujie14=.1, vm=.2, Arch=.3, new nodes from .4.
+/// Convention: wujie14=.1, samsung=.2, Arch=.3, new nodes from .4.
 fn default_ipv4(hostname: &str) -> String {
     let last = match hostname {
         "wujie14" => "1",
-        "vm" => "2",
+        "samsung" => "2",
         "Arch" => "3",
         _ => "4",
     };
@@ -1261,7 +1310,7 @@ mod tests {
     #[test]
     fn ipv4_convention() {
         assert_eq!(default_ipv4("wujie14"), "10.126.126.1/24");
-        assert_eq!(default_ipv4("vm"), "10.126.126.2/24");
+        assert_eq!(default_ipv4("samsung"), "10.126.126.2/24");
         assert_eq!(default_ipv4("Arch"), "10.126.126.3/24");
         assert_eq!(default_ipv4("newnode"), "10.126.126.4/24");
     }
@@ -1292,9 +1341,11 @@ mod tests {
         assert_eq!(stage_of(Screen::Disk), Some(Stage::Disk));
         assert_eq!(stage_of(Screen::Encrypt), Some(Stage::Options));
         assert_eq!(stage_of(Screen::Profile), Some(Stage::Options));
+        assert_eq!(stage_of(Screen::Virtualisation), Some(Stage::Options));
         assert_eq!(stage_of(Screen::Mesh), Some(Stage::Options));
         assert_eq!(stage_of(Screen::Hostname), Some(Stage::Identity));
         assert_eq!(stage_of(Screen::AgeKey), Some(Stage::Identity));
+        assert_eq!(stage_of(Screen::MeshAgeKey), Some(Stage::Identity));
         assert_eq!(stage_of(Screen::MeshIpv4), Some(Stage::Identity));
         assert_eq!(stage_of(Screen::LuksPass), Some(Stage::Security));
         assert_eq!(stage_of(Screen::WzyPass), Some(Stage::Security));
@@ -1315,14 +1366,14 @@ mod tests {
         let ids: Vec<&str> = steps.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(ids, ["preflight", "validate", "prepare", "facter", "eval"]);
         app.dry_run = false;
-        assert_eq!(app.init_steps().len(), 11);
+        assert_eq!(app.init_steps().len(), 12);
         app.answers.mesh = true;
         assert_eq!(app.init_steps().len(), 12);
     }
 
     // --- M3.1: continuous gauge math -------------------------------------
 
-    /// App with the canonical 11-step checklist, no backend needed.
+    /// App with the canonical 12-step checklist, no backend needed.
     fn gauge_app() -> App {
         let mut app = App::new(PathBuf::from("/nonexistent-loom-backend"));
         app.steps = app.init_steps();
@@ -1355,8 +1406,8 @@ mod tests {
         })
     }
 
-    // Weights without agekey: 1+1+2+4+10+6+1+66+1+4+3 = 99.
-    const W99: f64 = 99.0;
+    // Weights (agekey always): 1+1+2+4+10+6+1+1+66+1+4+3 = 100.
+    const W100: f64 = 100.0;
 
     fn assert_ratio(app: &App, expected: f64) {
         let r = app.overall_ratio();
@@ -1371,97 +1422,97 @@ mod tests {
         let mut app = gauge_app();
         assert_ratio(&app, 0.0);
         let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
-        // Resolve the first 6 steps -> weight 24/99.
+        // Resolve the first 6 steps -> weight 24/100.
         for id in ids.iter().take(6) {
             app.apply_install_msg(step_msg(id, "start"));
             app.apply_install_msg(step_msg(id, "done"));
         }
-        assert_ratio(&app, 24.0 / W99);
+        assert_ratio(&app, 24.0 / W100);
         // target (weight 1) running, legacy batch 3/10.
         app.apply_install_msg(step_msg(&ids[6], "start"));
-        assert_ratio(&app, 24.0 / W99); // no progress yet
+        assert_ratio(&app, 24.0 / W100); // no progress yet
         app.apply_install_msg(progress_msg(&ids[6], 3, 10));
-        assert_ratio(&app, 24.3 / W99);
+        assert_ratio(&app, 24.3 / W100);
         assert_eq!(app.active_batches(), vec![("batch", 3, 10)]);
         // Finishing counts it as resolved; the fraction is not added.
         app.apply_install_msg(step_msg(&ids[6], "done"));
-        assert_ratio(&app, 25.0 / W99);
+        assert_ratio(&app, 25.0 / W100);
         assert!(app.active_batches().is_empty());
         // Skipped counts as resolved too (install weight 66).
-        app.apply_install_msg(step_msg(&ids[7], "skip"));
-        assert_ratio(&app, 91.0 / W99);
+        app.apply_install_msg(step_msg(&ids[8], "skip"));
+        assert_ratio(&app, 91.0 / W100);
     }
 
     #[test]
     fn gauge_math_indeterminate_and_clamped() {
         let mut app = gauge_app();
         let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
-        for id in ids.iter().take(7) {
+        for id in ids.iter().take(8) {
             app.apply_install_msg(step_msg(id, "done"));
         }
-        app.apply_install_msg(step_msg(&ids[7], "start")); // install
+        app.apply_install_msg(step_msg(&ids[8], "start")); // install
         // total=0 -> indeterminate, fraction 0.
-        app.apply_install_msg(progress_msg(&ids[7], 5, 0));
-        assert_ratio(&app, 25.0 / W99);
+        app.apply_install_msg(progress_msg(&ids[8], 5, 0));
+        assert_ratio(&app, 26.0 / W100);
         assert!(app.active_batches().is_empty());
         // done > total clamps to 1 (never overshoot the step).
-        app.apply_install_msg(progress_msg(&ids[7], 12, 8));
-        assert_ratio(&app, 91.0 / W99);
+        app.apply_install_msg(progress_msg(&ids[8], 12, 8));
+        assert_ratio(&app, 92.0 / W100);
         // Unknown step ids are ignored.
         app.apply_install_msg(progress_msg("no-such-step", 1, 2));
-        assert_ratio(&app, 91.0 / W99);
+        assert_ratio(&app, 92.0 / W100);
         // Restarting a step clears stale batch progress.
-        app.apply_install_msg(step_msg(&ids[7], "start"));
-        assert_ratio(&app, 25.0 / W99);
+        app.apply_install_msg(step_msg(&ids[8], "start"));
+        assert_ratio(&app, 26.0 / W100);
     }
 
     #[test]
     fn gauge_math_monotonic_within_batch() {
         let mut app = gauge_app();
         let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
-        for id in ids.iter().take(7) {
+        for id in ids.iter().take(8) {
             app.apply_install_msg(step_msg(id, "done"));
         }
-        app.apply_install_msg(step_msg(&ids[7], "start")); // install
+        app.apply_install_msg(step_msg(&ids[8], "start")); // install
         let mut prev = app.overall_ratio();
         for done in 1..=8 {
-            app.apply_install_msg(progress_msg(&ids[7], done, 8));
+            app.apply_install_msg(progress_msg(&ids[8], done, 8));
             let r = app.overall_ratio();
             assert!(r >= prev, "ratio went backwards: {r} < {prev}");
             prev = r;
         }
         // Full batch == the install-resolved boundary, no double counting.
-        assert_ratio(&app, 91.0 / W99);
-        app.apply_install_msg(step_msg(&ids[7], "done"));
-        assert_ratio(&app, 91.0 / W99);
+        assert_ratio(&app, 92.0 / W100);
+        app.apply_install_msg(step_msg(&ids[8], "done"));
+        assert_ratio(&app, 92.0 / W100);
     }
 
     #[test]
     fn gauge_phases_build_moves_the_bar() {
         let mut app = gauge_app();
         let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
-        for id in ids.iter().take(7) {
+        for id in ids.iter().take(8) {
             app.apply_install_msg(step_msg(id, "done"));
         }
-        app.apply_install_msg(step_msg(&ids[7], "start"));
+        app.apply_install_msg(step_msg(&ids[8], "start"));
         // fetch ramp with build header already seen: both batches show.
-        app.apply_install_msg(phased_msg(&ids[7], "build", 0, 4));
-        app.apply_install_msg(phased_msg(&ids[7], "fetch", 4, 8));
-        assert_ratio(&app, (25.0 + 66.0 * 0.45 * 0.5) / W99);
+        app.apply_install_msg(phased_msg(&ids[8], "build", 0, 4));
+        app.apply_install_msg(phased_msg(&ids[8], "fetch", 4, 8));
+        assert_ratio(&app, (26.0 + 66.0 * 0.45 * 0.5) / W100);
         assert_eq!(app.batch_suffix(), " · fetch 4/8 · build 0/4");
         // fetch 8/8 -> 45% of install weight; completed fetch drops out.
-        app.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 8));
-        assert_ratio(&app, (25.0 + 66.0 * 0.45) / W99);
+        app.apply_install_msg(phased_msg(&ids[8], "fetch", 8, 8));
+        assert_ratio(&app, (26.0 + 66.0 * 0.45) / W100);
         assert_eq!(app.active_batches(), vec![("fetch", 8, 8), ("build", 0, 4)]);
         // build 1/4 -> the bar moves during the build (the old 73% stall).
-        app.apply_install_msg(phased_msg(&ids[7], "build", 1, 4));
+        app.apply_install_msg(phased_msg(&ids[8], "build", 1, 4));
         let r = app.overall_ratio();
-        assert!(r > (25.0 + 66.0 * 0.45) / W99);
-        assert_ratio(&app, (25.0 + 66.0 * (0.45 + 0.55 * 0.25)) / W99);
+        assert!(r > (26.0 + 66.0 * 0.45) / W100);
+        assert_ratio(&app, (26.0 + 66.0 * (0.45 + 0.55 * 0.25)) / W100);
         assert_eq!(app.batch_suffix(), " · build 1/4");
         // build complete -> install fully resolved; no suffix left.
-        app.apply_install_msg(phased_msg(&ids[7], "build", 4, 4));
-        assert_ratio(&app, 91.0 / W99);
+        app.apply_install_msg(phased_msg(&ids[8], "build", 4, 4));
+        assert_ratio(&app, 92.0 / W100);
         assert_eq!(app.batch_suffix(), "");
     }
 
@@ -1471,37 +1522,37 @@ mod tests {
         // The fetch ramp must stay visible (floor must not lock the fallback).
         let mut app = gauge_app();
         let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
-        for id in ids.iter().take(7) {
+        for id in ids.iter().take(8) {
             app.apply_install_msg(step_msg(id, "done"));
         }
-        app.apply_install_msg(step_msg(&ids[7], "start"));
-        app.apply_install_msg(phased_msg(&ids[7], "build", 0, 329));
-        assert_ratio(&app, 25.0 / W99); // fetch weight reserved, not pre-completed
-        app.apply_install_msg(phased_msg(&ids[7], "build", 100, 329));
+        app.apply_install_msg(step_msg(&ids[8], "start"));
+        app.apply_install_msg(phased_msg(&ids[8], "build", 0, 329));
+        assert_ratio(&app, 26.0 / W100); // fetch weight reserved, not pre-completed
+        app.apply_install_msg(phased_msg(&ids[8], "build", 100, 329));
         let mid = app.overall_ratio();
-        assert_ratio(&app, (25.0 + 66.0 * 0.55 * (100.0 / 329.0)) / W99);
+        assert_ratio(&app, (26.0 + 66.0 * 0.55 * (100.0 / 329.0)) / W100);
         // fetch header arrives: continuous at the switch, then ramp adds 45%.
-        app.apply_install_msg(phased_msg(&ids[7], "fetch", 0, 565));
+        app.apply_install_msg(phased_msg(&ids[8], "fetch", 0, 565));
         assert_ratio(&app, mid);
         assert_eq!(app.batch_suffix(), " · fetch 0/565 · build 100/329");
-        app.apply_install_msg(phased_msg(&ids[7], "fetch", 282, 565));
+        app.apply_install_msg(phased_msg(&ids[8], "fetch", 282, 565));
         assert_ratio(
             &app,
-            (25.0 + 66.0 * (0.45 * (282.0 / 565.0) + 0.55 * (100.0 / 329.0))) / W99,
+            (26.0 + 66.0 * (0.45 * (282.0 / 565.0) + 0.55 * (100.0 / 329.0))) / W100,
         );
-        app.apply_install_msg(phased_msg(&ids[7], "fetch", 565, 565));
-        app.apply_install_msg(phased_msg(&ids[7], "build", 329, 329));
-        assert_ratio(&app, 91.0 / W99);
+        app.apply_install_msg(phased_msg(&ids[8], "fetch", 565, 565));
+        app.apply_install_msg(phased_msg(&ids[8], "build", 329, 329));
+        assert_ratio(&app, 92.0 / W100);
         // No-fetch flow: build alone carries 55%, completion falls back to 100%.
         let mut app2 = gauge_app();
-        for id in ids.iter().take(7) {
+        for id in ids.iter().take(8) {
             app2.apply_install_msg(step_msg(id, "done"));
         }
-        app2.apply_install_msg(step_msg(&ids[7], "start"));
-        app2.apply_install_msg(phased_msg(&ids[7], "build", 2, 4));
-        assert_ratio(&app2, (25.0 + 66.0 * 0.55 * 0.5) / W99);
-        app2.apply_install_msg(phased_msg(&ids[7], "build", 4, 4));
-        assert_ratio(&app2, 91.0 / W99);
+        app2.apply_install_msg(step_msg(&ids[8], "start"));
+        app2.apply_install_msg(phased_msg(&ids[8], "build", 2, 4));
+        assert_ratio(&app2, (26.0 + 66.0 * 0.55 * 0.5) / W100);
+        app2.apply_install_msg(phased_msg(&ids[8], "build", 4, 4));
+        assert_ratio(&app2, 92.0 / W100);
     }
 
     #[test]
@@ -1511,44 +1562,44 @@ mod tests {
         // completes; build carries 55% throughout.
         let mut app = gauge_app();
         let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
-        for id in ids.iter().take(7) {
+        for id in ids.iter().take(8) {
             app.apply_install_msg(step_msg(id, "done"));
         }
-        app.apply_install_msg(step_msg(&ids[7], "start"));
-        app.apply_install_msg(phased_msg(&ids[7], "fetch", 3, 0));
-        app.apply_install_msg(phased_msg(&ids[7], "build", 0, 4));
-        assert_ratio(&app, 25.0 / W99);
+        app.apply_install_msg(step_msg(&ids[8], "start"));
+        app.apply_install_msg(phased_msg(&ids[8], "fetch", 3, 0));
+        app.apply_install_msg(phased_msg(&ids[8], "build", 0, 4));
+        assert_ratio(&app, 26.0 / W100);
         assert_eq!(app.batch_suffix(), " · fetch 3/? · build 0/4");
-        app.apply_install_msg(phased_msg(&ids[7], "fetch", 3, 5));
-        assert_ratio(&app, (25.0 + 66.0 * 0.45 * (3.0 / 5.0)) / W99);
-        app.apply_install_msg(phased_msg(&ids[7], "fetch", 5, 5));
-        app.apply_install_msg(phased_msg(&ids[7], "build", 4, 4));
-        assert_ratio(&app, 91.0 / W99);
+        app.apply_install_msg(phased_msg(&ids[8], "fetch", 3, 5));
+        assert_ratio(&app, (26.0 + 66.0 * 0.45 * (3.0 / 5.0)) / W100);
+        app.apply_install_msg(phased_msg(&ids[8], "fetch", 5, 5));
+        app.apply_install_msg(phased_msg(&ids[8], "build", 4, 4));
+        assert_ratio(&app, 92.0 / W100);
     }
 
     #[test]
     fn gauge_phases_no_build_redistributes_and_floor_holds() {
         let mut app = gauge_app();
         let ids: Vec<String> = app.steps.iter().map(|s| s.id.clone()).collect();
-        for id in ids.iter().take(7) {
+        for id in ids.iter().take(8) {
             app.apply_install_msg(step_msg(id, "done"));
         }
-        app.apply_install_msg(step_msg(&ids[7], "start"));
+        app.apply_install_msg(step_msg(&ids[8], "start"));
         // Nothing to build: fetch ramps at 45%, then carries the whole step
         // once its batch completes.
-        app.apply_install_msg(phased_msg(&ids[7], "fetch", 4, 8));
-        assert_ratio(&app, (25.0 + 66.0 * 0.45 * 0.5) / W99);
-        app.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 8));
-        assert_ratio(&app, 91.0 / W99);
+        app.apply_install_msg(phased_msg(&ids[8], "fetch", 4, 8));
+        assert_ratio(&app, (26.0 + 66.0 * 0.45 * 0.5) / W100);
+        app.apply_install_msg(phased_msg(&ids[8], "fetch", 8, 8));
+        assert_ratio(&app, 92.0 / W100);
         // A second fetch batch growing the total must not move the bar back.
         let mut app2 = gauge_app();
-        for id in ids.iter().take(7) {
+        for id in ids.iter().take(8) {
             app2.apply_install_msg(step_msg(id, "done"));
         }
-        app2.apply_install_msg(step_msg(&ids[7], "start"));
-        app2.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 8));
+        app2.apply_install_msg(step_msg(&ids[8], "start"));
+        app2.apply_install_msg(phased_msg(&ids[8], "fetch", 8, 8));
         let held = app2.overall_ratio();
-        app2.apply_install_msg(phased_msg(&ids[7], "fetch", 8, 16));
+        app2.apply_install_msg(phased_msg(&ids[8], "fetch", 8, 16));
         assert_ratio(&app2, held);
     }
 
@@ -1616,6 +1667,7 @@ mod tests {
         app.answers.mesh = true;
         app.answers.mesh_ipv4 = "10.126.126.9/24".into();
         app.answers.age_key = "/tmp/usb/keys.txt".into();
+        app.answers.mesh_age_key = "/tmp/usb/mesh-keys.txt".into();
         app.answers.luks_pass = Zeroizing::new("secret-luks".into());
         app.answers.wzy_pass = Zeroizing::new("secret-wzy".into());
         app.answers.root_pass = Zeroizing::new("secret-root".into());

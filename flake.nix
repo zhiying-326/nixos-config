@@ -69,7 +69,9 @@
             ./modules/installer.nix
             ./modules/system.nix
             ./modules/packages.nix
-            ./modules/virtualisation.nix
+            # 通用 secret（age identity + GitHub token）所有主机都要；
+            # mesh 专用 secret 由 profiles/mesh.nix 另行导入。
+            ./modules/secrets.nix
           ]
           ++ extraModules;
         };

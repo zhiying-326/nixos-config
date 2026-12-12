@@ -1,1 +1,1 @@
-{"disk": "/dev/disk/by-id/nvme-REPLACE_WITH_YOUR_DISK", "encrypt": true, "hostname": "wujie14", "profile": "desktop", "mesh": false, "meshIpv4": null, "ageKey": null, "confirm": "ERASE"}
+{"disk": "/dev/disk/by-id/nvme-REPLACE_WITH_YOUR_DISK", "encrypt": true, "hostname": "wujie14", "profile": "desktop", "virtualisation": false, "mesh": false, "meshIpv4": null, "ageKey": "/tmp/usb/keys.txt", "meshAgeKey": "/tmp/usb/mesh-keys.txt", "confirm": "ERASE"}

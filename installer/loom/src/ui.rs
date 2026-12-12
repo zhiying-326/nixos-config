@@ -147,6 +147,16 @@ fn render_body(frame: &mut Frame, area: Rect, app: &App) {
                 "Headless: CLI/ops base only; no graphical session.",
             ],
         ),
+        Screen::Virtualisation => render_toggle(
+            frame,
+            area,
+            "Install virtualisation (libvirt + virt-manager)?",
+            app.answers.virtualisation,
+            [
+                "Optional: run KVM/QEMU virtual machines on this host.",
+                "Only enable it on machines that will actually host VMs.",
+            ],
+        ),
         Screen::Mesh => render_toggle(
             frame,
             area,
@@ -154,7 +164,7 @@ fn render_body(frame: &mut Frame, area: Rect, app: &App) {
             app.answers.mesh,
             [
                 "Mesh networking between your nodes (mihomo + EasyTier).",
-                "Requires an age key on a USB stick (asked next).",
+                "Requires the base and mesh age keys on a USB stick (asked next).",
             ],
         ),
         Screen::Hostname => render_text(
@@ -167,15 +177,22 @@ fn render_body(frame: &mut Frame, area: Rect, app: &App) {
         Screen::AgeKey => render_text(
             frame,
             area,
-            "Path to the age key (USB stick or mount point)",
-            "a file on a mounted USB stick — e.g. /tmp/usb/keys.txt",
+            "Path to the base age key (GitHub token)",
+            "required on every host — e.g. /tmp/usb/keys.txt",
             &app.age_input,
+        ),
+        Screen::MeshAgeKey => render_text(
+            frame,
+            area,
+            "Path to the mesh age key (mihomo + EasyTier)",
+            "required for mesh — e.g. /tmp/usb/mesh-keys.txt",
+            &app.mesh_age_input,
         ),
         Screen::MeshIpv4 => render_text(
             frame,
             area,
             "EasyTier static IPv4 (CIDR)",
-            "e.g. 10.126.126.4/24 — wujie14=.1 vm=.2 Arch=.3 new nodes from .4",
+            "e.g. 10.126.126.4/24 — wujie14=.1 samsung=.2 Arch=.3 new nodes from .4",
             &app.ipv4_input,
         ),
         Screen::LuksPass => {
@@ -513,10 +530,19 @@ fn render_summary(frame: &mut Frame, area: Rect, app: &App) {
             format!("{} · LUKS {}", a.disk, if a.encrypt { "on" } else { "off" }),
         ),
         section("System", format!("{} · {}", a.hostname, profile)),
+        section("Age key", a.age_key.clone()),
         section(
             "Mesh",
             if a.mesh {
-                format!("{} · age key {}", a.mesh_ipv4, a.age_key)
+                format!("{} · mesh key {}", a.mesh_ipv4, a.mesh_age_key)
+            } else {
+                "off".into()
+            },
+        ),
+        section(
+            "VMs",
+            if a.virtualisation {
+                "libvirt + virt-manager".into()
             } else {
                 "off".into()
             },
@@ -1033,7 +1059,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
     } else {
         let tokens: Vec<(&str, &str)> = match app.screen {
             Screen::Disk => vec![("↑/↓", "select"), ("Enter", "confirm")],
-            Screen::Encrypt | Screen::Profile | Screen::Mesh => {
+            Screen::Encrypt | Screen::Profile | Screen::Virtualisation | Screen::Mesh => {
                 vec![
                     ("←/→", "toggle"),
                     ("y/n", "set"),
@@ -1043,6 +1069,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
             }
             Screen::Hostname
             | Screen::AgeKey
+            | Screen::MeshAgeKey
             | Screen::MeshIpv4
             | Screen::LuksPass
             | Screen::WzyPass

@@ -31,8 +31,9 @@ nh os switch            # 或 sudo nixos-rebuild switch --flake .#wujie14
 curl -fsSL https://zhiying-326.github.io/nix | sudo bash
 ```
 
-TUI 依次选择目标整盘 → LUKS → 是否桌面（desktop/headless）→ 是否 mesh →
-hostname → age key / EasyTier 静态 IPv4 → 密码 → 汇总确认。安装器会生成
+TUI 依次选择目标整盘 → LUKS → 是否桌面（desktop/headless）→ 是否虚拟化
+（libvirt + virt-manager）→ 是否 mesh → hostname → base age key →（mesh）
+mesh age key / EasyTier 静态 IPv4 → 密码 → 汇总确认。安装器会生成
 `hosts/<hostname>/`（模板副本 + `settings.nix` + `profile.nix` +
 `hardware-report.json`），安装 `#<hostname>`，并把 repo 复制到目标
 `/home/wzy/nixos-config`（`INSTALLER_EXPORT_HOME=0` 可关闭）。
@@ -44,8 +45,10 @@ hostname → age key / EasyTier 静态 IPv4 → 密码 → 汇总确认。安装
 > headless 不装 AI 工具，自动跳过探测。详见
 > [docs/install-real-hardware.md](docs/install-real-hardware.md)。
 
-mesh 需要 U 盘上的 age 私钥：只读挂载到 `/tmp/usb`（不要挂 `/mnt`），在 TUI
-的 “age key 路径” 填 `/tmp/usb/keys.txt`。完整步骤和公钥校验命令见
+所有主机都需要 U 盘上的 **base age key**（解密 GitHub token）：只读挂载到
+`/tmp/usb`（不要挂 `/mnt`），在 TUI 的 “base age key” 填 `/tmp/usb/keys.txt`。
+mesh 主机还需要 **mesh age key**（`/tmp/usb/mesh-keys.txt`），用于
+mihomo/EasyTier secrets。完整步骤和公钥校验命令见
 [docs/install-real-hardware.md](docs/install-real-hardware.md) 的
 「在 live ISO 里使用 U 盘上的 age key」一节。
 
@@ -103,21 +106,24 @@ profiles/
   desktop.nix                  # niri / Dux / 输入法 / 字体 + HM 桌面层
   headless.nix                 # 无桌面 profile（预留无头配置）
   mesh.nix                     # mihomo + EasyTier
+  virtualisation.nix           # 可选能力：libvirt / virt-manager（宿主机显式导入）
 modules/
   installer.nix                # 安装器契约（options/断言/mesh 推导，mkHost 统一导入）
   system.nix                   # Nix、本地化、网络、音频、用户、zram
   ssh-keys.nix                 # SSH 公钥（wujie14 与安装器目标机共用）
-  secrets.nix                  # age 身份路径 + agenix secret 声明
+  secrets.nix                  # 通用 secret：age 身份路径 + GitHub token（mkHost 统一导入）
+  mesh-secrets.nix             # mesh 专用 secret：mihomo / EasyTier（profiles/mesh.nix 导入）
   desktop.nix                  # 桌面实现（由 profiles/desktop.nix 导入）
   packages.nix                 # 系统排查/维护工具
-  virtualisation.nix           # libvirt / virt-manager
+  virtualisation.nix           # libvirt / virt-manager（由 profiles/virtualisation.nix 导入）
   mihomo.nix                   # mihomo（TUN + 运行时下载面板）
   easytier.nix                 # EasyTier mesh
 secrets/
-  agenix-rules.nix             # agenix 接收者公钥（可提交）
-  mihomo-config.yaml.age       # 加密后的 mihomo 配置
-  easytier-network.env.age     # 加密后的 EasyTier 网络名/密码
-  github-token.age             # 加密后的 GitHub token（nix access-tokens）
+  agenix-rules.nix             # agenix 接收者公钥（base / mesh 两把 key，可提交）
+  setup-mesh-key.sh            # 一次性迁移：安装 mesh key + 按新 recipients 重加密
+  mihomo-config.yaml.age       # 加密后的 mihomo 配置（mesh key）
+  easytier-network.env.age     # 加密后的 EasyTier 网络名/密码（mesh key）
+  github-token.age             # 加密后的 GitHub token（base key）
 home/wzy/                      # home-manager 用户配置
   default.nix                  # core 层：CLI/开发工具
   ai.nix                       # AI 工具层：claude/pi/herdr（仅 desktop profile）
@@ -140,15 +146,21 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 - 切换：`nh os switch`，或 `sudo nixos-rebuild switch --flake .#wujie14`。
 - 检查：`nix flake check --no-build`；格式化：
   `nixfmt $(git ls-files '*.nix')`。
-- 系统密钥用 agenix：
+- 系统密钥用 agenix（两把身份 key，按用途隔离）：
 
   ```bash
   cd secrets
-  sudo "$(command -v agenix)" -e mihomo-config.yaml.age -i /var/lib/age/keys.txt
+  # GitHub token（base key；所有主机）
+  sudo "$(command -v agenix)" -e github-token.age -i /var/lib/age/keys.txt
+  # mihomo / EasyTier（mesh key；仅 mesh 主机）
+  sudo "$(command -v agenix)" -e mihomo-config.yaml.age -i /var/lib/age/mesh-keys.txt
   ```
 
-  保存后 `nh os switch`；secret 变化会触发对应服务重启。age 私钥
-  `/var/lib/age/keys.txt`（0600，root）务必备份，新机器必须恢复。
+  保存后 `nh os switch`；secret 变化会触发对应服务重启。
+  `/var/lib/age/keys.txt` 与 `/var/lib/age/mesh-keys.txt`（均 0600，root）
+  务必备份；新机器必须恢复 base key，mesh 主机还要恢复 mesh key。
+  从单 key 迁移或轮换 mesh key 后，用 `secrets/setup-mesh-key.sh` 安装
+  `/var/lib/age/mesh-keys.txt` 并按 `agenix-rules.nix` 重加密（需 sudo）。
 - 安装器模板 `hosts/0_template/` 改完后，`installer/bin/loom` 若涉及路径/逻辑
   变更，需 `./installer/update-loom.sh` 重建并提交。
 
@@ -202,10 +214,13 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 
 - agenix：`secrets/*.age` 在 activation 时解密到 `/run/agenix/`；mihomo 通过
   systemd `LoadCredential` 读取，EasyTier 用 `EnvironmentFile`，明文不进
-  Nix store。age key 为 `/var/lib/age/keys.txt`（0600，root），必须在根子卷
-  上（initrd 阶段 activation 可读，不依赖 `/home`）。
-- 服务级密钥缺失时（例如新机器还没恢复 age key），mihomo 与 EasyTier 都通过
-  `ConditionPathExists` 安静跳过，不会把 systemd 单元标成 failed。
+  Nix store。身份 key 分两把：base `/var/lib/age/keys.txt` 只解 GitHub token
+  （所有主机）；mesh `/var/lib/age/mesh-keys.txt` 只解 mihomo/EasyTier
+  （仅 mesh 主机，由 `modules/mesh-secrets.nix` 追加 identityPaths）。
+  两把 key 都必须在根子卷上（initrd 阶段 activation 可读，不依赖 `/home`）。
+- 服务级密钥缺失时（例如 mesh 主机还没恢复 mesh key），mihomo 与 EasyTier
+  都通过 `ConditionPathExists` 安静跳过，不会把 systemd 单元标成 failed；
+  GitHub token 缺失只影响 nix 的 API 限流，`!include` 会跳过空文件。
 - AI key 不入仓库：Claude Code 用 gnome-keyring + `apiKeyHelper`，Continue 用
   启动包装器，pi 用 `!command` 引用；统一用 `secret-tool` 管理。
 
@@ -245,7 +260,7 @@ nixpkgs 的 DMS 2.1.2 不支持，因此没有写入。本机 EC 未暴露
 
 ## 安装器（Loom）
 
-Loom 是唯一的交互前端（Rust/ratatui，当前 0.7.2），后端也是同一个静态二进制；
+Loom 是唯一的交互前端（Rust/ratatui，当前 0.7.4），后端也是同一个静态二进制；
 `installer/bin/loom` 由 `./installer/update-loom.sh` 从 `installer/loom`
 构建。gum 前端已移除；`--loom` 是兼容用的 no-op，`--gum` 会报错。
 
@@ -384,7 +399,7 @@ deadnix / shellcheck、Loom 的 fmt/clippy/test 和无头 TUI 冒烟。
 
   ```bash
   cd secrets
-  sudo "$(command -v agenix)" -e mihomo-config.yaml.age -i /var/lib/age/keys.txt
+  sudo "$(command -v agenix)" -e mihomo-config.yaml.age -i /var/lib/age/mesh-keys.txt
   ```
 
   保存后 `nh os switch`，secret 变化会触发 mihomo 重启。
@@ -464,7 +479,8 @@ systemctl --user restart app-org.fcitx.Fcitx5@autostart.service
 - 仓库是公开的（安装器入口依赖公开 raw/Pages）。当前 secrets 均为 `*.age`；
   早期历史曾包含明文 mihomo 订阅链接和初始密码哈希，已评估并接受该暴露；
   如以后清理，先轮换订阅 token，再用 `git filter-repo` 重写历史。
-- `/var/lib/age/keys.txt` 丢失会导致 mihomo/EasyTier 无法解密，务必备份。
+- `/var/lib/age/keys.txt` 或 `/var/lib/age/mesh-keys.txt` 丢失会导致对应
+  secret 无法解密（GitHub token / mesh），务必备份。
 - 没有磁盘 swap，不能休眠；睡眠使用 s2idle。
 
 ## 后续可做

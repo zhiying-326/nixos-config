@@ -8,12 +8,14 @@
 > （`~/.ssh/id_ed25519`）、`~/.mmx` 认证、keyring、`~/nixos-config` 未提交改动等
 > （AI 密钥/mmx/gh 装完可按 §4/§5 重新录入/登录）。
 >
-> 重装本机时还要先备份 age 私钥（现在是 root-only，旧路径
+> 重装本机时还要先备份两把 age 私钥（现在都是 root-only，旧路径
 > `~/.config/age/keys.txt` 已不再使用）：
 >
 > ```bash
 > sudo install -m 600 /var/lib/age/keys.txt /path/to/backup/age-keys.txt
-> age-keygen -y /path/to/backup/age-keys.txt  # 公钥应与 secrets/agenix-rules.nix 一致
+> sudo install -m 600 /var/lib/age/mesh-keys.txt /path/to/backup/mesh-keys.txt
+> age-keygen -y /path/to/backup/age-keys.txt   # 应匹配 agenix-rules.nix 的 base key
+> age-keygen -y /path/to/backup/mesh-keys.txt # 应匹配 agenix-rules.nix 的 mesh key
 > ```
 
 ## 安装路径：只有 Loom 安装器
@@ -30,8 +32,10 @@ kvm-amd/kvm-intel，自带 sof/alsa 固件，zram=min(RAM/2, 8 GiB)。
 
 ## 在 live ISO 里使用 U 盘上的 age key
 
-mesh（mihomo/EasyTier）需要 `/var/lib/age/keys.txt`。私钥不在仓库里，安装时从
-离线备份提供。Live ISO 不会自动挂载 U 盘，手动只读挂到 `/tmp/usb`（tmpfs）；
+所有主机都需要 **base age key**（`/var/lib/age/keys.txt`，解密 GitHub token）；
+mesh 主机（mihomo/EasyTier）额外需要 **mesh age key**
+（`/var/lib/age/mesh-keys.txt`）。两把私钥都不在仓库里，安装时从离线备份
+提供。Live ISO 不会自动挂载 U 盘，手动只读挂到 `/tmp/usb`（tmpfs）；
 **不要挂到 `/mnt`**：`/mnt` 是安装目标，`install.sh` 也会拒绝已挂载的 `/mnt`。
 
 1. 先确认 U 盘的数据分区和文件系统：
@@ -43,12 +47,12 @@ mesh（mihomo/EasyTier）需要 `/var/lib/age/keys.txt`。私钥不在仓库里�
    Ventoy U 盘通常有一个 exfat 的 `Ventoy` 数据分区（另一个 `VTOYEFI` 不要用）；
    label 不唯一时用 `/dev/disk/by-id/usb-...-part1`。密钥文件按本例在根目录。
 
-2. 只读挂载并确认文件：
+2. 只读挂载并确认文件（mesh 安装还需要 `mesh-keys.txt`）：
 
    ```bash
    mkdir -p /tmp/usb
    mount -o ro /dev/disk/by-label/Ventoy /tmp/usb
-   ls -l /tmp/usb/keys.txt
+   ls -l /tmp/usb/keys.txt /tmp/usb/mesh-keys.txt
    ```
 
 3. （可选）确认备份公钥与仓库接收者一致。先进入仓库（安装器会自动 clone）：
@@ -56,18 +60,21 @@ mesh（mihomo/EasyTier）需要 `/var/lib/age/keys.txt`。私钥不在仓库里�
    ```bash
    cd /path/to/nixos-config
    nix shell nixpkgs#age -c age-keygen -y /tmp/usb/keys.txt
-   grep -o 'age1[0-9a-z]*' secrets/agenix-rules.nix | head -1
+   nix shell nixpkgs#age -c age-keygen -y /tmp/usb/mesh-keys.txt
+   grep -o 'age1[0-9a-z]*' secrets/agenix-rules.nix
    ```
 
-   两行输出应相同。安装器在 TUI 提交后也会自动做这项校验。
+   前两行输出应出现在第三行列出的接收者中。安装器在 TUI 提交后也会自动做
+   这项校验。
 
-4. 在 Loom TUI 的 “age key 路径” 填 `/tmp/usb/keys.txt`。校验通过后安装器先
-   缓存到 `/run`（0600），再复制到目标 `/var/lib/age/keys.txt`（0600 root）；
-   之后可以拔掉 U 盘。
+4. 在 Loom TUI 的 “base age key” 填 `/tmp/usb/keys.txt`；若启用 mesh，
+   在 “mesh age key” 填 `/tmp/usb/mesh-keys.txt`。校验通过后安装器先缓存到
+   `/run`（0600），再复制到目标 `/var/lib/age/keys.txt` 和
+   `/var/lib/age/mesh-keys.txt`（0600 root）；之后可以拔掉 U 盘。
 
-不启用 mesh 时不需要 age key。使用完可以 `umount /tmp/usb`。不要把 `keys.txt`
-复制进仓库或 Nix store。私钥务必离线备份：丢失后需要重新生成并重新加密
-`secrets/` 下的所有文件。
+base key 所有主机都需要（GitHub token）；不启用 mesh 时只是不需要 mesh key。
+使用完可以 `umount /tmp/usb`。不要把私钥复制进仓库或 Nix store。两把私钥
+务必离线备份：丢失后需要重新生成并重新加密对应 secrets。
 
 > 失败日志救援（0.6.6+）：安装失败时安装器会自动把 `/tmp/nixos-installer.log`
 > 拷到 U 盘挂载目录（优先 `/tmp/usb`，其余 USB 挂载自动探测；只读挂载临时
@@ -121,13 +128,13 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 
 3. TUI 依次选择：目标盘（选 2.05T Topmore，by-id；会显示现有分区）→ LUKS（默认开）
    → 是否桌面（desktop 默认；headless 不装图形会话和 AI 工具，也不启用
-   gnome-keyring）→ 是否 mesh → hostname
-   → age key 路径 / EasyTier IP（mesh）→ LUKS/wzy/root 密码 → 汇总
-   → 输入 `ERASE` 确认清盘。
+   gnome-keyring）→ 是否虚拟化（libvirt + virt-manager，默认关）→ 是否 mesh
+   → hostname → base age key →（mesh）mesh age key / EasyTier IP →
+   LUKS/wzy/root 密码 → 汇总 → 输入 `ERASE` 确认清盘。
    **hostname 同时也是 flake host 名**；安装器生成 `hosts/<hostname>/` 并安装
    `#<hostname>`。重装本机时 hostname 仍填 `wujie14`，与 repo 已提交的 host 同名。
 4. 后端自动：facter 报告 → **清盘前 eval** → disko 分区/LUKS/btrfs → 复制配置到
-   `/mnt/etc/nixos` →（mesh）复制 age key → `nixos-install` → `chpasswd` → umount。
+   `/mnt/etc/nixos` → 复制 age key(s) → `nixos-install` → `chpasswd` → umount。
 5. 重启，UEFI 启动菜单选 `Linux Boot Manager`/`NixOS`，输 LUKS 密码，登录 `wzy`。
 
 > **重装本机（hostname 仍填 `wujie14`）**：安装器会用 `hosts/0_template` 覆盖
@@ -141,13 +148,13 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 > 2026-12 重装中真机端到端验证；求稳可先跑 dry-run（不动磁盘）：Loom 汇总屏
 > 按 `d` 切换 Dry run 再 Enter。
 
-**mesh 需要 age 私钥**：私钥不在仓库里，安装时从离线备份提供。U 盘的挂载方式
-见上一节「在 live ISO 里使用 U 盘上的 age key」；在 TUI 的 “age key 路径” 填
-该文件路径（例如 `/tmp/usb/keys.txt`）。安装器会校验公钥匹配
-`secrets/agenix-rules.nix` 且能解密现有 secrets，通过后先缓存到 `/run`
-（0600）再复制到目标 `/var/lib/age/keys.txt`（0600 root）；即使源 U 盘中途
-拔掉也不会影响安装。不装 mesh 则不需要。mesh + 不启用 LUKS 会警告（key 将
-明文落盘）。
+**age 私钥**：base key 所有主机都需要（GitHub token）；mesh 额外需要 mesh key。
+私钥不在仓库里，安装时从离线备份提供。U 盘的挂载方式见上一节「在 live ISO 里
+使用 U 盘上的 age key」；在 TUI 的 “base age key” / “mesh age key” 填对应路径
+（例如 `/tmp/usb/keys.txt`、`/tmp/usb/mesh-keys.txt`）。安装器会校验每把 key
+能解密自己的 secrets，通过后先缓存到 `/run`（0600）再复制到目标
+`/var/lib/age/{keys,mesh-keys}.txt`（0600 root）；即使源 U 盘中途拔掉也不会
+影响安装。mesh + 不启用 LUKS 会警告（key 将明文落盘）。
 
 **低内存（≲8 GiB）会 OOM**：minimal ISO 的可写 store 是 ~50%RAM 的 tmpfs 且无 swap。
 自 0.6.6 起安装器在真实安装时**自动缓解**：检测到 RAM < 8 GiB 就建 8G zstd zram
@@ -245,13 +252,13 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
 以下运行时状态不进 Nix store，新机器需一次性完成：
 
 1. **EasyTier 入网密钥**：已由 agenix 管理
-   （`secrets/easytier-network.env.age`）。恢复 age key（见前文 U 盘 age key 一节）后随
-   activation 自动解密，无需手工创建 `/var/lib/easytier/network.env`。
-   需要修改网络名/密码时：
+   （`secrets/easytier-network.env.age`，mesh key）。恢复 mesh key（见前文 U 盘
+   age key 一节）后随 activation 自动解密，无需手工创建
+   `/var/lib/easytier/network.env`。需要修改网络名/密码时：
 
    ```bash
    cd secrets
-   sudo "$(command -v agenix)" -e easytier-network.env.age -i /var/lib/age/keys.txt
+   sudo "$(command -v agenix)" -e easytier-network.env.age -i /var/lib/age/mesh-keys.txt
    ```
 
 2. **AI 密钥录入 keyring**（桌面终端，交互式输入；keyring 只在图形登录时

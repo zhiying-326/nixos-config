@@ -20,6 +20,13 @@
 
   programs.virt-manager.enable = true;
 
+  # 组权限跟着虚拟化能力走：headless 不导入本模块时，用户也不会挂着
+  # 永远不存在的 libvirtd/kvm 组引用。
+  users.users.wzy.extraGroups = [
+    "libvirtd"
+    "kvm"
+  ];
+
   # 宿主机关掉 libvirtd 时（如 VM），配套工具也不装
   environment.systemPackages = lib.mkIf config.virtualisation.libvirtd.enable (
     with pkgs;

@@ -39,14 +39,13 @@ plan() { "$LOOM" plan "$@" --json; }
 check "protocol" "1.5" "$(plan | jq -r .protocol)"
 check "dryRun default" "false" "$(plan | jq -r .dryRun)"
 check "default step ids" \
-  "preflight,validate,prepare,facter,eval,disko,target,install,passwords,export,cleanup" \
+  "preflight,validate,prepare,facter,eval,disko,target,agekey,install,passwords,export,cleanup" \
   "$(plan | jq -r '[.steps[].id] | join(",")')"
-check "default weights" "1,1,2,4,10,6,1,66,1,4,3" \
+check "default weights" "1,1,2,4,10,6,1,1,66,1,4,3" \
   "$(plan | jq -r '[.steps[].weight] | join(",")')"
 check "phases" "0.45,0.55" "$(plan | jq -r '[.phases.fetch, .phases.build] | join(",")')"
-check "mesh adds agekey before install" \
-  "preflight,validate,prepare,facter,eval,disko,target,agekey,install,passwords,export,cleanup" \
-  "$(plan --config "$TMP/mesh.json" | jq -r '[.steps[].id] | join(",")')"
+check "mesh labels both age keys" "Copy age keys" \
+  "$(plan --config "$TMP/mesh.json" | jq -r '.steps[] | select(.id=="agekey") | .label')"
 check "dry-run keeps first five" \
   "preflight,validate,prepare,facter,eval" \
   "$(plan --config "$TMP/mesh.json" --dry-run | jq -r '[.steps[].id] | join(",")')"
@@ -87,6 +86,8 @@ fails "preflight unknown argument" "$LOOM" preflight --bogus
 # ---- validate：字段级错误和顺序 ----
 echo '{}' >"$TMP/empty.json"
 echo '{"hostname":"1bad","encrypt":"yes","mesh":"maybe"}' >"$TMP/fields.json"
+echo '{"hostname":"1bad","encrypt":"yes","mesh":"maybe","virtualisation":"maybe"}' \
+  >"$TMP/fields-virt.json"
 echo '{"disk":"/dev/null"}' >"$TMP/path.json"
 echo '{"disk":"/dev/disk/by-id/nonexistent"}' >"$TMP/missing.json"
 echo '[]' >"$TMP/array.json"
@@ -105,6 +106,11 @@ check "validate encrypt message" "must be true/false" \
   "$(validate "$TMP/fields.json" | jq -r '.errors[1].msg')"
 check "validate mesh message" "must be true/false" \
   "$(validate "$TMP/fields.json" | jq -r '.errors[2].msg')"
+check "validate virtualisation field order" \
+  "hostname,encrypt,mesh,virtualisation,disk" \
+  "$(validate "$TMP/fields-virt.json" | jq -r '[.errors[].field] | join(",")')"
+check "validate virtualisation message" "must be true/false" \
+  "$(validate "$TMP/fields-virt.json" | jq -r '.errors[] | select(.field=="virtualisation") | .msg')"
 check "validate path message" \
   "target disk must use a /dev/disk/by-id/ or by-path/ path: /dev/null" \
   "$(validate "$TMP/path.json" | jq -r '.errors[0].msg')"
@@ -127,6 +133,12 @@ fails "validate unknown argument" "$LOOM" validate --bogus
 echo '{"disk":"/dev/disk/by-id/x","encrypt":false,"hostname":"vm","mesh":false}' \
   >"$TMP/no-confirm.json"
 fails "install needs erase confirmation" "$LOOM" --config "$TMP/no-confirm.json"
+fails "virtualisation rejects non-bool" "$LOOM" --virtualisation maybe
+if "$LOOM" --virtualisation true --help | grep -q -- '--virtualisation'; then
+  ok
+else
+  fail "install help does not mention --virtualisation"
+fi
 
 # ---- help 退出码 ----
 for sub in list-disks preflight validate plan backend; do

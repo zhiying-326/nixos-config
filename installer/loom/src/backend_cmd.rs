@@ -153,8 +153,13 @@ fn validate_config(config: &Value) -> Result<Value> {
         None => "false".to_string(),
     };
     let profile = jq_field(config, "profile").unwrap_or_else(|| "desktop".to_string());
+    let virtualisation = match config.get("virtualisation") {
+        Some(value) => jq_string(value),
+        None => "false".to_string(),
+    };
     let mesh_ipv4 = jq_field(config, "meshIpv4");
     let age_key = jq_field(config, "ageKey");
+    let mesh_age_key = jq_field(config, "meshAgeKey");
 
     let mut errors = Vec::new();
     if !hostname_valid(&hostname) {
@@ -169,11 +174,19 @@ fn validate_config(config: &Value) -> Result<Value> {
     if !matches!(mesh.as_str(), "true" | "false") {
         errors.push(validation_error("mesh", "must be true/false"));
     }
+    if !matches!(virtualisation.as_str(), "true" | "false") {
+        errors.push(validation_error("virtualisation", "must be true/false"));
+    }
     if !matches!(profile.as_str(), "desktop" | "headless") {
         errors.push(validation_error("profile", "must be desktop or headless"));
     }
     if let Err(msg) = validate_disk(disk.as_deref()) {
         errors.push(validation_error("disk", &msg));
+    }
+    if let Some(key) = age_key.as_deref()
+        && let Err(msg) = check_age_key(Some(key), BASE_SECRETS)
+    {
+        errors.push(validation_error("ageKey", &msg));
     }
     if mesh == "true" {
         for cmd in ["age", "age-keygen", "nix"] {
@@ -190,12 +203,29 @@ fn validate_config(config: &Value) -> Result<Value> {
             )),
             Some(_) => {}
         }
-        if let Err(msg) = check_age_key(age_key.as_deref()) {
-            errors.push(validation_error("ageKey", &msg));
+        if age_key.is_none() {
+            errors.push(validation_error(
+                "ageKey",
+                "every host needs the base age key (GitHub token)",
+            ));
+        }
+        match mesh_age_key.as_deref() {
+            None => errors.push(validation_error(
+                "meshAgeKey",
+                "mesh requires the mesh age key (mihomo/EasyTier secrets)",
+            )),
+            Some(key) => {
+                if let Err(msg) = check_age_key(Some(key), MESH_SECRETS) {
+                    errors.push(validation_error("meshAgeKey", &msg));
+                }
+            }
         }
     }
     Ok(json!({"ok": errors.is_empty(), "errors": errors}))
 }
+
+const BASE_SECRETS: &[&str] = &["github-token.age"];
+const MESH_SECRETS: &[&str] = &["mihomo-config.yaml.age", "easytier-network.env.age"];
 
 fn validation_error(field: &str, msg: &str) -> Value {
     json!({"field": field, "msg": msg})
@@ -344,10 +374,11 @@ pub(crate) fn ipv4_valid(cidr: &str) -> bool {
     }
 }
 
-/// Mirrors installer/lib/secrets.sh check_age_key() (no caching side effects).
-pub(crate) fn check_age_key(age_key: Option<&str>) -> Result<(), String> {
-    let key =
-        age_key.ok_or_else(|| "mesh requires an age key (--age-key / TUI path)".to_string())?;
+/// Validate an age identity and prove it decrypts the given repo secrets.
+/// `secrets` are filenames under `secrets/` (base key → github-token,
+/// mesh key → mihomo/EasyTier); no caching side effects.
+pub(crate) fn check_age_key(age_key: Option<&str>, secrets: &[&str]) -> Result<(), String> {
+    let key = age_key.ok_or_else(|| "missing age key path".to_string())?;
     if std::fs::File::open(key).is_err() {
         return Err(format!("age key missing or unreadable: {key}"));
     }
@@ -367,7 +398,7 @@ pub(crate) fn check_age_key(age_key: Option<&str>) -> Result<(), String> {
             "age key public key does not match agenix-rules.nix recipients: {pubkey}"
         ));
     }
-    for secret in ["mihomo-config.yaml.age", "easytier-network.env.age"] {
+    for secret in secrets {
         let path = src.join("secrets").join(secret);
         let ok = Command::new("age")
             .args(["-d", "-i", key])
@@ -985,9 +1016,15 @@ pub fn plan_steps(dry_run: bool, mesh: bool) -> Vec<Value> {
     }
     steps.push(step("disko", "Partition & format (disko)", 6));
     steps.push(step("target", "Copy config to target", 1));
-    if mesh {
-        steps.push(step("agekey", "Copy age key", 1));
-    }
+    steps.push(step(
+        "agekey",
+        if mesh {
+            "Copy age keys"
+        } else {
+            "Copy age key"
+        },
+        1,
+    ));
     steps.push(step("install", "Install system (nixos-install)", 66));
     steps.push(step("passwords", "Set user passwords", 1));
     steps.push(step("export", "Export config repo", 4));
@@ -1045,6 +1082,7 @@ mod tests {
                 "eval",
                 "disko",
                 "target",
+                "agekey",
                 "install",
                 "passwords",
                 "export",
@@ -1076,7 +1114,7 @@ mod tests {
             .iter()
             .map(|s| s["weight"].as_u64().unwrap())
             .collect();
-        assert_eq!(weights, [1, 1, 2, 4, 10, 6, 1, 66, 1, 4, 3]);
+        assert_eq!(weights, [1, 1, 2, 4, 10, 6, 1, 1, 66, 1, 4, 3]);
     }
 
     #[test]

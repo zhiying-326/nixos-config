@@ -102,6 +102,36 @@ EOF
         expect_bool config.services.gnome.gnome-keyring.enable false
       fi
 
+      # 虚拟化是可选能力（profiles/virtualisation.nix），不属于 desktop /
+      # headless 默认组合；生成式 host 想跑 VM 需在 profile.nix 显式导入。
+      expect_bool config.virtualisation.libvirtd.enable false
+      expect_bool config.programs.virt-manager.enable false
+
+      # secrets 分层：通用 GitHub token 所有 host 都有；mihomo/EasyTier
+      # 只随 mesh profile 声明。
+      want_secrets='{"easytier-network":false,"github-token":true,"mihomo-config":false}'
+      if [ "$mesh" = true ]; then
+        want_secrets='{"easytier-network":true,"github-token":true,"mihomo-config":true}'
+      fi
+      got_secrets=$(nix eval --json --apply \
+        's: { "easytier-network" = s ? easytier-network; "github-token" = s ? github-token; "mihomo-config" = s ? mihomo-config; }' \
+        "$REPO#nixosConfigurations.$HOST.config.age.secrets")
+      if [ "$got_secrets" != "$want_secrets" ]; then
+        printf 'error: unexpected secrets for mesh=%s: %s (want %s)\n' "$mesh" "$got_secrets" "$want_secrets" >&2
+        exit 1
+      fi
+
+      # base key 所有 host 都有；mesh 主机额外追加 mesh key。
+      want_paths='["/var/lib/age/keys.txt"]'
+      if [ "$mesh" = true ]; then
+        want_paths='["/var/lib/age/mesh-keys.txt","/var/lib/age/keys.txt"]'
+      fi
+      got_paths=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.age.identityPaths")
+      if [ "$got_paths" != "$want_paths" ]; then
+        printf 'error: unexpected identityPaths for mesh=%s: %s (want %s)\n' "$mesh" "$got_paths" "$want_paths" >&2
+        exit 1
+      fi
+
       # HM 桌面层同样按 profile 切换：ELECTRON_* 只由 home/wzy/desktop.nix 设置。
       hm_vars=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.home-manager.users.wzy.home.sessionVariables")
       if [ "$profile" = desktop ]; then

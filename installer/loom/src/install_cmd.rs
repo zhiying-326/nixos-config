@@ -26,6 +26,7 @@ use crate::relay::{Relay, timestamp};
 const RUN_DIR: &str = "/run/nixos-installer";
 const LUKS_KEYFILE: &str = "/run/nixos-installer/luks.key";
 const AGE_KEYFILE: &str = "/run/nixos-installer/age.key";
+const MESH_AGE_KEYFILE: &str = "/run/nixos-installer/mesh-age.key";
 const LOCK_FILE: &str = "/run/nixos-installer.lock";
 const DEFAULT_LOG: &str = "/tmp/nixos-installer.log";
 
@@ -76,9 +77,11 @@ struct Answers {
     encrypt: bool,
     hostname: String,
     profile: String,
+    virtualisation: bool,
     mesh: bool,
     mesh_ipv4: String,
     age_key: String,
+    mesh_age_key: String,
     confirm: String,
     dry_run: bool,
     progress: bool,
@@ -95,9 +98,11 @@ impl Answers {
         let mut hostname = None;
         let mut encrypt = None;
         let mut profile = None;
+        let mut virtualisation = None;
         let mut mesh = None;
         let mut mesh_ipv4 = None;
         let mut age_key = None;
+        let mut mesh_age_key = None;
         let mut dry_run = false;
         let mut progress = false;
         let mut yes_erase = false;
@@ -116,12 +121,17 @@ impl Answers {
                     encrypt = Some(norm_bool(value)?);
                 }
                 "--profile" => profile = Some(next_value(&mut it, "--profile")?),
+                "--virtualisation" => {
+                    let value = next_value(&mut it, "--virtualisation")?;
+                    virtualisation = Some(norm_bool(value)?);
+                }
                 "--mesh" => {
                     let value = next_value(&mut it, "--mesh")?;
                     mesh = Some(norm_bool(value)?);
                 }
                 "--mesh-ipv4" => mesh_ipv4 = Some(next_value(&mut it, "--mesh-ipv4")?),
                 "--age-key" => age_key = Some(next_value(&mut it, "--age-key")?),
+                "--mesh-age-key" => mesh_age_key = Some(next_value(&mut it, "--mesh-age-key")?),
                 "-h" | "--help" => {
                     print_help();
                     std::process::exit(0);
@@ -135,9 +145,11 @@ impl Answers {
             encrypt: true,
             hostname: "wujie14".to_string(),
             profile: "desktop".to_string(),
+            virtualisation: false,
             mesh: false,
             mesh_ipv4: String::new(),
             age_key: String::new(),
+            mesh_age_key: String::new(),
             confirm: String::new(),
             dry_run,
             progress,
@@ -164,12 +176,17 @@ impl Answers {
                 None => true,
             };
             answers.profile = field(&value, "profile").unwrap_or_else(|| "desktop".to_string());
+            answers.virtualisation = match value.get("virtualisation") {
+                Some(v) => norm_bool(&jq_string(v))?,
+                None => false,
+            };
             answers.mesh = match value.get("mesh") {
                 Some(v) => norm_bool(&jq_string(v))?,
                 None => false,
             };
             answers.mesh_ipv4 = field(&value, "meshIpv4").unwrap_or_default();
             answers.age_key = field(&value, "ageKey").unwrap_or_default();
+            answers.mesh_age_key = field(&value, "meshAgeKey").unwrap_or_default();
             answers.confirm = field(&value, "confirm").unwrap_or_default();
         }
 
@@ -185,6 +202,9 @@ impl Answers {
         if let Some(v) = profile {
             answers.profile = v.to_string();
         }
+        if let Some(v) = virtualisation {
+            answers.virtualisation = v;
+        }
         if let Some(v) = mesh {
             answers.mesh = v;
         }
@@ -193,6 +213,9 @@ impl Answers {
         }
         if let Some(v) = age_key {
             answers.age_key = v.to_string();
+        }
+        if let Some(v) = mesh_age_key {
+            answers.mesh_age_key = v.to_string();
         }
 
         // Never wipe without an explicit confirmation (Loom passes --yes-erase).
@@ -205,16 +228,20 @@ impl Answers {
     }
 }
 
-fn profile_content(profile: &str) -> Result<String> {
+fn profile_content(profile: &str, virtualisation: bool) -> Result<String> {
     let target = match profile {
         "desktop" => "../../profiles/desktop.nix",
         "headless" => "../../profiles/headless.nix",
         other => bail!("invalid profile: {other} (expected desktop or headless)"),
     };
+    let imports = if virtualisation {
+        format!("[\n    {target}\n    ../../profiles/virtualisation.nix\n  ]")
+    } else {
+        format!("[ {target} ]")
+    };
     Ok(format!(
-        "# 由 NixOS 交互式安装器生成（{}）。\n# 静态导入配置档；与 settings.nix 的 installer.profile 保持一致。\n{{ ... }}:\n{{\n  imports = [ {} ];\n}}\n",
+        "# 由 NixOS 交互式安装器生成（{}）。\n# 静态导入配置档；与 settings.nix 的 installer.profile 保持一致。\n{{ ... }}:\n{{\n  imports = {imports};\n}}\n",
         rfc3339_now(),
-        target
     ))
 }
 
@@ -427,6 +454,7 @@ impl Drop for CleanupKeys {
     fn drop(&mut self) {
         let _ = fs::remove_file(LUKS_KEYFILE);
         let _ = fs::remove_file(AGE_KEYFILE);
+        let _ = fs::remove_file(MESH_AGE_KEYFILE);
     }
 }
 
@@ -543,11 +571,16 @@ impl Installer {
         )?;
         self.step_done("target")?;
 
-        if self.answers.mesh {
-            self.step_start("agekey", "Copy age key")?;
-            self.copy_age_key()?;
-            self.step_done("agekey")?;
-        }
+        self.step_start(
+            "agekey",
+            if self.answers.mesh {
+                "Copy age keys"
+            } else {
+                "Copy age key"
+            },
+        )?;
+        self.copy_age_keys()?;
+        self.step_done("agekey")?;
 
         self.step_start("install", "Install system (nixos-install)")?;
         // nixos-install 有两段无输出的静默期：求值 + derivation 实例化（每次
@@ -922,6 +955,15 @@ impl Installer {
         if let Err(msg) = validate_disk(Some(&disk)) {
             bail!("{msg}");
         }
+        // 基础 age key 所有主机都需要：modules/secrets.nix 的 GitHub token
+        // 随 mkHost 声明，没有 key 时 activation 解密会失败。
+        let base_key = self.answers.age_key.clone();
+        self.answers.age_key = self.cache_age_key(
+            &base_key,
+            AGE_KEYFILE,
+            "base age key",
+            &["github-token.age"],
+        )?;
         if mesh {
             if mesh_ipv4.is_empty() {
                 bail!("mesh requires an EasyTier static IPv4 (CIDR)");
@@ -933,38 +975,48 @@ impl Installer {
                 && hostname != owner
             {
                 self.ui.warn(&format!(
-                    "mesh IPv4 {mesh_ipv4} may clash with existing nodes (convention: wujie14=.1 / vm=.2 / Arch=.3)"
+                    "mesh IPv4 {mesh_ipv4} may clash with existing nodes (convention: wujie14=.1 / samsung=.2 / Arch=.3)"
                 ));
             }
-            self.validate_age_key()?;
+            let mesh_key = self.answers.mesh_age_key.clone();
+            self.answers.mesh_age_key = self.cache_age_key(
+                &mesh_key,
+                MESH_AGE_KEYFILE,
+                "mesh age key",
+                &["mihomo-config.yaml.age", "easytier-network.env.age"],
+            )?;
         }
         if mesh && !encrypt {
             self.ui.warn(
-                "mesh=true with LUKS disabled: the age key and mesh secrets will be stored unencrypted on disk",
+                "mesh=true with LUKS disabled: the age keys and mesh secrets will be stored unencrypted on disk",
             );
         }
         Ok(())
     }
 
-    /// check_age_key plus caching to /run before the disk is wiped.
-    fn validate_age_key(&mut self) -> Result<()> {
-        check_age_key(Some(&self.answers.age_key)).map_err(anyhow::Error::msg)?;
-        let pubkey = run_stdout("age-keygen", &["-y", &self.answers.age_key])
+    /// Validate an age identity against its secrets, then cache it on tmpfs
+    /// before the disk is wiped. Returns the cached path stored in Answers.
+    fn cache_age_key(
+        &mut self,
+        source: &str,
+        dest: &str,
+        label: &str,
+        secrets: &[&str],
+    ) -> Result<String> {
+        check_age_key(Some(source), secrets).map_err(anyhow::Error::msg)?;
+        let pubkey = run_stdout("age-keygen", &["-y", source])
             .ok_or_else(|| anyhow::anyhow!("cannot read age public key"))?;
         fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(RUN_DIR)?;
         fs::set_permissions(RUN_DIR, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
-        fs::copy(&self.answers.age_key, AGE_KEYFILE)?;
-        fs::set_permissions(
-            AGE_KEYFILE,
-            std::os::unix::fs::PermissionsExt::from_mode(0o600),
-        )?;
-        self.answers.age_key = AGE_KEYFILE.to_string();
+        fs::copy(source, dest)?;
+        fs::set_permissions(dest, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
         self.ui.log(&format!(
-            "age key verified (pub {pubkey}, decrypts all secrets; cached in {AGE_KEYFILE})"
-        ))
+            "{label} verified (pub {pubkey}); cached in {dest}"
+        ))?;
+        Ok(dest.to_string())
     }
 
     fn take_lock(&mut self) -> Result<()> {
@@ -1058,7 +1110,7 @@ impl Installer {
 
     /// 生成静态 profile 导入（不做 config 依赖的条件 import，避免求值递归）。
     fn write_profile(&self, dest: &Path) -> Result<()> {
-        let content = profile_content(&self.answers.profile)?;
+        let content = profile_content(&self.answers.profile, self.answers.virtualisation)?;
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -1088,7 +1140,7 @@ impl Installer {
         Ok(())
     }
 
-    fn copy_age_key(&mut self) -> Result<()> {
+    fn copy_age_keys(&mut self) -> Result<()> {
         self.run_cmd(
             "install",
             &[
@@ -1102,21 +1154,32 @@ impl Installer {
                 "/mnt/var/lib/age".into(),
             ],
         )?;
-        self.run_cmd(
-            "install",
-            &[
-                "-m".into(),
-                "600".into(),
-                "-o".into(),
-                "root".into(),
-                "-g".into(),
-                "root".into(),
-                self.answers.age_key.clone(),
-                "/mnt/var/lib/age/keys.txt".into(),
-            ],
-        )?;
-        self.ui
-            .log("age key copied to /mnt/var/lib/age/keys.txt (0600 root:root)")
+        let mut keys = vec![(self.answers.age_key.clone(), "keys.txt")];
+        if self.answers.mesh {
+            keys.push((self.answers.mesh_age_key.clone(), "mesh-keys.txt"));
+        }
+        for (src, name) in &keys {
+            self.run_cmd(
+                "install",
+                &[
+                    "-m".into(),
+                    "600".into(),
+                    "-o".into(),
+                    "root".into(),
+                    "-g".into(),
+                    "root".into(),
+                    src.clone(),
+                    format!("/mnt/var/lib/age/{name}"),
+                ],
+            )?;
+        }
+        self.ui.log(&format!(
+            "age key(s) copied to /mnt/var/lib/age (0600 root:root): {}",
+            keys.iter()
+                .map(|(_, name)| *name)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))
     }
 
     fn export_home_repo(&mut self) -> Result<()> {
@@ -1609,7 +1672,11 @@ download-attempts = 3"
 }
 
 fn reserved_owner(cidr: &str) -> Option<&'static str> {
-    for (suffix, owner) in [(".1/24", "wujie14"), (".2/24", "vm"), (".3/24", "Arch")] {
+    for (suffix, owner) in [
+        (".1/24", "wujie14"),
+        (".2/24", "samsung"),
+        (".3/24", "Arch"),
+    ] {
         if cidr.ends_with(suffix) {
             return Some(owner);
         }
@@ -1655,6 +1722,9 @@ fn print_help() {
     println!("                  ~/nixos-config/installer/bin/loom)");
     println!("  --config FILE   unattended install (see installer/example-config.json)");
     println!("  --profile NAME  desktop (default) or headless");
+    println!("  --virtualisation true|false  install libvirt + virt-manager (default: false)");
+    println!("  --age-key PATH  base age identity (required on every host)");
+    println!("  --mesh-age-key PATH  mesh age identity (required with mesh=true)");
     println!("  --dry-run       evaluate only; no disk changes");
     println!("  --progress      emit JSONL events on stdout");
     println!("  -V, --version   print version");
@@ -1690,9 +1760,11 @@ mod tests {
             encrypt: true,
             hostname: "host".into(),
             profile: "headless".into(),
+            virtualisation: false,
             mesh: true,
             mesh_ipv4: "10.126.126.9/24".into(),
             age_key: "/run/nixos-installer/age.key".into(),
+            mesh_age_key: "/run/nixos-installer/mesh-age.key".into(),
             confirm: "ERASE".into(),
             dry_run: true,
             progress: false,
@@ -1707,9 +1779,19 @@ mod tests {
             settings.contains("imports = [ ../../profiles/mesh.nix ];"),
             "{settings}"
         );
-        let profile = profile_content(&a.profile).unwrap();
+        let profile = profile_content(&a.profile, a.virtualisation).unwrap();
         assert!(profile.contains("../../profiles/headless.nix"), "{profile}");
-        assert!(profile_content("bogus").is_err());
+        assert!(
+            !profile.contains("virtualisation.nix"),
+            "virtualisation must be opt-in: {profile}"
+        );
+        let virt = profile_content("desktop", true).unwrap();
+        assert!(
+            virt.contains("../../profiles/desktop.nix")
+                && virt.contains("../../profiles/virtualisation.nix"),
+            "{virt}"
+        );
+        assert!(profile_content("bogus", false).is_err());
     }
 
     #[test]
@@ -1723,7 +1805,7 @@ mod tests {
     #[test]
     fn reserved_mesh_owners() {
         assert_eq!(reserved_owner("10.0.0.1/24"), Some("wujie14"));
-        assert_eq!(reserved_owner("10.0.0.2/24"), Some("vm"));
+        assert_eq!(reserved_owner("10.0.0.2/24"), Some("samsung"));
         assert_eq!(reserved_owner("10.0.0.3/24"), Some("Arch"));
         assert_eq!(reserved_owner("10.0.0.4/24"), None);
     }

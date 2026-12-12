@@ -56,9 +56,11 @@ def send(keys, wait=0.25):
 drain(0.8)                      # Disk screen (cards + transport badges)
 send("\r")                      # select /dev/vda -> Encrypt
 send("\r")                      # keep encrypt=true -> Profile
-send("\r")                      # keep desktop=true -> Hostname
+send("\r")                      # keep desktop=true -> Virtualisation
+send("\r")                      # keep virtualisation=false -> Hostname
 send("\r")                      # accept wujie14 -> Mesh
-send("\r")                      # keep mesh=false -> LuksPass
+send("\r")                      # keep mesh=false -> AgeKey
+send("/tmp/usb/keys.txt\r")     # base age key -> LuksPass
 for _ in range(3):              # Luks / Wzy / Root passwords
     send("testpw\r", 0.15)
     send("testpw\r", 0.2)
@@ -157,9 +159,9 @@ elif DRY:
                          "Dryruncomplete", "nodiskchangesweremade",
                          "answersexported"]
 else:
-    # Gauge ratio: any n/11 frame proves live updates (the final 11/11 frame
+    # Gauge ratio: any n/12 frame proves live updates (the final 12/12 frame
     # may be skipped when export-skip + Finished land in one drain batch).
-    keywords = wizard + ["Installing", "preflight", r"re:\d+/11", "Log",
+    keywords = wizard + ["Installing", "preflight", r"re:\d+/12", "Log",
                          "doingdisko", "copyingpath", "Systemwoven",
                          "removetheinstallUSB", "loginaswzy",
                          "Activity", "dlfixture-source.tar.gz", "M/391.0M"]
@@ -194,14 +196,14 @@ if not (FAIL or DRY):
     # M3.3 (a): continuous gauge — a frame whose percent lies strictly
     # between two weighted step boundaries proves intra-step progress events
     # moved the gauge (v1.3 phases: fetch/build/copy). While install runs,
-    # resolved=7; the label is "NN% · 7/11 · <phase> done/total".
-    weights = [1, 1, 2, 4, 10, 6, 1, 66, 1, 4, 3]  # sum 99, no agekey
+    # resolved=8; the label is "NN% · 8/12 · <phase> done/total".
+    weights = [1, 1, 2, 4, 10, 6, 1, 1, 66, 1, 4, 3]  # sum 100
     bounds, acc = set(), 0
     for w in weights:
         acc += w
         bounds.add(round(acc * 100 / sum(weights)))
     frames = [int(p) for p in re.findall(
-        r"(\d+)%·7/11(?:·(?:fetch|build|copy) \d+/\d+)?", flat)]
+        r"(\d+)%·8/12(?:·(?:fetch|build|copy) \d+/\d+)?", flat)]
     intra = [p for p in frames if p not in bounds]
     hit = bool(intra)
     print("OK  " if hit else "MISS",

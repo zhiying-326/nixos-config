@@ -63,9 +63,11 @@ else:
         sys.exit(1)
     send("\r", 1.0)          # select vda -> Encrypt
     send("\r", 0.5)          # keep encrypt=true -> Profile
-    send("\r", 0.5)          # keep desktop=true -> Hostname
+    send("\r", 0.5)          # keep desktop=true -> Virtualisation
+    send("\r", 0.5)          # keep virtualisation=false -> Hostname
     send("\r", 0.5)          # accept wujie14 -> Mesh
-    send("\r", 0.5)          # keep mesh=false -> LuksPass
+    send("\r", 0.5)          # keep mesh=false -> AgeKey
+    send("/root/keys.txt\r", 0.5)  # base age key -> LuksPass
     for _ in range(3):
         send("testpw\r", 0.3)
         send("testpw\r", 0.4)
@@ -116,8 +118,8 @@ elif MODE == "--dry":
     ok = ok and "doingdisko" not in flat
     print("OK  " if "doingdisko" not in flat else "MISS", "no disko in dry run")
 else:
-    kws = base + ["LOOMTEST01", "Installing", r"re:\d+/11", "Systemwoven", "loginaswzy"]
-    frames = [int(p) for p in re.findall(r"(\d+)%·\d+/11", flat)]
+    kws = base + ["LOOMTEST01", "Installing", r"re:\d+/12", "Systemwoven", "loginaswzy"]
+    frames = [int(p) for p in re.findall(r"(\d+)%·\d+/12", flat)]
     print("gauge frames seen:", len(frames), "max:", max(frames) if frames else None)
     ok = ok and bool(frames)
 

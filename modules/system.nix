@@ -6,7 +6,8 @@
   nix = {
     # GitHub token 走 store 外的文件（agenix 解密到 /etc/nix/access-tokens.conf，
     # 见 modules/secrets.nix），避免 access-tokens 明文进 store。
-    # ! 前缀：文件不存在时静默跳过（如重装后尚未恢复 age 私钥）。
+    # ! 前缀：文件不存在时静默跳过；仍需要恢复 /var/lib/age/keys.txt，
+    # 否则 agenix 无法解密 github-token（只影响限流，不阻塞启动）。
     extraOptions = "!include /etc/nix/access-tokens.conf";
 
     # 纯 flakes 环境：关掉 nix-channel（~/.nix-channels 与 nix-channel.service），
@@ -219,8 +220,6 @@
       "video"
       "render"
       "input"
-      "libvirtd"
-      "kvm"
     ];
   };
 
