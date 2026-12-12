@@ -10,4 +10,12 @@
     notify = true;
     tray = "auto"; # 有设备时才显示托盘图标
   };
+
+  # udiskie 是 systemd user service，由 systemd --user 启动，不继承 niri
+  # 配置里的 environment 块（那个只作用于 niri 的子进程）。给它单独设置
+  # 中文 locale，避免状态栏/通知回退到 user manager 的 en_US.UTF-8。
+  systemd.user.services.udiskie.Service.Environment = [
+    "LANG=zh_CN.UTF-8"
+    "LC_MESSAGES=zh_CN.UTF-8"
+  ];
 }
