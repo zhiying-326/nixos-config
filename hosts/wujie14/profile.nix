@@ -6,5 +6,6 @@
     ../../profiles/desktop.nix
     ../../profiles/virtualisation.nix
     ../../profiles/lantel-agent.nix
+    ../../profiles/lantel.nix
   ];
 }

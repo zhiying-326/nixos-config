@@ -217,10 +217,20 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 
 监控栈现在是独立项目 [Lantel](https://github.com/zhiying-326/lantel)：
 
-- `profiles/lantel.nix` 只在 samsung 上启用 panel/core：
-  - 面板与 API：`http://10.126.126.2:8484`
-  - 设备清单、原生 TCP/HTTP 检查项都在这个文件里
-  - SQLite 时序：`/var/lib/lantel/lantel.db`，默认保留 30 天
+- `profiles/lantel.nix` 在所有 mesh NixOS 主机（wujie14、samsung）上启用
+  独立的 core/panel：
+  - 面板与 API：wujie14 为 `http://10.126.126.1:8484`，samsung 为
+    `http://10.126.126.2:8484`
+  - 每台主机各自发现 EasyTier 节点、轮询 agent、执行检查并保存自己的
+    SQLite 历史（`/var/lib/lantel/lantel.db`，默认保留 30 天）；实例之间
+    不做数据复制，页面结果会有少量时间差
+  - 任何一台主机在线时，都能从它自己的面板看到整个 mesh；三星关机时
+    wujie14 的实例继续工作，三星仍会显示为离线
+  - 三星目前暂时关机，`profiles/lantel.nix` 里三星的 TCP/HTTP 检查已被
+    注释，避免拉低 24h 可用率；恢复开机后取消注释即可
+  - 设备清单和原生 TCP/HTTP 检查项都集中在这个文件里；所有 `agentUrl`
+    和 agent 检查目标都使用 mesh IP，避免每个 core 把本机的 8485 误认成
+    其他主机
   - EasyTier 提供设备在线/路径延迟；Lantel 负责主机指标、检查与历史
 - `profiles/lantel-agent.nix` 在 wujie14 和 samsung 上启用主机 agent：
   - mesh 内只读接口：`http://<mesh-ip>:8485`
