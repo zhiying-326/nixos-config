@@ -1,21 +1,35 @@
-{ ... }:
+{ pkgs, lib, ... }:
 {
-  # VS Code 的 argv.json 由 home-manager 声明式生成。
-  # niri 下 XDG_CURRENT_DESKTOP=niri，Electron 的自动检测不认识，会退回
-  # basic（明文混淆）而不是系统 keyring；显式指定 gnome-libsecret，让
-  # GitHub 登录等 secret storage 走已由 PAM 自动解锁的 gnome-keyring。
-  programs.vscode = {
-    enable = true;
-    argvSettings = {
-      "password-store" = "gnome-libsecret";
-      locale = "zh-cn";
-      # argv.json 是只读的 Nix 链接；关闭 crash reporter，避免 VS Code
-      # 需要往里面写 crash-reporter-id。
-      "enable-crash-reporter" = false;
-    };
-  };
+  # VS Code 启动时会按 telemetry 设置重写 argv.json 里的
+  # enable-crash-reporter / crash-reporter-id。用 programs.vscode.argvSettings
+  # 生成的只读 Nix 链接会触发 EROFS（VS Code 报“无法写入文件 argv.json”）。
+  # 改为激活时幂等合并：文件保持可写，只强制 password-store / locale，
+  # 其余键（crash reporter 等）留给 VS Code 自己维护。
+  home.activation.vscodeArgv = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    set -eu
+    f="$HOME/.vscode/argv.json"
+    ${pkgs.coreutils}/bin/mkdir -p "$(${pkgs.coreutils}/bin/dirname "$f")"
 
-  # 已有机器上的 argv.json 是 VS Code 自己写的普通文件；强制替换成
-  # home-manager 的声明式链接（原文件会被备份为 .hm-backup）。
-  home.file.".vscode/argv.json".force = true;
+    if [ ! -e "$f" ]; then
+      cat > "$f" <<'JSON'
+{
+  "password-store": "gnome-libsecret",
+  "locale": "zh-cn"
+}
+JSON
+    elif ${pkgs.jq}/bin/jq -e . "$f" >/dev/null 2>&1; then
+      ${pkgs.jq}/bin/jq '.["password-store"] = "gnome-libsecret" | .["locale"] = "zh-cn"' "$f" > "$f.tmp" \
+        && ${pkgs.coreutils}/bin/mv "$f.tmp" "$f"
+    else
+      # JSONC（带注释）或损坏：备份后用最小纯 JSON 重建。
+      ${pkgs.coreutils}/bin/cp -a "$f" "$f.bak"
+      ${pkgs.coreutils}/bin/rm -f "$f"
+      cat > "$f" <<'JSON'
+{
+  "password-store": "gnome-libsecret",
+  "locale": "zh-cn"
+}
+JSON
+    fi
+  '';
 }
