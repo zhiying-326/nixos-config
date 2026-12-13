@@ -291,4 +291,16 @@ in
     adw-gtk3
     papirus-icon-theme
   ];
+
+  # ---------------------------------------------------------------------------
+  # polkit actions
+  # ---------------------------------------------------------------------------
+  # KeePassXC 装在 home 用户 profile（/etc/profiles/per-user），polkitd 不扫
+  # 那里，导致 org.keepassxc.KeePassXC.unlockDatabase action 未注册、指纹解锁
+  # 授权请求直接失败。这里只把 policy 文件挂进 /etc/polkit-1/actions
+  # （恰好在 polkitd 搜索路径里），包本体仍留在 home 层，不重复进系统闭包。
+  # 注意：polkitd 只在启动时加载一次 policy，改这里后需
+  # `sudo systemctl restart polkit` 才生效（nixos-rebuild 不会自动重启）。
+  environment.etc."polkit-1/actions/org.keepassxc.KeePassXC.policy".source =
+    "${pkgs.keepassxc}/share/polkit-1/actions/org.keepassxc.KeePassXC.policy";
 }
