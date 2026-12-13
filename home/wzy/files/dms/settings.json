@@ -3,6 +3,12 @@
     "niri"
   ],
   "configVersion": 42,
+  "touchpadClickMethod": "clickfinger",
+  "touchpadTapToClick": true,
+  "touchpadTapAndDrag": true,
+  "touchpadNaturalScroll": true,
+  "touchpadDisableWhileTyping": true,
+  "touchpadScrollMethod": "two-finger",
   "greeterEnableFprint": true,
   "blurWallpaperOnOverview": true,
   "iconThemeDark": "Papirus-Dark",

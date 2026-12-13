@@ -27,9 +27,16 @@ input {
 
     touchpad {
         tap
+        // 兜底：明确打开 tap-and-drag（DMS 默认也是 true）
+        drag true
         natural-scroll
         dwt
         accel-speed 0.0
+        // 兜底：DMS 的 touchpadClickMethod 默认为 "default"（不写 click-method），
+        // 而 libinput 对 clickpad 默认 button-areas——底部 8.5mm 软件按键区里的
+        // 手指在移动超过 5mm 前不参与手势计数，三指手势会被当成两指。
+        // 固定 clickfinger 后底部区域不再有"死区"，底部手指从落指起就参与手势。
+        click-method "clickfinger"
     }
 }
 
