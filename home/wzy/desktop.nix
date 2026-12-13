@@ -9,7 +9,7 @@
     ./dms.nix
     ./udiskie.nix
     ./fcitx5.nix
-    ./continue.nix
+    ./vscode.nix
   ];
 
   home.sessionVariables.ELECTRON_OZONE_PLATFORM_HINT = "auto";

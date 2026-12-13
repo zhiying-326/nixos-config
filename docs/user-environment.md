@@ -3,7 +3,7 @@
 用户环境配置与 wujie14 真机记录，从 README 迁出。快速上手见 [README](../README.md)。
 
 
-> AI 工具（Claude Code / Continue / pi / herdr）与 gnome-keyring 只在 desktop
+> AI 工具（Claude Code / pi / herdr）与 gnome-keyring 只在 desktop
 > profile 安装；headless 不加载 `home/wzy/ai.nix`，也不启用 keyring。
 
 ## Claude Code（仅 desktop profile）
@@ -29,21 +29,10 @@
 > 再 `printf '%s' '<登录密码>' | gnome-keyring-daemon --unlock`。
 > 在 home 目录启动 claude 时信任只持续当前会话（设计如此），请在项目目录启动。
 
-## Continue（VS Code 内联补全）
+## VS Code
 
-- 只启用 tab 自动补全：模型固定 `deepseek-flash`（DeepSeek FIM
-  `/beta/completions`），不配置 chat/agent 模型。
-- key 复用 gnome-keyring 的 `provider deepseek` 条目。`home/wzy/continue.nix`
-  把 nixpkgs 的 `vscode` 换成启动包装器：启动 `code` 时执行
-  `secret-tool lookup provider deepseek`，命中则注入 `CONTINUE_DEEPSEEK_API_KEY`；
-  Continue 从 `process.env` 解析 `~/.continue/config.yaml` 里的
-  `${{ secrets.CONTINUE_DEEPSEEK_API_KEY }}`。key 不落盘、不进 Nix store。
-- 集成终端/task 通过 `terminal.integrated.env.linux` 剔除该变量；没有 key
-  或 keyring 超时会通知并以 `--disable-extension continue.continue` 启动本次
-  VS Code，避免补全反复 401。录入 key 后需完全退出 VS Code 再启动。
-- Continue 相关 VS Code 设置由激活脚本幂等合并（tab 补全开、Next Edit /
-  Quick Fix / 遥测关），其他设置不动。配置种子为 `~/.continue/config.yaml`；
-  改了 `continue.nix` 里的 YAML 后，删掉本地文件再 `nh os switch` 重新播种。
+- 使用 nixpkgs 原版 `vscode`，不做启动包装；不再预配置 Continue 插件或
+  相关 settings。
 
 ## pi / herdr / 工具链（仅 desktop profile）
 

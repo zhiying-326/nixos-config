@@ -139,7 +139,7 @@ home/wzy/                      # home-manager 用户配置
 docs/install-real-hardware.md  # 真机安装步骤（Loom）与安装后指南
 docs/installer-design.md       # 安装器设计 + 历史实现记录
 docs/system-design.md          # 系统设计详解（磁盘/内存/网络/桌面/监控/密钥/DMS/SSH）
-docs/user-environment.md       # 用户环境与真机详解（Claude/Continue/pi/zsh/mihomo）
+docs/user-environment.md       # 用户环境与真机详解（Claude/pi/zsh/mihomo）
 ```
 
 flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
@@ -214,8 +214,6 @@ Loom（Rust/ratatui，当前 0.7.4）是唯一的交互安装前端，前后端�
 
 - **Claude Code**：API key 存 gnome-keyring，`apiKeyHelper` 动态读取；
   录入用 `secret-tool store --label='DeepSeek' provider deepseek`。
-- **Continue**（VS Code）：仅 tab 补全（DeepSeek FIM）；key 经 VS Code 启动
-  包装器注入环境变量，不落盘、不进 Nix store。
 - **pi / herdr / mmx-cli**：pi 自动装 pi-hermes-memory 扩展（`pi.nix` 管版本）；
   mmx-cli 走 fnm/npm；Node/Rust 工具链由 fnm/rustup 管理。
 - **zsh**：home-manager 管插件（fzf/zoxide/starship/eza…），历史 50000 条。

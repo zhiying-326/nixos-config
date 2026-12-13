@@ -158,7 +158,7 @@ in
   # ---------------------------------------------------------------------------
   # 登录密钥环
   # ---------------------------------------------------------------------------
-  # 只服务桌面 AI 工具（claude/pi/Continue 通过 secret-tool 取 API key）。
+  # 只服务桌面 AI 工具（claude/pi 通过 secret-tool 取 API key）。
   # 图形登录时自动解锁：gnome-keyring 模块会设
   # security.pam.services.login.enableGnomeKeyring = true，而 greetd 的四个
   # PAM 栈都是 substack/include `login`，规则直接继承，日志里真实登录也是

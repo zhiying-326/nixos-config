@@ -66,7 +66,6 @@
     "claude-code"
     "obsidian"
     "vscode"
-    "vscode-deepseek" # continue.nix 里包装过的 vscode
   ];
 
   # 桌面会话相关的 TERMINAL/BROWSER/Qt/XDG_DATA_DIRS 在 modules/desktop.nix。

@@ -88,8 +88,8 @@
 - 服务级密钥缺失时（例如 mesh 主机还没恢复 mesh key），mihomo 与 EasyTier
   都通过 `ConditionPathExists` 安静跳过，不会把 systemd 单元标成 failed；
   GitHub token 缺失只影响 nix 的 API 限流，`!include` 会跳过空文件。
-- AI key 不入仓库：Claude Code 用 gnome-keyring + `apiKeyHelper`，Continue 用
-  启动包装器，pi 用 `!command` 引用；统一用 `secret-tool` 管理。
+- AI key 不入仓库：Claude Code 用 gnome-keyring + `apiKeyHelper`，pi 用
+  `!command` 引用；统一用 `secret-tool` 管理。
 
 ## Nix 与 DMS 的分工
 
