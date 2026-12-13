@@ -287,20 +287,15 @@ in
     vulkan-tools
     mesa-demos
 
+    # 需要系统层注册 polkit action 的应用：home profile 在
+    # /etc/profiles/per-user，polkitd 不扫；系统 profile 的 share/polkit-1
+    # 由 NixOS polkit 模块的 pathsToLink 自动链接，action 因此可用。
+    # 注意：polkitd 只在启动时读一次 action，switch 后需
+    # `sudo systemctl restart polkit`（或重启）才生效。
+    keepassxc # 密码管理器；指纹快速解锁依赖其 polkit action
+
     # GTK 主题 / 图标
     adw-gtk3
     papirus-icon-theme
   ];
-
-  # ---------------------------------------------------------------------------
-  # polkit actions
-  # ---------------------------------------------------------------------------
-  # KeePassXC 装在 home 用户 profile（/etc/profiles/per-user），polkitd 不扫
-  # 那里，导致 org.keepassxc.KeePassXC.unlockDatabase action 未注册、指纹解锁
-  # 授权请求直接失败。这里只把 policy 文件挂进 /etc/polkit-1/actions
-  # （恰好在 polkitd 搜索路径里），包本体仍留在 home 层，不重复进系统闭包。
-  # 注意：polkitd 只在启动时加载一次 policy，改这里后需
-  # `sudo systemctl restart polkit` 才生效（nixos-rebuild 不会自动重启）。
-  environment.etc."polkit-1/actions/org.keepassxc.KeePassXC.policy".source =
-    "${pkgs.keepassxc}/share/polkit-1/actions/org.keepassxc.KeePassXC.policy";
 }
