@@ -100,7 +100,7 @@ installer/bin/loom             # 随仓库携带的静态 musl 二进制
 # lantel/                      监控面板是独立仓库（flake input）：
 #                              https://github.com/zhiying-326/lantel
 hosts/
-  0_template/                  # 安装器 host 模板（置顶，不直接作为 flake host）
+  0_template/                  # 安装器 host 模板（置顶，不直接作为 flake host；默认带 lantel + agent）
   samsung/                     # 三星老机器 headless（安装器生成后转入 repo 工作流）
   wujie14/                     # 已提交的真机配置（安装器生成后转入 repo 工作流）
   <hostname>/                  # 安装器生成并提交的配置（settings + profile + hardware-report）
@@ -109,8 +109,8 @@ profiles/
   headless.nix                 # 无桌面 profile（预留无头配置）
   mesh.nix                     # mihomo + EasyTier
   virtualisation.nix           # 可选能力：libvirt / virt-manager（宿主机显式导入）
-  lantel.nix                   # 监控：Lantel core/面板（仅常开主机导入）
-  lantel-agent.nix             # 监控：Lantel 主机指标 agent（每台主机导入）
+  lantel.nix                   # 监控：Lantel core/面板（模板默认随每台机器导入）
+  lantel-agent.nix             # 监控：Lantel 主机指标 agent（模板默认随每台机器导入）
 modules/
   installer.nix                # 安装器契约（options/断言/mesh 推导，mkHost 统一导入）
   system.nix                   # Nix、本地化、网络、音频、用户、zram
@@ -192,7 +192,7 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 
 ## 安装器（Loom）
 
-Loom（Rust/ratatui，当前 0.7.4）是唯一的交互安装前端，前后端是同一个静态二进制
+Loom（Rust/ratatui，当前 0.7.5）是唯一的交互安装前端，前后端是同一个静态二进制
 （`installer/bin/loom`，`./installer/update-loom.sh` 重建，CI 逐字节校验）：
 
 - live ISO 里 `curl -fsSL https://zhiying-326.github.io/nix | sudo bash`；

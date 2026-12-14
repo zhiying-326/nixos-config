@@ -11,6 +11,11 @@
     ./settings.nix
     ./profile.nix
     ../../modules/ssh-keys.nix
+    # 监控默认随每台机器安装：lantel-core 面板 + lantel-agent 主机指标。
+    # 放在模板的 default.nix（而不是 profile.nix）：profile.nix 会被安装器
+    # 按 desktop/headless 答案重写，模板导入不随重装丢失。
+    ../../profiles/lantel.nix
+    ../../profiles/lantel-agent.nix
   ];
 
   # 首次安装时使用的 NixOS 版本，升级后不要改。

@@ -301,6 +301,8 @@ nix develop .#installer -c ./installer/tui.sh
 - 导入 `disk.nix`
 - 导入 `settings.nix`
 - 导入 `profile.nix`（安装器按 desktop/headless 静态生成）
+- 导入 `profiles/lantel.nix` + `profiles/lantel-agent.nix`（监控默认随每台
+  机器安装；放模板 `default.nix` 而非 `profile.nix`，后者会被安装器重写）
 - 固定 `home-manager.users.wzy`
 - 固定 SSH authorized keys
 - 固定 systemd-boot
@@ -1072,3 +1074,25 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   已从工作树删除（需要时查 git 历史）。
 - 回归：cargo test 65；test-backend plan/weights 改为 12 步；冒烟脚本
   问卷增加 base/mesh key 输入；ci-eval 仍覆盖所有 host 组合。
+
+### 0.7.5（2026-12-14）：mesh 约定收拢 + t14=.3 + 模板默认 lantel
+
+- 背景：EasyTier 静态 IP 约定（`wujie14=.1` / `samsung=.2` / `t14=.3`，
+  新节点从 `.4`）之前散在三处硬编码（`app.rs` 的 `default_ipv4`、
+  `install_cmd.rs` 的 `reserved_owner`、UI 提示文案 / 警告文案）；每改一次
+  节点名单都要四处同步，且 `Arch=.3` 已过时（原 Arch 笔记本换装 NixOS 后
+  hostname 为 `t14`，见 `hosts/t14/`）。
+- 实现：新模块 `installer/loom/src/mesh.rs` 作为唯一事实来源：`NODES` 表 +
+  `default_ipv4`（问卷默认）/ `reserved_owner`（安装前冲突警告）/
+  `convention_hint`（UI 提示与警告文案）；`app.rs`（默认值）、`ui.rs`
+  （MeshIpv4 提示）、`install_cmd.rs`（冲突警告）全部改为调用它；
+  `reserved_owner` 改为比较末段八位组（不再靠 `".1/24"` 后缀匹配，
+  畸形输入不 panic）。`Arch=.3` 更名为 `t14=.3`。
+- 模板：`hosts/0_template/default.nix` 默认导入 `profiles/lantel.nix` +
+  `profiles/lantel-agent.nix`——重装不再丢监控面板/agent（原先只在各 host
+  的 `profile.nix` 手工导入，安装器重写 `profile.nix` 时会丢）；
+  `ci-eval.sh` 增加两条断言（desktop/headless × mesh 组合下两个 service
+  均启用）。
+- 回归：cargo test 67（新增 mesh 约定 4 个单测：默认值/占用归属/提示文案/
+  新节点默认值空闲）；clippy 干净；`ci-eval.sh` 8 组合全通过；`loom-static`
+  重建并提交 `installer/bin/loom`。

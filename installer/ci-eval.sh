@@ -107,6 +107,11 @@ EOF
       expect_bool config.virtualisation.libvirtd.enable false
       expect_bool config.programs.virt-manager.enable false
 
+      # 监控默认随模板安装：lantel 面板 + agent（hosts/0_template/default.nix），
+      # 与 desktop/headless 无关。
+      expect_bool config.services.lantel.enable true
+      expect_bool config.services.lantel-agent.enable true
+
       # secrets 分层：通用 GitHub token 所有 host 都有；mihomo/EasyTier
       # 只随 mesh profile 声明。
       want_secrets='{"easytier-network":false,"github-token":true,"mihomo-config":false}'
