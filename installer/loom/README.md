@@ -199,7 +199,13 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       为 `/var/lib/age/keys.txt`、`/var/lib/age/mesh-keys.txt`；install 步骤
       的 agekey 变为始终存在（12 步），mesh 时标签为 “Copy age keys”；
       validate 按各自 secret 校验两把 key；EasyTier 静态 IP 约定改为
-      wujie14=.1 / **samsung=.2** / Arch=.3
+      wujie14=.1 / **samsung=.2** / t14=.3
+- [x] **0.7.5**（2026-12-14）：mesh 约定收拢 + t14=.3——静态 IP 约定从
+      三处硬编码（前端问卷默认值、后端冲突警告、问卷提示文案）收拢到
+      `src/mesh.rs` 的单一 `NODES` 表（`default_ipv4` / `reserved_owner` /
+      `convention_hint`）；`Arch=.3` 更名为 `t14=.3`（原 Arch 笔记本已
+      换装 NixOS，hostname 为 t14）；新增/改名节点只改 `NODES` 一处，
+      单测覆盖默认值/占用归属/提示文案/新节点默认值空闲
 
 ## 开发 / 验证
 

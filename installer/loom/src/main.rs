@@ -2,6 +2,7 @@ mod app;
 mod backend;
 mod backend_cmd;
 mod install_cmd;
+mod mesh;
 mod nixjson;
 mod relay;
 mod theme;

@@ -17,6 +17,7 @@ use crate::app::{
     repeat_matches,
 };
 use crate::backend::{Disk, EnvCheck};
+use crate::mesh;
 use crate::theme;
 
 /// Minimum usable terminal; below this only a centered warning is drawn.
@@ -192,7 +193,7 @@ fn render_body(frame: &mut Frame, area: Rect, app: &App) {
             frame,
             area,
             "EasyTier static IPv4 (CIDR)",
-            "e.g. 10.126.126.4/24 — wujie14=.1 samsung=.2 Arch=.3 new nodes from .4",
+            &format!("e.g. 10.126.126.4/24 — {}", mesh::convention_hint()),
             &app.ipv4_input,
         ),
         Screen::LuksPass => {

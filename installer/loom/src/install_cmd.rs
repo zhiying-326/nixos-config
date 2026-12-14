@@ -21,6 +21,7 @@ use crate::backend_cmd::{
     check_age_key, claude_cdn_check, command_exists, hostname_valid, ipv4_valid, network_check,
     normalize_proxy_env, read_mem_total_kib, run_stdout, src_dir, validate_disk,
 };
+use crate::mesh;
 use crate::relay::{Relay, timestamp};
 
 const RUN_DIR: &str = "/run/nixos-installer";
@@ -971,11 +972,12 @@ impl Installer {
             if !ipv4_valid(&mesh_ipv4) {
                 bail!("invalid mesh IPv4 (need a usable host address in CIDR form): {mesh_ipv4}");
             }
-            if let Some(owner) = reserved_owner(&mesh_ipv4)
+            if let Some(owner) = mesh::reserved_owner(&mesh_ipv4)
                 && hostname != owner
             {
                 self.ui.warn(&format!(
-                    "mesh IPv4 {mesh_ipv4} may clash with existing nodes (convention: wujie14=.1 / samsung=.2 / Arch=.3)"
+                    "mesh IPv4 {mesh_ipv4} may clash with existing nodes (convention: {})",
+                    mesh::convention_hint()
                 ));
             }
             let mesh_key = self.answers.mesh_age_key.clone();
@@ -1671,19 +1673,6 @@ download-attempts = 3"
     )
 }
 
-fn reserved_owner(cidr: &str) -> Option<&'static str> {
-    for (suffix, owner) in [
-        (".1/24", "wujie14"),
-        (".2/24", "samsung"),
-        (".3/24", "Arch"),
-    ] {
-        if cidr.ends_with(suffix) {
-            return Some(owner);
-        }
-    }
-    None
-}
-
 fn path_str(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
@@ -1800,14 +1789,6 @@ mod tests {
         assert_eq!(field(&config, "disk"), None);
         assert_eq!(field(&config, "hostname"), None);
         assert_eq!(field(&config, "meshIpv4").as_deref(), Some("10.0.0.2/24"));
-    }
-
-    #[test]
-    fn reserved_mesh_owners() {
-        assert_eq!(reserved_owner("10.0.0.1/24"), Some("wujie14"));
-        assert_eq!(reserved_owner("10.0.0.2/24"), Some("samsung"));
-        assert_eq!(reserved_owner("10.0.0.3/24"), Some("Arch"));
-        assert_eq!(reserved_owner("10.0.0.4/24"), None);
     }
 
     #[test]

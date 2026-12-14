@@ -26,6 +26,7 @@ use crate::backend::{
     self, Disk, EnvCheck, InstallConfig, InstallMsg, Passwords, Plan, PlanPhases, ProgressEvent,
     ValidationReport,
 };
+use crate::mesh;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -485,7 +486,7 @@ impl App {
             }
             Screen::MeshIpv4 => {
                 if self.answers.mesh_ipv4.is_empty() {
-                    self.answers.mesh_ipv4 = default_ipv4(&self.answers.hostname);
+                    self.answers.mesh_ipv4 = mesh::default_ipv4(&self.answers.hostname);
                 }
                 self.ipv4_input = Input::new(self.answers.mesh_ipv4.clone());
             }
@@ -1235,17 +1236,6 @@ enum ToggleTarget {
     Mesh,
 }
 
-/// Convention: wujie14=.1, samsung=.2, Arch=.3, new nodes from .4.
-fn default_ipv4(hostname: &str) -> String {
-    let last = match hostname {
-        "wujie14" => "1",
-        "samsung" => "2",
-        "Arch" => "3",
-        _ => "4",
-    };
-    format!("10.126.126.{last}/24")
-}
-
 /// Same rule as the backend `hostname_valid` (flake attribute name).
 fn hostname_valid(s: &str) -> bool {
     let b = s.as_bytes();
@@ -1305,14 +1295,6 @@ mod tests {
         assert!(!cidr_shape_valid("10.126.126.4"));
         assert!(!cidr_shape_valid("10.126.126.256/24"));
         assert!(!cidr_shape_valid("10.126.126.4/33"));
-    }
-
-    #[test]
-    fn ipv4_convention() {
-        assert_eq!(default_ipv4("wujie14"), "10.126.126.1/24");
-        assert_eq!(default_ipv4("samsung"), "10.126.126.2/24");
-        assert_eq!(default_ipv4("Arch"), "10.126.126.3/24");
-        assert_eq!(default_ipv4("newnode"), "10.126.126.4/24");
     }
 
     #[test]
