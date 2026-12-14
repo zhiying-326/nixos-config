@@ -119,21 +119,35 @@
 | 部件 | 型号 | 当前支持 |
 |---|---|---|
 | 机型 | MECHREVO 无界14 GX4HRXL | 通用 x86_64 |
-| CPU | AMD Ryzen 7 8845HS | `linuxPackages_latest`（7.3.8）+ amd-ucode |
+| CPU | AMD Ryzen 7 8845HS | `linuxPackages_6_18`（6.18 LTS）+ amd-ucode |
 | GPU | Radeon 780M（HawkPoint） | `amdgpu` + Mesa |
 | 内存 | 16 GiB | zram `min(RAM/2, 8 GiB)`，实际约 7.5 GiB |
 | 存储 | Topmore Aquarius 2.05T（NixOS）、YMTC PC300 1T（Windows） | LUKS2 + btrfs |
-| 有线网卡 | Motorcomm YT6801 | 7.3.8 内核 `dwmac-motorcomm` |
+| 有线网卡 | Motorcomm YT6801 | 内核 `dwmac-motorcomm`（真机 `lspci` 当前未枚举到，可能随配置变体） |
 | 无线/蓝牙 | Intel AX200 | `iwlwifi` + 固件 |
 | 声卡 | AMD ACP / HD Audio（Conexant SN6140） | SOF 固件 + PipeWire |
+| 触摸板 | PixArt 093A:0255（UNIW0001:00，I2C-HID） | **钉 6.18 LTS**：7.3.8 上卡顿（见下） |
 
-当前系统 27.05.20261206（unstable）/ 内核 7.3.8；systemd-boot 已安装，
+当前系统 27.05.20261206（unstable）/ 内核 **6.18.67**（`pkgs.linuxPackages_6_18`）；
+systemd-boot 已安装，
 Secure Boot 关闭，TPM 2.0 可用。Topmore 上是 LUKS2 + btrfs，YMTC 上的
 Windows 保留。两块 NVMe 在 live 与安装后可能互换，配置用 by-id/PARTLABEL。
 mihomo、EasyTier（`easytier0`，10.126.126.1/24）当前均在运行；此前已验证
 niri/DMS、PipeWire、摄像头和传感器正常；zram 约 7.5 GiB。本机 EC 未暴露
 `charge_control_end_threshold`，DMS 的电池充电上限不会生效。更早的
 live/安装验证记录（2026-11-23，26.05/26.11）保留在 git 历史中。
+
+**内核钉 6.18 的原因（触摸板，2026-12-14）**：模板默认 `linuxPackages_latest`
+（7.3.8）下，本机触摸板 `UNIW0001:00 093A:0255` 光标明显卡顿；journal 里
+`libinput error: ... Touch jump detected and discarded`（libinput 1.31 对
+`tp_detect_jumps()` 的单帧 >20mm 位移整帧丢弃，该日志限流 5 条/24h）。
+已排除配置因素（删光 niri/DMS 触摸板配置仍卡）；驱动链 `i2c_hid_acpi →
+hid-multitouch`，内核 quirk 两个版本都有 `MT_CLS_WIN_8_KEEP_LATENCY_ON_CLOSE`。
+A/B 换 6.18.67 后流畅，故钉在 6.18。7.3.8 官方 changelog 无相关修复，
+同期仅有 i2c-designware 超时/恢复重构与 ACPI PM 改动（后者 7.3.8 已知会让
+部分 I2C-HID 触摸板 probe 失败，但本机无 ACPI power resource，症状也不同）。
+`hosts/wujie14/hardware.nix` 里已写明；重新安装会从 `hosts/0_template`
+重新生成该文件，需手动改回 `pkgs.linuxPackages_6_18`。
 
 如果 Rime 没有加载万象拼音（例如旧系统还留着 rime-ice 的 `build/` 部署）：
 

@@ -18,8 +18,13 @@ in
   # 它只产生内核模块/固件/CPU 等配置，不生成 fileSystems，与 disko 不冲突。
   hardware.facter.reportPath = ./hardware-report.json;
 
-  # 新机器优先用新内核；facter 报告负责具体模块与固件。
-  boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_latest;
+  # 内核：钉 6.18 LTS（不用模板默认的 linuxPackages_latest）。
+  # 实测 7.3.8 上本机触摸板（UNIW0001:00 093A:0255，PixArt I2C-HID，挂 AMD
+  # DesignWare I2C AMDI0010:01）光标卡顿、libinput 报 "Touch jump detected
+  # and discarded"；换 6.18.67 后流畅（去掉所有 niri/DMS 触摸板配置仍卡，
+  # 排除配置因素）。等 7.x 修复后再重测并改回 latest；本机重新安装时
+  # hardware.nix 会从 hosts/0_template 重新生成，届时要手动改回这一行。
+  boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_6_18;
   hardware.enableRedistributableFirmware = lib.mkDefault true;
 
   # CPU 自适应：facter 在裸机上已按厂商自动设置 amd_pstate=active（内核 ≥6.3）、
