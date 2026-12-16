@@ -27,6 +27,25 @@ in
   boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_6_18;
   hardware.enableRedistributableFirmware = lib.mkDefault true;
 
+  # Wi-Fi 接口名按 MAC 钉死：本机固件不预分配 PCIe 总线号，内核每次启动重新
+  # 枚举时会互换顺序，AX200 在 02:00.0 与 03:00.0 之间跳，可预测网卡名跟着在
+  # wlp2s0 / wlp3s0 之间变（journal: boot -1 `iwlwifi 0000:03:00.0 wlp3s0: renamed
+  # from wlan0`，下一次启动变成 0000:02:00.0 → wlp2s0）。而 NetworkManager
+  # 的连接配置（DMS 建网络时写入）带 connection.interface-name，名字一对不上就
+  # 报 “profile is not compatible with device (mismatching interface name)”：
+  # 开机不自动连、手动也连不上，只能忘记网络重连——重连又把名字绑在当次的名字
+  # 上，下次启动再翻车。这里按 MAC 匹配（与 PCI 拓扑无关）固定为 wlan0。
+  # 注意：重新安装时 hardware.nix 会从 hosts/0_template 重新生成，需手动改回。
+  systemd.network.links."10-wifi-ax200" = {
+    matchConfig.MACAddress = "8c:e9:ee:da:a1:92";
+    linkConfig.Name = "wlan0";
+  };
+
+  # facter 报告记录的是安装当次的名字（wlp3s0），会给它生成 40-wlp3s0.link 和
+  # network-addresses-wlp3s0.service。DHCP 由 NetworkManager 独占（system.nix
+  # 已关 dhcpcd），这些按旧名字匹配的配置只会误导/残留，清空。
+  hardware.facter.detected.dhcp.interfaces = [ ];
+
   # CPU 自适应：facter 在裸机上已按厂商自动设置 amd_pstate=active（内核 ≥6.3）、
   # amd/intel microcode，并按 vmx/svm 特征加载 kvm-intel/kvm-amd。这里再显式补
   # kvm 模块，使调优不依赖 facter 内部的裸机/虚拟化开关（虚拟化环境加载也无害）。
