@@ -107,10 +107,13 @@ EOF
       expect_bool config.virtualisation.libvirtd.enable false
       expect_bool config.programs.virt-manager.enable false
 
-      # 监控默认随模板安装：lantel 面板 + agent（hosts/0_template/default.nix），
-      # 与 desktop/headless 无关。
-      expect_bool config.services.lantel.enable true
-      expect_bool config.services.lantel-agent.enable true
+      # 监控（Lantel）已暂时停用：模板不再导入 profiles/lantel*.nix，
+      # 生成的 host 也不应有 lantel 相关 systemd 服务。
+      if nix eval --json "$REPO#nixosConfigurations.$HOST.config.systemd.services" \
+        --apply 's: builtins.attrNames s' | grep -q 'lantel'; then
+        printf 'error: lantel services should not be declared anymore\n' >&2
+        exit 1
+      fi
 
       # secrets 分层：通用 GitHub token 所有 host 都有；mihomo/EasyTier
       # 只随 mesh profile 声明。

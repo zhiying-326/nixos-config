@@ -47,35 +47,18 @@
 - 字体：Maple Mono NF CN + Noto CJK；GTK 用 adw-gtk3-dark + Papirus-Dark，
   Qt 用 `qtengine`。
 
-## 监控
+## 监控（已停用）
 
-监控栈现在是独立项目 [Lantel](https://github.com/zhiying-326/lantel)：
+原监控栈是独立项目 [Lantel](https://github.com/zhiying-326/lantel)。它已从本仓
+暂时移除：flake input、`profiles/lantel.nix`、`profiles/lantel-agent.nix` 都已
+删除，`hosts/0_template` 也不再默认导入它们。laptop 仓库本身保留，需要时按
+git 历史（提交 `38f84ea` 之前）恢复：
 
-- `profiles/lantel.nix` 在所有 mesh NixOS 主机（wujie14、samsung、t14）上启用
-  独立的 core/panel：
-  - 面板与 API：wujie14 为 `http://10.126.126.1:8484`，samsung 为
-    `http://10.126.126.2:8484`，t14 为 `http://10.126.126.3:8484`
-  - 每台主机各自发现 EasyTier 节点、轮询 agent、执行检查并保存自己的
-    SQLite 历史（`/var/lib/lantel/lantel.db`，默认保留 30 天）；实例之间
-    不做数据复制，页面结果会有少量时间差
-  - 任何一台主机在线时，都能从它自己的面板看到整个 mesh；三星关机时
-    wujie14 的实例继续工作，三星仍会显示为离线
-  - 三星目前暂时关机，`profiles/lantel.nix` 里三星的 TCP/HTTP 检查已被
-    注释，避免拉低 24h 可用率；恢复开机后取消注释即可
-  - 设备清单和原生 TCP/HTTP 检查项都集中在这个文件里；所有 `agentUrl`
-    和 agent 检查目标都使用 mesh IP，避免每个 core 把本机的 8485 误认成
-    其他主机
-  - EasyTier 提供设备在线/路径延迟；Lantel 负责主机指标、检查与历史
-- `profiles/lantel-agent.nix` 在 wujie14、samsung 和 t14 上启用主机 agent：
-  - mesh 内只读接口：`http://<mesh-ip>:8485`
-  - 采集 CPU/内存/磁盘/温度/网络/uptime，core 每 10 秒拉取一次
-  - 手机跑不了 agent，只通过 EasyTier 出现在设备列表（仅有链路质量）
-- 旧的 Gatus/Netdata profile 与 module 已删除；需要对照旧数据时从 git
-  历史恢复对应提交即可。
-- 以上端口都只在 `easytier0` 上放行，不暴露到局域网/公网。Lantel 自身
-  没有登录认证，安全边界是 mesh + 防火墙；不要把端口开到其他接口。
-- 升级面板：`nix flake update lantel`（或让 input 跟随分支后
-  `nix flake update`）。服务器代码、NixOS 模块、API 文档都在 lantel 仓库。
+- 重新加回 flake input `lantel` 和 `profiles/lantel*.nix`；
+- 面板端口 8484、agent 端口 8485，都只在 `easytier0` 上放行；
+- 设备清单/检查项当时集中在 `profiles/lantel.nix`，agent 侧在
+  `profiles/lantel-agent.nix`；
+- 旧的 Gatus/Netdata profile 与 module 已更早删除。
 
 ## 密钥
 
@@ -123,15 +106,15 @@
 Lock、启动器 `terminalOverride=kitty`、剪贴板历史 100 条/30 天等偏好。
 需要调整直接在 DMS 设置里改。`screenshotAnnotate` 需要 DMS 2.2+，当前
 nixpkgs 的 DMS 2.1.2 不支持，因此没有写入。本机 EC 未暴露
-`charge_control_end_threshold`，电池充电上限在 wujie14 上不会生效。
+`charge_control_end_threshold`，电池充电上限在 wujie14 上不会生效（该 host 已从本仓删除，此条仅作硬件记录）。
 
 ## SSH 与账户
 
 - 所有 NixOS 主机启用 OpenSSH，**只在 mesh 接口 `easytier0` 放行 22**
   （局域网不暴露），**只有 `wzy` 可以密钥登录**；root 禁止 SSH
   （`PermitRootLogin = "no"`），日常运维用 `wzy` + sudo。
-- SSH 公钥在 `modules/ssh-keys.nix`：wujie14、samsung、t14 互为 peer，
-  互相接受对方的 wzy key；没有专门的管理员/break-glass 主机。
+- SSH 公钥在 `modules/ssh-keys.nix`：目前只剩 t14 与 wujie14（后者已不是
+  NixOS，但作为运维入口保留为 peer），互相接受对方的 wzy key；samsung 已删除。
 - 密码不保存在仓库：LUKS/wzy/root 密码由安装器掩码输入设置；之后用本机
   `passwd` 修改。密码同时用于图形登录、sudo 和 keyring 解锁。
 

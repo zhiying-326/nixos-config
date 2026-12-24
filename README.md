@@ -5,9 +5,10 @@
 桌面使用 nixpkgs 原生集成的 niri + Dux Shell（DMS）/ Dux Greeter。
 仓库同时包含交互式安装器 **Loom**（`installer/`）。
 
-当前真机 `t14`（ThinkPad T14 Gen 4）运行 NixOS 27.05 unstable；`samsung`
-（旧服务器、headless）也保留在本仓。`hosts/t14/`、`hosts/samsung/` 已提交
-并由 flake 自动发现；`hosts/0_template/` 是安装器使用的 host 模板，不是 flake host。
+当前只有真机 `t14`（ThinkPad T14 Gen 4）运行 NixOS 27.05 unstable。
+`hosts/t14/` 已提交并由 flake 自动发现；`hosts/0_template/` 是安装器使用的
+host 模板，不是 flake host。（`wujie14`、`samsung` 已不再跑 NixOS，目录已删除；
+Lantel 监控也暂时停用。）
 
 ## 快速开始
 
@@ -92,16 +93,15 @@ nix build .#nixosConfigurations.t14.config.system.build.toplevel -L
 ## 仓库结构
 
 ```
-flake.nix                      # nixos-unstable + home-manager + agenix + disko + lantel；自动发现 host
+flake.nix                      # nixos-unstable + home-manager + agenix + disko；自动发现 host
 flake.lock                     # 已锁定输入
 install.sh                     # curl bootstrap（live ISO 内 sudo bash）
 installer/                     # Loom 前端 + 后端子命令 + Rust 源码（loom/）
 installer/bin/loom             # 随仓库携带的静态 musl 二进制
-# lantel/                      监控面板是独立仓库（flake input）：
-#                              https://github.com/zhiying-326/lantel
+# lantel/                      监控面板是独立仓库，https://github.com/zhiying-326/lantel
+#                              （已暂时从本仓移除，仓库本身保留）
 hosts/
-  0_template/                  # 安装器 host 模板（置顶，不直接作为 flake host；默认带 lantel + agent）
-  samsung/                     # 三星老机器 headless（安装器生成后转入 repo 工作流）
+  0_template/                  # 安装器 host 模板（置顶，不直接作为 flake host）
   t14/                         # ThinkPad T14 Gen 4（安装器生成后转入 repo 工作流）
   <hostname>/                  # 安装器生成并提交的配置（settings + profile + hardware-report）
 profiles/
@@ -109,8 +109,8 @@ profiles/
   headless.nix                 # 无桌面 profile（预留无头配置）
   mesh.nix                     # mihomo + EasyTier
   virtualisation.nix           # 可选能力：libvirt / virt-manager（宿主机显式导入）
-  lantel.nix                   # 监控：Lantel core/面板（模板默认随每台机器导入）
-  lantel-agent.nix             # 监控：Lantel 主机指标 agent（模板默认随每台机器导入）
+  # 监控 Lantel（profiles/lantel.nix、lantel-agent.nix）已暂时停用，
+  # 仓库 https://github.com/zhiying-326/lantel 保留，需要时再作为 flake input 加回。
 modules/
   installer.nix                # 安装器契约（options/断言/mesh 推导，mkHost 统一导入）
   system.nix                   # Nix、本地化、网络、音频、用户、zram
@@ -120,8 +120,6 @@ modules/
   desktop.nix                  # 桌面实现（由 profiles/desktop.nix 导入）
   packages.nix                 # 系统排查/维护工具
   virtualisation.nix           # libvirt / virt-manager（由 profiles/virtualisation.nix 导入）
-  # lantel 的 NixOS 模块由 flakes 输入提供（nixosModules.default /
-  # nixosModules.agent），本仓库只保留 profiles/lantel*.nix 里的站点配置。
   mihomo.nix                   # mihomo（TUN + 运行时下载面板）
   easytier.nix                 # EasyTier mesh
 secrets/
@@ -182,8 +180,8 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
   （代理 `127.0.0.1:7890`），`checkReversePath = "loose"` 供 TUN/mesh 回包。
 - **桌面**：niri + Dux Shell/Greeter；fcitx5 + rime-wanxiang（万象拼音）；
   Maple Mono NF CN + Noto CJK；adw-gtk3-dark + Papirus-Dark。
-- **监控**：[Lantel](https://github.com/zhiying-326/lantel)（独立仓库，flake
-  input），每台 mesh 主机各跑独立 core/panel，单机离线不影响其余面板。
+- **监控**：暂未启用。之前用的 [Lantel](https://github.com/zhiying-326/lantel)
+  （独立仓库）已从本仓移除，需要时重新加回 flake input + `profiles/lantel*.nix`。
 - **密钥**：agenix 两把身份 key（base 解 GitHub token / mesh 解
   mihomo、EasyTier），明文不进 Nix store；AI key 统一放 gnome-keyring。
 - **SSH**：只在 `easytier0` 放行 22，仅 `wzy` 密钥登录，root 禁止 SSH。

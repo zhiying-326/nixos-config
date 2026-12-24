@@ -1,25 +1,19 @@
 { config, ... }:
 let
-  # 每台主机的 wzy 用户 key。三台主机平等，没有专门的管理员/break-glass 主机。
+  # 每台主机的 wzy 用户 key（目前只剩 t14 与不再跑 NixOS 的 wujie14）。
   keys = {
     wujie14 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINRaBwLBjhfRVybfQJm3jcbbgcMBSko6X6cxQYUDrsKE wzy@wujie14";
-    samsung = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOACT2gwuze0lkMKbzEixrFpDM1AJmGBY47cohgKUjiw wzy@samsung";
     t14 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICnA1Mgei/jKNQv5Irc+qfm6JD0pWfVqxs2VUM8cl/49 wzy@t14";
   };
 
   # 互为 peer：每台主机接受其余所有主机的 key，自己不在自己的列表里。
+  # samsung 已从本仓删除（不再是 NixOS）；wujie14 仍作为 t14 的运维入口保留。
   peers = {
     wujie14 = [
-      "samsung"
-      "t14"
-    ];
-    samsung = [
-      "wujie14"
       "t14"
     ];
     t14 = [
       "wujie14"
-      "samsung"
     ];
   };
 
