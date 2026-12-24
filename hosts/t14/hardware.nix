@@ -19,7 +19,12 @@ in
   hardware.facter.reportPath = ./hardware-report.json;
 
   # 新机器优先用新内核；facter 报告负责具体模块与固件。
-  boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_latest;
+  # 但本机钉在 6.18 LTS：模板默认的 linuxPackages_latest（7.3.8）上有
+  # i2c-hid/ACPI PM 回归，且 7.x 上本机触摸板光标卡顿 / libinput 报
+  # "Touch jump detected and discarded"（前一台 wujie14 的 PixArt 093A:0255
+  # 已实测 7.3.8 卡、6.18.67 流畅，见 cd7477d）；t14 也钉同一 LTS 保持两边
+  # 一致，等 7.x 修复后重测再改回 latest。
+  boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_6_18;
   hardware.enableRedistributableFirmware = lib.mkDefault true;
 
   # CPU 自适应：facter 在裸机上已按厂商自动设置 amd_pstate=active（内核 ≥6.3）、

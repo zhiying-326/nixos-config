@@ -156,6 +156,10 @@ A/B 换 6.18.67 后流畅，故钉在 6.18。7.3.8 官方 changelog 无相关修
 `hosts/wujie14/hardware.nix` 里已写明；重新安装会从 `hosts/0_template`
 重新生成该文件，需手动改回 `pkgs.linuxPackages_6_18`。
 
+> 该 host 已在 2026-12 删除（机器不再是 NixOS）。现在仅剩的 `t14` 也钉同一
+> 个 6.18 LTS（`hosts/t14/hardware.nix`，现为 6.18.67），理由同上并避开 7.3.8
+> 的 i2c-hid/ACPI PM 回归；等 7.x 修好后再重测改回 `linuxPackages_latest`。
+
 如果 Rime 没有加载万象拼音（例如旧系统还留着 rime-ice 的 `build/` 部署）：
 
 ```bash
