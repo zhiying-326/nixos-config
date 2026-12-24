@@ -193,6 +193,9 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       启用 libvirt/virt-manager；desktop/headless 都可叠加，Summary 显示
       `VMs` 行；config JSON / `--virtualisation true|false` 同步，旧 config
       缺省 false
+- [x] **0.7.6**：节点表精简——`NODES` 只剩 `t14=.3`（wujie14 / samsung 已不是
+      NixOS，从本仓删除；`.1`/`.2` 保留不用），新节点仍从 `.4` 起；问卷默认
+      hostname 改为 `t14`
 - [x] **0.7.4**（2026-12-12）：age 身份拆分为 base + mesh——所有主机都要求
       base key（`--age-key`，解密 GitHub token），mesh=true 额外要求
       `--mesh-age-key`（解密 mihomo/EasyTier）；两者分别缓存到 `/run` 并复制

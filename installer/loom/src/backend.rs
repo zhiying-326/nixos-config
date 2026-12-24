@@ -447,9 +447,9 @@ mod tests {
 
     #[test]
     fn config_roundtrip_matches_backend_example() {
-        let json = r#"{"disk":"/dev/disk/by-id/nvme-EXAMPLE","encrypt":true,"hostname":"wujie14","profile":"desktop","virtualisation":false,"mesh":false,"meshIpv4":null,"ageKey":null,"meshAgeKey":null,"confirm":"ERASE"}"#;
+        let json = r#"{"disk":"/dev/disk/by-id/nvme-EXAMPLE","encrypt":true,"hostname":"t14","profile":"desktop","virtualisation":false,"mesh":false,"meshIpv4":null,"ageKey":null,"meshAgeKey":null,"confirm":"ERASE"}"#;
         let cfg: InstallConfig = serde_json::from_str(json).unwrap();
-        assert_eq!(cfg.hostname, "wujie14");
+        assert_eq!(cfg.hostname, "t14");
         assert!(cfg.encrypt);
         let back = serde_json::to_value(&cfg).unwrap();
         assert_eq!(

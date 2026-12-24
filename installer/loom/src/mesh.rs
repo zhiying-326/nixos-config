@@ -5,7 +5,8 @@
 
 /// 既有 mesh 节点：(hostname, 末段八位组)，按约定顺序排列。
 /// 新节点从 [`FIRST_FREE_OCTET`] 起，不要在中间塞人。
-pub const NODES: &[(&str, u8)] = &[("wujie14", 1), ("samsung", 2), ("t14", 3)];
+/// 目前只剩 t14 一台真机（wujie14 / samsung 已不是 NixOS，.1 / .2 保留不用）。
+pub const NODES: &[(&str, u8)] = &[("t14", 3)];
 
 /// mesh 网段（前三段），末段按 [`NODES`] 分配。
 pub const SUBNET: &str = "10.126.126";
@@ -36,7 +37,7 @@ pub fn reserved_owner(cidr: &str) -> Option<&'static str> {
 }
 
 /// 问卷/警告里的一行约定提示：
-/// `wujie14=.1 samsung=.2 t14=.3 new nodes from .4`。
+/// `t14=.3 new nodes from .4`。
 pub fn convention_hint() -> String {
     let mut hint = String::new();
     for (name, octet) in NODES {
@@ -51,19 +52,20 @@ mod tests {
 
     #[test]
     fn default_ipv4_follows_convention() {
-        assert_eq!(default_ipv4("wujie14"), "10.126.126.1/24");
-        assert_eq!(default_ipv4("samsung"), "10.126.126.2/24");
         assert_eq!(default_ipv4("t14"), "10.126.126.3/24");
         assert_eq!(default_ipv4("newnode"), "10.126.126.4/24");
+        // 已排除的 host 不再占位，按新节点处理。
+        assert_eq!(default_ipv4("wujie14"), "10.126.126.4/24");
+        assert_eq!(default_ipv4("samsung"), "10.126.126.4/24");
         // 大小写敏感：hostname 是 flake attr 名。
         assert_eq!(default_ipv4("T14"), "10.126.126.4/24");
     }
 
     #[test]
     fn reserved_owner_maps_last_octet() {
-        assert_eq!(reserved_owner("10.126.126.1/24"), Some("wujie14"));
-        assert_eq!(reserved_owner("10.126.126.2/24"), Some("samsung"));
         assert_eq!(reserved_owner("10.126.126.3/24"), Some("t14"));
+        assert_eq!(reserved_owner("10.126.126.1/24"), None);
+        assert_eq!(reserved_owner("10.126.126.2/24"), None);
         assert_eq!(reserved_owner("10.126.126.4/24"), None);
         assert_eq!(reserved_owner("10.0.0.3/24"), Some("t14"));
         // 畸形输入不 panic。
@@ -75,7 +77,7 @@ mod tests {
     #[test]
     fn hint_lists_every_node() {
         let hint = convention_hint();
-        assert_eq!(hint, "wujie14=.1 samsung=.2 t14=.3 new nodes from .4");
+        assert_eq!(hint, "t14=.3 new nodes from .4");
         for (name, octet) in NODES {
             assert!(hint.contains(&format!("{name}=.{octet}")), "{hint}");
         }

@@ -65,7 +65,7 @@ else:
     send("\r", 0.5)          # keep encrypt=true -> Profile
     send("\r", 0.5)          # keep desktop=true -> Virtualisation
     send("\r", 0.5)          # keep virtualisation=false -> Hostname
-    send("\r", 0.5)          # accept wujie14 -> Mesh
+    send("\r", 0.5)          # accept t14 -> Mesh
     send("\r", 0.5)          # keep mesh=false -> AgeKey
     send("/root/keys.txt\r", 0.5)  # base age key -> LuksPass
     for _ in range(3):

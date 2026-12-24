@@ -183,7 +183,7 @@ impl Default for Answers {
             encrypt: true,
             desktop: true,
             virtualisation: false,
-            hostname: "wujie14".into(),
+            hostname: "t14".into(),
             mesh: false,
             mesh_ipv4: String::new(),
             age_key: String::new(),
@@ -395,7 +395,7 @@ impl App {
             disk_sel: 0,
             disk_list_error,
             answers: Answers::default(),
-            hostname_input: Input::new("wujie14".into()),
+            hostname_input: Input::new("t14".into()),
             age_input: Input::default(),
             mesh_age_input: Input::default(),
             ipv4_input: Input::default(),
@@ -1279,7 +1279,7 @@ mod tests {
 
     #[test]
     fn hostname_rules() {
-        assert!(hostname_valid("wujie14"));
+        assert!(hostname_valid("t14"));
         assert!(hostname_valid("a"));
         assert!(hostname_valid("new-node-2"));
         assert!(!hostname_valid("1bad"));

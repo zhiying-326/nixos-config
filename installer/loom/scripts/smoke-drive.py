@@ -58,7 +58,7 @@ send("\r")                      # select /dev/vda -> Encrypt
 send("\r")                      # keep encrypt=true -> Profile
 send("\r")                      # keep desktop=true -> Virtualisation
 send("\r")                      # keep virtualisation=false -> Hostname
-send("\r")                      # accept wujie14 -> Mesh
+send("\r")                      # accept t14 -> Mesh
 send("\r")                      # keep mesh=false -> AgeKey
 send("/tmp/usb/keys.txt\r")     # base age key -> LuksPass
 for _ in range(3):              # Luks / Wzy / Root passwords
@@ -181,12 +181,12 @@ if DRY:
     print("OK  " if absent else "MISS", "no disko in dry run")
     ok = ok and absent
     # 'e' exported a --config-shaped JSON next to the CWD, without passwords.
-    exported = os.path.join(os.getcwd(), "loom-answers-wujie14.json")
+    exported = os.path.join(os.getcwd(), "loom-answers-t14.json")
     hit = False
     if os.path.exists(exported):
         with open(exported) as f:
             data = json.load(f)
-        hit = (data.get("hostname") == "wujie14"
+        hit = (data.get("hostname") == "t14"
                and data.get("confirm") == "ERASE"
                and not any("pass" in k.lower() for k in data))
         os.remove(exported)

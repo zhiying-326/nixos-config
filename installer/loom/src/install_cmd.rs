@@ -144,7 +144,7 @@ impl Answers {
         let mut answers = Self {
             disk: String::new(),
             encrypt: true,
-            hostname: "wujie14".to_string(),
+            hostname: "t14".to_string(),
             profile: "desktop".to_string(),
             virtualisation: false,
             mesh: false,
@@ -171,7 +171,7 @@ impl Answers {
                 bail!("config must be a JSON object");
             }
             answers.disk = field(&value, "disk").unwrap_or_default();
-            answers.hostname = field(&value, "hostname").unwrap_or_else(|| "wujie14".to_string());
+            answers.hostname = field(&value, "hostname").unwrap_or_else(|| "t14".to_string());
             answers.encrypt = match value.get("encrypt") {
                 Some(v) => norm_bool(&jq_string(v))?,
                 None => true,

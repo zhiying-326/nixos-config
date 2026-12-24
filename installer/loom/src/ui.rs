@@ -172,7 +172,7 @@ fn render_body(frame: &mut Frame, area: Rect, app: &App) {
             frame,
             area,
             "Hostname (also the flake host name)",
-            "letters, digits, hyphen; must start with a letter — e.g. wujie14",
+            "letters, digits, hyphen; must start with a letter — e.g. t14",
             &app.hostname_input,
         ),
         Screen::AgeKey => render_text(
