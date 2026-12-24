@@ -65,7 +65,6 @@
   nixpkgs.config.allowUnfreePackages = [
     "claude-code"
     "obsidian"
-    "vscode"
   ];
 
   # 桌面会话相关的 TERMINAL/BROWSER/Qt/XDG_DATA_DIRS 在 modules/desktop.nix。

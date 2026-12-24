@@ -12,6 +12,5 @@
     ffmpegthumbnailer # 视频缩略图（dux-files / 其他文件管理器）
     obsidian
     qbittorrent # BT 下载
-    vscode # 原版 VS Code（不再为 Continue 做启动包装）
   ];
 }

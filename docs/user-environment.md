@@ -29,10 +29,17 @@
 > 再 `printf '%s' '<登录密码>' | gnome-keyring-daemon --unlock`。
 > 在 home 目录启动 claude 时信任只持续当前会话（设计如此），请在项目目录启动。
 
-## VS Code
+## Winc（取代 VS Code）
 
-- 使用 nixpkgs 原版 `vscode`，不做启动包装；不再预配置 Continue 插件或
-  相关 settings。
+- 已删除 `vscode`（及 `home/wzy/vscode.nix` 的 argv.json 激活脚本、
+  `allowUnfreePackages` 里的 `vscode`），改用 **Winc**
+  （<https://github.com/DEEIX-AI/Winc>，GPL-3.0-or-later，Rust + CPUI）。
+- Winc 官方无 Nix 支持，也没有 nixpkgs 包；`home/wzy/winc.nix` 直接解包官方
+  `linux-x64.deb`：autoPatchelf 补 libgcc，X11/Wayland/xkbcommon/fontconfig
+  这些 dlopen 的库用 `appendRunpaths` 写进 RUNPATH，并修正 .desktop 的 Exec。
+- 升级：改 `winc.nix` 里的 `version` + `hash`（`nix store prefetch-file --json <url>`
+  取 hash），再 `nh os switch`。应用内更新写不了 Nix store，不要用。
+- 首次启动会走设置页（主题/语言/模块）；字体跟系统 fontconfig 走。
 
 ## pi / herdr / 工具链（仅 desktop profile）
 
