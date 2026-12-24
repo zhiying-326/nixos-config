@@ -19,9 +19,9 @@ in
   hardware.facter.reportPath = ./hardware-report.json;
 
   # 新机器优先用新内核；facter 报告负责具体模块与固件。
-  # 注意：7.3.8 有 i2c-hid/ACPI PM 触摸板回归（probe 失败）且本仓 wujie14 的
-  # PixArt 093A:0255 在 7.3.8 上光标卡顿（6.18 流畅）；若新机触摸板异常，
-  # 把本行改成 pkgs.linuxPackages_6_18 并重测（参考 hosts/wujie14/hardware.nix）。
+  # 注意：7.3.8 有 i2c-hid/ACPI PM 触摸板回归（probe 失败）且 PixArt 093A:0255
+  # 在 7.3.8 上光标卡顿（6.18 流畅）；若新机触摸板异常，把本行改成
+  # pkgs.linuxPackages_6_18 并重测。
   boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_latest;
   hardware.enableRedistributableFirmware = lib.mkDefault true;
 

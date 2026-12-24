@@ -146,7 +146,7 @@
   # 内存 / 磁盘维护
   # ---------------------------------------------------------------------------
   # 仅使用 zram 作为 swap：不配置磁盘 swap/swapfile，也显式关闭 zswap。
-  # 共享模块默认 50%；wujie14 在 hosts/wujie14/hardware.nix 覆盖为 8 GiB 上限。
+  # 共享模块默认 50%；单个 host 可在自己的 hardware.nix 里覆盖上限。
   boot.zswap.enable = false;
   boot.kernelParams = [ "zswap.enabled=0" ];
 

@@ -5,9 +5,9 @@
 桌面使用 nixpkgs 原生集成的 niri + Dux Shell（DMS）/ Dux Greeter。
 仓库同时包含交互式安装器 **Loom**（`installer/`）。
 
-当前真机 `wujie14`（MECHREVO 无界14 GX4HRXL）和 `t14`（ThinkPad T14 Gen 4）
-运行 NixOS 27.05 unstable。`hosts/wujie14/`、`hosts/t14/` 已提交并由 flake
-自动发现；`hosts/0_template/` 是安装器使用的 host 模板，不是 flake host。
+当前真机 `t14`（ThinkPad T14 Gen 4）运行 NixOS 27.05 unstable；`samsung`
+（旧服务器、headless）也保留在本仓。`hosts/t14/`、`hosts/samsung/` 已提交
+并由 flake 自动发现；`hosts/0_template/` 是安装器使用的 host 模板，不是 flake host。
 
 ## 快速开始
 
@@ -16,10 +16,10 @@
 ```bash
 cd ~/nixos-config
 direnv allow            # 首次
-nh os switch            # 或 sudo nixos-rebuild switch --flake .#wujie14
+nh os switch            # 或 sudo nixos-rebuild switch --flake .#t14
 ```
 
-`hosts/wujie14/default.nix` 把 `NH_FLAKE` 指向 `~/nixos-config#wujie14`，
+`hosts/t14/default.nix` 把 `NH_FLAKE` 指向 `~/nixos-config#t14`，
 所以不需要先把配置同步到 `/etc/nixos`。**新文件必须先 `git add`**，flake
 只看得见已跟踪文件；`/etc/nixos` 保留最后一次安装的副本作为已知良好备份。
 
@@ -84,7 +84,7 @@ mihomo/EasyTier secrets。完整步骤和公钥校验命令见
 ### 只验证配置能否构建（不安装）
 
 ```bash
-nix build .#nixosConfigurations.wujie14.config.system.build.toplevel -L
+nix build .#nixosConfigurations.t14.config.system.build.toplevel -L
 ```
 
 只构建，不碰分区。
@@ -102,7 +102,7 @@ installer/bin/loom             # 随仓库携带的静态 musl 二进制
 hosts/
   0_template/                  # 安装器 host 模板（置顶，不直接作为 flake host；默认带 lantel + agent）
   samsung/                     # 三星老机器 headless（安装器生成后转入 repo 工作流）
-  wujie14/                     # 已提交的真机配置（安装器生成后转入 repo 工作流）
+  t14/                         # ThinkPad T14 Gen 4（安装器生成后转入 repo 工作流）
   <hostname>/                  # 安装器生成并提交的配置（settings + profile + hardware-report）
 profiles/
   desktop.nix                  # niri / Dux / 输入法 / 字体 + HM 桌面层
@@ -114,7 +114,7 @@ profiles/
 modules/
   installer.nix                # 安装器契约（options/断言/mesh 推导，mkHost 统一导入）
   system.nix                   # Nix、本地化、网络、音频、用户、zram
-  ssh-keys.nix                 # SSH 公钥（wujie14 与安装器目标机共用）
+  ssh-keys.nix                 # SSH 公钥（各 NixOS 主机共用，互为 peer）
   secrets.nix                  # 通用 secret：age 身份路径 + GitHub token（mkHost 统一导入）
   mesh-secrets.nix             # mesh 专用 secret：mihomo / EasyTier（profiles/mesh.nix 导入）
   desktop.nix                  # 桌面实现（由 profiles/desktop.nix 导入）
@@ -150,7 +150,7 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 
 - 首次进入仓库 `direnv allow`，之后自动加载 devShell：`nixd`、`nixfmt`、
   `statix`、`deadnix`、`nh`、`nix-output-monitor`、`agenix`。
-- 切换：`nh os switch`，或 `sudo nixos-rebuild switch --flake .#wujie14`。
+- 切换：`nh os switch`，或 `sudo nixos-rebuild switch --flake .#t14`。
 - 检查：`nix flake check --no-build`；格式化：
   `nixfmt $(git ls-files '*.nix')`。
 - 系统密钥用 agenix（两把身份 key，按用途隔离）：
@@ -223,16 +223,17 @@ Loom（Rust/ratatui，当前 0.7.5）是唯一的交互安装前端，前后端�
 
 ## 真机
 
-`wujie14`（MECHREVO 无界14 GX4HRXL）：Ryzen 7 8845HS + Radeon 780M，16 GiB，
-双 NVMe——NixOS 盘（Topmore 2.05T）LUKS2 + btrfs，另一块（YMTC 1T）保留
-Windows。硬件支持明细与验证记录见
-[docs/user-environment.md](docs/user-environment.md) 的「真机与验证」一节。
+`t14`（ThinkPad T14 Gen 4）：单 NVMe（SAMSUNG MZVLB512HBJQ 512G）LUKS2 + btrfs，
+mesh 静态地址 `10.126.126.3/24`。硬件支持明细与验证记录见
+[docs/user-environment.md](docs/user-environment.md)。
+
+> 旧的 `wujie14` host 已于 2026-12 从本仓删除（该机不再是 NixOS）；
+> 历史记录见 `docs/` 与 git 历史。
 
 ## 注意
 
-- 真机安装会清空选中的整盘（wujie14 的 NixOS 盘是 2.05T Topmore；
-  Windows 在 1T YMTC）。不要按 `nvme0n1`/`nvme1n1` 写死，先用 `lsblk` 按
-  型号/容量确认。
+- 真机安装会清空选中的整盘（如 t14 的 SAMSUNG 512G）。不要按
+  `nvme0n1`/`nvme1n1` 写死，先用 `lsblk` 按 型号/容量确认。
 - 仓库是公开的（安装器入口依赖公开 raw/Pages）。当前 secrets 均为 `*.age`；
   早期历史曾包含明文 mihomo 订阅链接和初始密码哈希，已评估并接受该暴露；
   如以后清理，先轮换订阅 token，再用 `git filter-repo` 重写历史。

@@ -87,7 +87,7 @@
 
       # 安装器在 hosts/<hostname>/ 生成 settings.nix + hardware-report.json，
       # 这个目录就自动成为 nixosConfigurations.<hostname>。已提交到仓库的
-      # 真机配置（含 wujie14）也走这条路径，被 nix flake check / CI 覆盖；
+      # 真机配置（samsung、t14 等）也走这条路径，被 nix flake check / CI 覆盖；
       # 不再另设 staticHosts——它只会被同名 generated host 覆盖，且
       # hardware.nix 依赖 hardware-report.json，重复声明救不了缺文件的场景。
       generatedHostNames = builtins.filter (
