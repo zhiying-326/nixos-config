@@ -23,6 +23,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # CachyOS 内核（BORE 调度器 + CachyOS 补丁/调优），release 分支命中二进制缓存。
+    # 不要让它 follows 根 nixpkgs：pinned overlay 需要它自带的 nixpkgs 才能命中缓存。
+    nix-cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel/release";
+
     # 监控面板 Lantel 已暂时停用（独立仓库 https://github.com/zhiying-326/lantel）。
   };
 
@@ -33,6 +37,7 @@
       home-manager,
       agenix,
       disko,
+      nix-cachyos-kernel,
       ...
     }:
     let
@@ -56,6 +61,9 @@
             agenix.nixosModules.default
             disko.nixosModules.disko
             {
+              # pinned overlay 用该 flake 自带的 nixpkgs 构建内核，保证命中二进制缓存。
+              nixpkgs.overlays = [ nix-cachyos-kernel.overlays.pinned ];
+
               # mkDefault：生成的 hosts/<hostname>/settings.nix 会覆盖最终主机名。
               networking.hostName = lib.mkDefault hostname;
 
@@ -70,6 +78,7 @@
             }
             ./modules/installer.nix
             ./modules/system.nix
+            ./modules/boot-theme.nix
             ./modules/packages.nix
             # 通用 secret（age identity + GitHub token）所有主机都要；
             # mesh 专用 secret 由 profiles/mesh.nix 另行导入。

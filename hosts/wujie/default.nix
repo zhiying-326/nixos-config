@@ -18,8 +18,8 @@
   system.stateVersion = "27.05";
 
   # 生成目录 hosts/<hostname>/ 的 flake attr 就是 hostname；nh os switch
-  # 默认按本机 hostname 选 attr，两者一致。t14 已转入 repo 工作流：
-  # NH_FLAKE 直接指向 ~/nixos-config，改动后直接 nh os switch。
+  # 默认按本机 hostname 选 attr，两者一致。NH_FLAKE 仍显式指向目标机自己的
+  # /etc/nixos，避免 repo 里同名 manual host 干扰已安装系统的切换。
   home-manager.users.wzy.home.sessionVariables.NH_FLAKE =
     lib.mkForce "${config.users.users.wzy.home}/nixos-config#${config.networking.hostName}";
 

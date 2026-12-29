@@ -18,13 +18,12 @@ in
   # 它只产生内核模块/固件/CPU 等配置，不生成 fileSystems，与 disko 不冲突。
   hardware.facter.reportPath = ./hardware-report.json;
 
-  # 新机器优先用新内核；facter 报告负责具体模块与固件。
-  # 但本机钉在 6.18 LTS：模板默认的 linuxPackages_latest（7.3.8）上有
-  # i2c-hid/ACPI PM 回归，且 7.x 上本机触摸板光标卡顿 / libinput 报
-  # "Touch jump detected and discarded"（前一台 wujie14 的 PixArt 093A:0255
-  # 已实测 7.3.8 卡、6.18.67 流畅，见 cd7477d）；t14 也钉同一 LTS 保持两边
-  # 一致，等 7.x 修复后重测再改回 latest。
-  boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_6_18;
+  # 8845HS 是 Zen 4：默认 BORE 调度 + znver4 优化内核；LTS 作为 specialisation
+  # 出现在 Limine 的 generation 子菜单里，可与默认内核一起切换。两者都走二进制缓存。
+  boot.kernelPackages = lib.mkDefault pkgs.cachyosKernels.linuxPackages-cachyos-bore-zen4;
+  specialisation."CachyOS-LTS".configuration = {
+    boot.kernelPackages = lib.mkForce pkgs.cachyosKernels.linuxPackages-cachyos-lts-zen4;
+  };
   hardware.enableRedistributableFirmware = lib.mkDefault true;
 
   # CPU 自适应：facter 在裸机上已按厂商自动设置 amd_pstate=active（内核 ≥6.3）、
@@ -40,14 +39,6 @@ in
 
   hardware.graphics.enable = lib.mkDefault true;
 
-  # LUKS 密码提示改用 Plymouth 图形对话框，而非裸 framebuffer 文本控制台。
-  # 不开时走 systemd-ask-password-console：高分屏笔记本（如 2.8K）下默认 console
-  # 字体极小、提示排版易错位，且 amdgpu 接管显示做 modeset 时会在输密码中途闪屏。
-  # Plymouth 依赖 early KMS——facter 已把显卡驱动（amdgpu 等）放进 boot.initrd.kernelModules，
-  # 驱动 modeset 稳定后才绘制密码框，闪屏与字体问题一并消除。
-  # 主题用 spinner：显示 NixOS 雪花 + 转圈，不显示机器厂商 logo（bgrt 会显示）。
-  boot.plymouth.enable = true;
-  boot.plymouth.theme = "spinner";
 
   # zram = min(RAM/2, 8 GiB)：memoryPercent=50 给出 RAM/2，memoryMax 封顶 8 GiB
   # （zram 模块取两者较小值）。无需单独探测内存大小。

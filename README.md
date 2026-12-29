@@ -5,9 +5,9 @@
 桌面使用 nixpkgs 原生集成的 niri + Dux Shell（DMS）/ Dux Greeter。
 仓库同时包含交互式安装器 **Loom**（`installer/`）。
 
-当前只有真机 `t14`（ThinkPad T14 Gen 4）运行 NixOS 27.05 unstable。
-`hosts/t14/` 已提交并由 flake 自动发现；`hosts/0_template/` 是安装器使用的
-host 模板，不是 flake host。（`wujie14`、`samsung` 已不再跑 NixOS，目录已删除；
+当前只有真机 `wujie` 运行 NixOS 27.05 unstable。
+`hosts/wujie/` 已提交并由 flake 自动发现；`hosts/0_template/` 是安装器使用的
+host 模板，不是 flake host。（`t14`、`samsung` 已不再跑 NixOS，目录已删除；
 Lantel 监控也暂时停用。）
 
 ## 快速开始
@@ -17,10 +17,10 @@ Lantel 监控也暂时停用。）
 ```bash
 cd ~/nixos-config
 direnv allow            # 首次
-nh os switch            # 或 sudo nixos-rebuild switch --flake .#t14
+nh os switch            # 或 sudo nixos-rebuild switch --flake .#wujie
 ```
 
-`hosts/t14/default.nix` 把 `NH_FLAKE` 指向 `~/nixos-config#t14`，
+`hosts/wujie/default.nix` 把 `NH_FLAKE` 指向 `~/nixos-config#wujie`，
 所以不需要先把配置同步到 `/etc/nixos`。**新文件必须先 `git add`**，flake
 只看得见已跟踪文件；`/etc/nixos` 保留最后一次安装的副本作为已知良好备份。
 
@@ -85,7 +85,7 @@ mihomo/EasyTier secrets。完整步骤和公钥校验命令见
 ### 只验证配置能否构建（不安装）
 
 ```bash
-nix build .#nixosConfigurations.t14.config.system.build.toplevel -L
+nix build .#nixosConfigurations.wujie.config.system.build.toplevel -L
 ```
 
 只构建，不碰分区。
@@ -102,7 +102,7 @@ installer/bin/loom             # 随仓库携带的静态 musl 二进制
 #                              （已暂时从本仓移除，仓库本身保留）
 hosts/
   0_template/                  # 安装器 host 模板（置顶，不直接作为 flake host）
-  t14/                         # ThinkPad T14 Gen 4（安装器生成后转入 repo 工作流）
+  wujie/                       # 真机 host（安装器生成后转入 repo 工作流）
   <hostname>/                  # 安装器生成并提交的配置（settings + profile + hardware-report）
 profiles/
   desktop.nix                  # niri / Dux / 输入法 / 字体 + HM 桌面层
@@ -129,7 +129,7 @@ secrets/
   github-token.age             # 加密后的 GitHub token（base key）
 home/wzy/                      # home-manager 用户配置
   default.nix                  # core 层：CLI/开发工具
-  ai.nix                       # AI 工具层：claude/pi/herdr（仅 desktop profile）
+  ai.nix                       # AI 工具层：pi/herdr（仅 desktop profile）
   desktop.nix                  # 桌面层：niri/kitty/DMS/输入法/GTK/mime
   packages.nix                 # core 包
   desktop-packages.nix         # 桌面 GUI/媒体包
@@ -148,7 +148,7 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 
 - 首次进入仓库 `direnv allow`，之后自动加载 devShell：`nixd`、`nixfmt`、
   `statix`、`deadnix`、`nh`、`nix-output-monitor`、`agenix`。
-- 切换：`nh os switch`，或 `sudo nixos-rebuild switch --flake .#t14`。
+- 切换：`nh os switch`，或 `sudo nixos-rebuild switch --flake .#wujie`。
 - 检查：`nix flake check --no-build`；格式化：
   `nixfmt $(git ls-files '*.nix')`。
 - 系统密钥用 agenix（两把身份 key，按用途隔离）：

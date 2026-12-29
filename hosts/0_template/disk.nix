@@ -62,7 +62,7 @@ let
       btrfsContent;
 in
 {
-  # 与已提交的真机 host（`samsung`、`t14`）相同布局，但整盘参数化：
+  # 与已提交的真机 host 相同布局，但整盘参数化：
   #   p1  1 GiB  vfat  -> /boot（ESP）
   #   p2  剩余   LUKS（可选）-> btrfs @root @nix @home @log
   disko.devices.disk.main = {
@@ -94,11 +94,12 @@ in
   };
 
   boot.loader = {
-    timeout = 5;
+    timeout = 3;
     efi.canTouchEfiVariables = true;
-    systemd-boot = {
+    limine = {
       enable = true;
-      configurationLimit = 15;
+      enableEditor = false;
+      maxGenerations = 4;
     };
   };
 

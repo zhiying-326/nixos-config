@@ -41,6 +41,13 @@
         "https://mirrors.ustc.edu.cn/nix-channels/store"
         "https://mirror.nju.edu.cn/nix-channels/store"
         "https://cache.nixos.org"
+        # CachyOS 内核缓存（nix-cachyos-kernel）
+        "https://cache.lantian.pub/lantian"
+      ];
+      trusted-public-keys = [
+        "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
+        # CachyOS 内核缓存（nix-cachyos-kernel）
+        "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
       ];
     };
 
@@ -62,10 +69,7 @@
   nix.optimise.automatic = true;
 
   # 只放行必需的 unfree 包
-  nixpkgs.config.allowUnfreePackages = [
-    "claude-code"
-    "obsidian"
-  ];
+  nixpkgs.config.allowUnfreePackages = [ "obsidian" ];
 
   # 桌面会话相关的 TERMINAL/BROWSER/Qt/XDG_DATA_DIRS 在 modules/desktop.nix。
   environment.sessionVariables = {
