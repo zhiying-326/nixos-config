@@ -7,8 +7,20 @@
 
 - GPT：1 GiB ESP（vfat）→ `/boot`，其余全部 LUKS2（默认 `cryptroot`）→
   btrfs 子卷 `@root`、`@nix`、`@home`、`@log`，统一 `compress=zstd:3,noatime`。
-- systemd-boot，`configurationLimit = 15`；`allowDiscards = true` 把 TRIM
+- Limine 引导（`enableEditor = false`，`maxGenerations = 4`），Catppuccin
+  官方 Macchiato（pink accent）主题原样使用；`allowDiscards = true` 把 TRIM
   传给 LUKS（隐私与性能的取舍，已知）。
+- **ESP 容量注意**：1 GiB ESP 同时放 latest/LTS 双内核的 generation（每代约
+  171 MB），所以只保留 4 个 generation；若 FAT 元数据与分区大小不一致会导致
+  `fsync` 失败，需 `mkfs.vfat -F 32` 重建 ESP 后 `nh os switch`。
+- **内核**：`nix-cachyos-kernel` 的 pinned overlay（带 `cache.lantian.pub`
+  缓存）；默认 `linuxPackages-cachyos-bore-zen4`（BORE + znver4），LTS 作为
+  `specialisation."CachyOS-LTS"` 使用 `linuxPackages-cachyos-lts-zen4`。
+- **启动体验**：`modules/boot-theme.nix` 统一管理静默启动
+  （`consoleLogLevel = 3` + `quiet`）、Limine 主题和 Plymouth 主题。Plymouth
+  采用 omarchy-swiss（rev `3de39bc`）的 Swiss 主题并按 Catppuccin Macchiato
+  重着色（base `#24273a` / text `#cad3f5` / accent `#c6a0f6` / red `#ed8796`）：
+  左下角排版、密码逐字符方圆形键帽、标题描边和底部细进度线。
 - 没有磁盘 swap/swapfile，因此不支持休眠；`services.fstrim` 定期 TRIM，
   `services.btrfs.autoScrub` 每月校验。
 - 设备路径用 `/dev/disk/by-id/`（安装器断言）或 disko 的 PARTLABEL；
@@ -28,7 +40,7 @@
 - NetworkManager 管理有线/Wi-Fi；防火墙开启，`checkReversePath = "loose"`
   供 mihomo TUN 与 EasyTier 接口回包。
 - EasyTier：`easytier0`，TCP/UDP 11010，公共中继只用于发现/打洞；网络名和
-  密码在 agenix secret 中。wujie14 的静态地址是 `10.126.126.1/24`。
+  密码在 agenix secret 中。wujie 的静态地址是 `10.126.126.4/24`。
 - mihomo：TUN 模式，代理 `127.0.0.1:7890`，控制器 `127.0.0.1:9090`；
   `mihomo` 接口加入防火墙 trustedInterfaces。
 
@@ -71,8 +83,8 @@ git 历史（提交 `38f84ea` 之前）恢复：
 - 服务级密钥缺失时（例如 mesh 主机还没恢复 mesh key），mihomo 与 EasyTier
   都通过 `ConditionPathExists` 安静跳过，不会把 systemd 单元标成 failed；
   GitHub token 缺失只影响 nix 的 API 限流，`!include` 会跳过空文件。
-- AI key 不入仓库：Claude Code 用 gnome-keyring + `apiKeyHelper`，pi 用
-  `!command` 引用；统一用 `secret-tool` 管理。
+- AI key 不入仓库：pi 用 `!secret-tool lookup provider <name>` 从
+  gnome-keyring 动态读取（claude-code 已移除）；统一用 `secret-tool` 管理。
 
 ## Nix 与 DMS 的分工
 
@@ -106,15 +118,15 @@ git 历史（提交 `38f84ea` 之前）恢复：
 Lock、启动器 `terminalOverride=kitty`、剪贴板历史 100 条/30 天等偏好。
 需要调整直接在 DMS 设置里改。`screenshotAnnotate` 需要 DMS 2.2+，当前
 nixpkgs 的 DMS 2.1.2 不支持，因此没有写入。本机 EC 未暴露
-`charge_control_end_threshold`，电池充电上限在 wujie14 上不会生效（该 host 已从本仓删除，此条仅作硬件记录）。
+`charge_control_end_threshold`，电池充电上限在 wujie 上不会生效。
 
 ## SSH 与账户
 
 - 所有 NixOS 主机启用 OpenSSH，**只在 mesh 接口 `easytier0` 放行 22**
   （局域网不暴露），**只有 `wzy` 可以密钥登录**；root 禁止 SSH
   （`PermitRootLogin = "no"`），日常运维用 `wzy` + sudo。
-- SSH 公钥在 `modules/ssh-keys.nix`：目前只剩 t14 与 wujie14（后者已不是
-  NixOS，但作为运维入口保留为 peer），互相接受对方的 wzy key；samsung 已删除。
+- SSH 公钥在 `modules/ssh-keys.nix`：目前只有 wujie（`wzy@wujie14` 的 key），
+  `peers.wujie = []`（无其他 NixOS 主机）；samsung、t14、wujie14 均已删除。
 - 密码不保存在仓库：LUKS/wzy/root 密码由安装器掩码输入设置；之后用本机
   `passwd` 修改。密码同时用于图形登录、sudo 和 keyring 解锁。
 

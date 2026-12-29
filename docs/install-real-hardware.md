@@ -1,9 +1,9 @@
 # 真机安装步骤
 
-> **警告**：以下操作会清空目标盘（本机为 2.05T Topmore Aquarius，当前是
-> NixOS `wujie14`，`/home` 也在这块盘上）。Windows 在 1T YMTC PC300，不受影响。
-> 设备编号在不同启动环境会互换（如安装后 Topmore 是 `nvme1n1`，live 中可能变回
-> `nvme0n1`），**不要按 `nvme0n1`/`nvme1n1` 写死**，安装器用 by-id 选盘。
+> **警告**：以下操作会清空目标盘（本机 `wujie` 为 1T YMTC PC300，NixOS 与
+> `/home` 都在上面；ESP 1 GiB）。另一块 2.05T Topmore Aquarius 当前未使用，
+> 但重装前仍请按实际 `lsblk` 确认目标盘。设备编号在不同启动环境会互换，
+> **不要按 `nvme0n1`/`nvme1n1` 写死**，安装器用 by-id 选盘。
 > 执行前先备份当前 NixOS 上的数据：`/home/wzy` 个人文件、git 推送 SSH 私钥
 > （`~/.ssh/id_ed25519`）、`~/.mmx` 认证、keyring、`~/nixos-config` 未提交改动等
 > （AI 密钥/mmx/gh 装完可按 §4/§5 重新录入/登录）。
@@ -26,9 +26,10 @@ CPU 厂商→ `amd_pstate=active`/microcode/kvm（facter 自动）+ 显式
 kvm-amd/kvm-intel，自带 sof/alsa 固件，zram=min(RAM/2, 8 GiB)。
 
 旧的「手工安装」路径（sgdisk/cryptsetup 手工分区，`NIXOS-ESP`/`NIXOS-LUKS`
-标签）已于 2026-12 移除：`wujie14` 在 2026-12-05 由安装器重装，
-`hosts/wujie14/` 现在就是安装器生成的 disko 布局
-（`disk-main-ESP`/`disk-main-root`），与模板一致。需要旧手工步骤时查 git 历史。
+标签）已于 2026-12 移除：`wujie` 由安装器重装，`hosts/wujie/` 就是安装器生成的
+disko 布局（`disk-main-ESP`/`disk-main-root`），与模板一致。模板默认引导已从
+systemd-boot 换成 Limine（3 秒菜单、4 个 generation、Catppuccin 官方主题），
+Plymouth 使用 Swiss（Macchiato 配色）。需要旧手工步骤时查 git 历史。
 
 ## 在 live ISO 里使用 U 盘上的 age key
 
@@ -99,10 +100,11 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    高分屏（帧缓冲像素高 ≥1200，如 2560×1600）自动加载原生 16×32 控制台字体
    （圆弧平滑，非像素翻倍）；`LOOM_FONT_SCALE=1/2` 可强制指定。
 
-   > **claude-code 需要不被 Anthropic 封锁的代理出口**：nixpkgs 原版包从
-   > `downloads.claude.ai` 下载（无国内镜像；版本/哈希随 nixpkgs 自动更新，
-   > 零维护）。中国大陆直连 403；**HK 出口节点也被 Anthropic 封锁**（JP/US/SG
-   > 实测 200）。安装器会在**擦盘前**探测该 CDN，失败直接报错退出，不会清盘。
+   > **claude-code 已从配置移除**，但 Loom 0.7.5 的桌面预检里仍保留
+   > `downloads.claude.ai` 探测；国内无代理时可能被拦，可加
+   > `INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过（不会安装 claude-code）。以下代理
+   > 配置保留作为历史排查参考：`downloads.claude.ai` 直连 403，HK 出口也被
+   > Anthropic 封锁（JP/US/SG 实测 200）。
    >
    > 本环境的旁路由（OpenWrt/OpenClash）已配好 Hysteria2 分组与钉节点逻辑，
    > 全部在 `/etc/openclash/custom/openclash_custom_overwrite.sh` 钩子里动态生成
@@ -122,31 +124,28 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    > （先在能下载的机器上 `nix copy --to file://... .#nixosConfigurations.wujie14.pkgs.claude-code`）。
    > 配置里去掉 claude-code 时可 `INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过探测。
    >
-   > **headless profile 不安装 AI 工具**（claude/pi/herdr，也不启用
-   > gnome-keyring），安装器会自动跳过 claude CDN 探测，不需要
-   > `INSTALLER_SKIP_CLAUDE_CHECK`。
+   > **headless profile 不安装 AI 工具**（pi/herdr，也不启用 gnome-keyring），
+   > 安装器会自动跳过 claude CDN 探测，不需要 `INSTALLER_SKIP_CLAUDE_CHECK`。
 
-3. TUI 依次选择：目标盘（选 2.05T Topmore，by-id；会显示现有分区）→ LUKS（默认开）
+3. TUI 依次选择：目标盘（按型号/容量确认，如 wujie 的 YMTC PC300 1T；会显示现有分区）→ LUKS（默认开）
    → 是否桌面（desktop 默认；headless 不装图形会话和 AI 工具，也不启用
    gnome-keyring）→ 是否虚拟化（libvirt + virt-manager，默认关）→ 是否 mesh
    → hostname → base age key →（mesh）mesh age key / EasyTier IP →
    LUKS/wzy/root 密码 → 汇总 → 输入 `ERASE` 确认清盘。
    **hostname 同时也是 flake host 名**；安装器生成 `hosts/<hostname>/` 并安装
-   `#<hostname>`。重装本机时 hostname 仍填 `wujie14`，与 repo 已提交的 host 同名。
+   `#<hostname>`。当前仓库只有 `wujie`，重装本机填 `wujie`。
 4. 后端自动：facter 报告 → **清盘前 eval** → disko 分区/LUKS/btrfs → 复制配置到
    `/mnt/etc/nixos` → 复制 age key(s) → `nixos-install` → `chpasswd` → umount。
-5. 重启，UEFI 启动菜单选 `Linux Boot Manager`/`NixOS`，输 LUKS 密码，登录 `wzy`。
+5. 重启，UEFI 启动菜单选 `Limine`，输 LUKS 密码，登录 `wzy`。
 
-> **重装本机（hostname 仍填 `wujie14`）**：安装器会用 `hosts/0_template` 覆盖
-> `hosts/wujie14/` 的 `default.nix`/`hardware.nix`/`disk.nix`（含注释），并重新
-> 生成 `settings.nix`/`hardware-report.json`——这是文档化的正常流程，磁盘布局
-> 不变（同为 disko 的 `disk-main-ESP`/`disk-main-root`）。首启后
-> `cd ~/nixos-config && git diff` 审查：按 §5 第 7 项恢复 `NH_FLAKE` 指向
-> `~/nixos-config` 的覆盖与真机注释（对照 git HEAD 版本），再 commit/push。
-> 若曾 enroll TPM2 自动解锁，重装后需重新 enroll（§2，LUKS 容器是新的）。
-> EasyTier IP 保持 `10.126.126.1/24`（约定 wujie14=.1）。mesh=true 已在
-> 2026-12 重装中真机端到端验证；求稳可先跑 dry-run（不动磁盘）：Loom 汇总屏
-> 按 `d` 切换 Dry run 再 Enter。
+> **重装本机（hostname 填 `wujie`）**：安装器会用 `hosts/0_template` 覆盖
+> `hosts/wujie/` 的 `default.nix`/`hardware.nix`/`disk.nix`（含注释），并重新
+> 生成 `settings.nix`/`hardware-report.json`；磁盘布局仍为 disko 的
+> `disk-main-ESP`（1 GiB）/`disk-main-root`。模板已直接把 `NH_FLAKE` 指向
+> `~/nixos-config#<hostname>`，首启后 `cd ~/nixos-config && git diff` 审查并
+> commit/push 即可。若曾 enroll TPM2 自动解锁，重装后需重新 enroll（§2）。
+> EasyTier IP 填 `10.126.126.4/24`（当前 wujie 的约定地址）；mesh=true 已在
+> 2026-12 重装中真机端到端验证；求稳可先跑 dry-run（Loom 汇总屏按 `d`）。
 
 **age 私钥**：base key 所有主机都需要（GitHub token）；mesh 额外需要 mesh key。
 私钥不在仓库里，安装时从离线备份提供。U 盘的挂载方式见上一节「在 live ISO 里
@@ -195,12 +194,11 @@ cryptsetup close cryptroot
 reboot
 ```
 
-UEFI 启动顺序中应该出现 `Linux Boot Manager`（NixOS）。Windows 位于另一块
-硬盘的独立 ESP 上，systemd-boot 不会自动探测，默认按 **F7** 使用固件启动菜单
-选择 `Windows Boot Manager`。如果希望 systemd-boot 菜单直接显示 Windows，
-可启用 `boot.loader.systemd-boot.edk2-uefi-shell.enable = true`，再用
-`boot.loader.systemd-boot.extraEntries` 经 UEFI Shell 链载 Windows ESP 上的
-`bootmgfw.efi`（fs 编号因机器而异，先在 Shell 里确认）。
+UEFI 启动顺序中应该出现 `Limine`（NixOS）。安装器生成的 `hosts/0_template/disk.nix`
+已启用 `boot.loader.limine`（3 秒菜单，保留 4 个 generation）；启动画面为
+Limine 的 Catppuccin 官方主题 + Plymouth 的 Swiss 主题（Macchiato 配色）。
+如果需要在 Limine 菜单链载 Windows，可在 `boot.loader.limine.extraEntries`
+里用 `protocol: efi` 指向 Windows ESP 的 `bootmgfw.efi`。
 
 首次启动会要求：
 
@@ -245,7 +243,7 @@ boot.initrd.luks.devices."cryptroot".crypttabExtraOpts = [ "tpm2-device=auto" ];
 
 当前 root 子卷已经独立（`@root`），但未配置自动快照。需要时可以加
 `snapper` 或 `btrbk`，并把快照放在 `/.snapshots` 或独立子卷。NixOS 自身的
-generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
+generation 回滚（Limine 菜单里选择旧 generation；默认保留 4 代）已经可用。
 
 ## 4. 安装后必做步骤
 
@@ -262,7 +260,8 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    ```
 
 2. **AI 密钥录入 keyring**（桌面终端，交互式输入；keyring 只在图形登录时
-   自动解锁，纯 SSH 场景见 docs/user-environment.md 的 Claude Code 一节）：
+   自动解锁，纯 SSH 场景见 docs/user-environment.md 的 AI 密钥一节；claude-code
+   已移除，目前是 pi 使用的 provider）：
 
    ```bash
    secret-tool store --label='DeepSeek' provider deepseek
@@ -327,7 +326,7 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    > 调用返回 401 时见官方文档的 troubleshooting。
 
 4. **AI 密钥入 keyring**：见第 4 节第 2 项（`secret-tool store ...`）。
-   keyring 只在图形登录时自动解锁；纯 SSH 场景见 docs/user-environment.md 的 Claude Code 一节。
+   keyring 只在图形登录时自动解锁；纯 SSH 场景见 docs/user-environment.md 的 AI 密钥一节。
 
 5. **gh（GitHub CLI）与 git SSH 密钥**：`gh` 已装。git 只把
    `https://github.com/zhiying-326/` 的 **push** 改走 SSH（fetch/clone 仍走
@@ -343,30 +342,18 @@ generation 回滚（systemd-boot 菜单里选择旧 generation）已经可用。
    要么让 `gh auth login` 生成新 key 并上传。注意 `modules/ssh-keys.nix` 里的
    公钥是“SSH 登录本机”用的 authorized_keys，与 git 推送 key 不同。
 
-6. **VSCode**：`vscode` 已装（含 nixd 供 nix-ide 扩展）。启动后开
-   **Settings Sync**（左下账户图标 → 打开设置同步 → 用 GitHub 登录），
-   拉取设置/扩展/键位；nix-ide 扩展直接用系统 nixd，无需额外装。
+6. **编辑器**：当前用 Winc（见 docs/user-environment.md）与 Neovim；不再安装 VS Code。
 
-7. **转入 repo 工作流（可选，建议放在最后）**：安装器默认把 `NH_FLAKE`
-   钉在 `/etc/nixos#<hostname>`，日常改配置要先 rsync 同步过去。等上面的
-   gh/SSH 推送密钥配好、生成的 host 已 commit/push（见首启一节）后，
-   可照 `hosts/wujie14/default.nix` 把本机 `hosts/<hostname>/default.nix`
-   里的 `NH_FLAKE` 改为指向仓库：
-
-   ```nix
-   home-manager.users.wzy.home.sessionVariables.NH_FLAKE =
-     lib.mkForce "${config.users.users.wzy.home}/nixos-config#${config.networking.hostName}";
-   ```
-
-   这一次仍按旧流程生效：`sudo rsync -a --delete --exclude='.git'
-   --exclude='.direnv' --exclude='result*' ~/nixos-config/ /etc/nixos/`
-   后 `nh os switch`，再开新终端。此后直接改仓库 → `nh os switch` →
-   commit/push，不再 rsync；新文件须先 `git add` 才被 git flake 看见，
-   `/etc/nixos` 留作已知良好备份。安装器模板（`hosts/0_template`）不改，
-   新装机仍默认 `/etc/nixos`。
+7. **repo 工作流**：当前 `hosts/0_template/default.nix` 已把 `NH_FLAKE` 指向
+   `~/nixos-config#<hostname>`，安装器复制到 `/home/wzy/nixos-config` 后可直接
+   `nh os switch`；`/etc/nixos` 保留最后一次安装副本作为已知良好备份。改配置
+   直接改仓库 → `nh os switch` → commit/push，新文件须先 `git add`。历史备忘：
+   如果某台机器仍用 `/etc/nixos`，先把仓库同步过去再 switch，然后把
+   `NH_FLAKE` 改成 `~/nixos-config#<hostname>`。
 
 ## 清盘范围与双系统
 
-安装器只清空选中的目标整盘（当前是 2.05T Topmore 上的 NixOS `wujie14`）；
-1T YMTC 上的 Windows 不受影响。想在同盘与其他系统双启动，需缩小分区/复用
-ESP 并相应调整 `disk.nix`——安装器只支持整盘安装。
+安装器只清空选中的目标整盘；当前 `wujie` 使用 1T YMTC PC300，另一块
+2.05T Topmore 未被安装器使用。想在同盘与其他系统双启动，需缩小分区/复用
+ESP 并相应调整 `disk.nix`——安装器只支持整盘安装；改小 ESP/增加系统时注意
+1 GiB ESP 与 4 个 generation 的限制。

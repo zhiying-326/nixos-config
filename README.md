@@ -39,11 +39,9 @@ mesh age key / EasyTier 静态 IPv4 → 密码 → 汇总确认。安装器会�
 `hardware-report.json`），安装 `#<hostname>`，并把 repo 复制到目标
 `/home/wzy/nixos-config`（`INSTALLER_EXPORT_HOME=0` 可关闭）。
 
-> claude-code（仅 desktop profile 安装）从 downloads.claude.ai 下载（大陆直连
-> 403，HK 出口也被封）：旁路由需让 claude.ai/anthropic.com 走 JP/US/SG 节点
-> （OpenClash 规则已配好，见 docs），或加
-> `sudo HTTPS_PROXY=http://<局域网主机>:7890 bash`。安装器会在擦盘前探测；
-> headless 不装 AI 工具，自动跳过探测。详见
+> claude-code 已从配置中移除。安装器（Loom 0.7.5）的桌面预检里仍保留
+> `downloads.claude.ai` 探测逻辑，国内安装若被拦可加
+> `INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过；详见
 > [docs/install-real-hardware.md](docs/install-real-hardware.md)。
 
 所有主机都需要 U 盘上的 **base age key**（解密 GitHub token）：只读挂载到
@@ -114,6 +112,8 @@ profiles/
 modules/
   installer.nix                # 安装器契约（options/断言/mesh 推导，mkHost 统一导入）
   system.nix                   # Nix、本地化、网络、音频、用户、zram
+  boot-theme.nix               # Limine 主题 + Plymouth Swiss（Macchiato 重着色）
+  limine-catppuccin-macchiato-pink.conf  # Catppuccin 官方 Limine 主题（原样）
   ssh-keys.nix                 # SSH 公钥（各 NixOS 主机共用，互为 peer）
   secrets.nix                  # 通用 secret：age 身份路径 + GitHub token（mkHost 统一导入）
   mesh-secrets.nix             # mesh 专用 secret：mihomo / EasyTier（profiles/mesh.nix 导入）
@@ -137,7 +137,7 @@ home/wzy/                      # home-manager 用户配置
 docs/install-real-hardware.md  # 真机安装步骤（Loom）与安装后指南
 docs/installer-design.md       # 安装器设计 + 历史实现记录
 docs/system-design.md          # 系统设计详解（磁盘/内存/网络/桌面/监控/密钥/DMS/SSH）
-docs/user-environment.md       # 用户环境与真机详解（Claude/pi/zsh/mihomo）
+docs/user-environment.md       # 用户环境与真机详解（pi/zsh/mihomo/启动主题）
 ```
 
 flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
@@ -172,8 +172,16 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 设计要点摘要，完整内容见 [docs/system-design.md](docs/system-design.md)。
 
 - **磁盘与引导**：GPT → 1 GiB ESP（`/boot`）+ LUKS2 → btrfs 子卷
-  （`@root`/`@nix`/`@home`/`@log`，`compress=zstd:3,noatime`）；systemd-boot
-  （`configurationLimit = 15`）；设备路径用 by-id/PARTLABEL，不写死盘符。
+  （`@root`/`@nix`/`@home`/`@log`，`compress=zstd:3,noatime`）；Limine
+  （`maxGenerations = 4`，因 1 GiB ESP 需容纳双内核 generation）；设备路径用
+  by-id/PARTLABEL，不写死盘符。
+- **启动体验**：Limine 用 Catppuccin 官方 Macchiato（pink accent）主题，
+  Plymouth 用 omarchy-swiss 的 Swiss 主题并重着色为 Macchiato；静默启动
+  （`consoleLogLevel = 3`，Plymouth 动画 + 错误才显示文字），ESP 上保留
+  generation 回滚菜单（每个 generation 可选 CachyOS latest / LTS）。
+- **内核**：`nix-cachyos-kernel` flake input（pinned overlay + 二进制缓存），
+  默认 `linuxPackages-cachyos-bore-zen4`（BORE + zen4），LTS 通过
+  `specialisation."CachyOS-LTS"` 使用 `linuxPackages-cachyos-lts-zen4`。
 - **内存**：zram（zstd）是唯一 swap，`min(RAM/2, 8 GiB)`；显式关闭 zswap；
   `systemd-oomd` 按 PSI 接管用户 slice。没有磁盘 swap，不支持休眠。
 - **网络**：NetworkManager + 防火墙；EasyTier mesh（`easytier0`）+ mihomo TUN
@@ -210,8 +218,9 @@ Loom（Rust/ratatui，当前 0.7.5）是唯一的交互安装前端，前后端�
 详细配置见 [docs/user-environment.md](docs/user-environment.md)。要点
 （AI 工具与 gnome-keyring 只在 desktop profile 安装）：
 
-- **Claude Code**：API key 存 gnome-keyring，`apiKeyHelper` 动态读取；
-  录入用 `secret-tool store --label='DeepSeek' provider deepseek`。
+- **AI 密钥**：存 gnome-keyring，pi 通过 `!secret-tool lookup provider <name>`
+  动态读取（deepseek / minimax / mimo）；录入用
+  `secret-tool store --label='DeepSeek' provider deepseek`。
 - **pi / herdr / mmx-cli**：pi 自动装 pi-hermes-memory 扩展（`pi.nix` 管版本）；
   mmx-cli 走 fnm/npm；Node/Rust 工具链由 fnm/rustup 管理。
 - **zsh**：home-manager 管插件（fzf/zoxide/starship/eza…），历史 50000 条。
@@ -221,17 +230,21 @@ Loom（Rust/ratatui，当前 0.7.5）是唯一的交互安装前端，前后端�
 
 ## 真机
 
-`t14`（ThinkPad T14 Gen 4）：单 NVMe（SAMSUNG MZVLB512HBJQ 512G）LUKS2 + btrfs，
-mesh 静态地址 `10.126.126.3/24`。硬件支持明细与验证记录见
-[docs/user-environment.md](docs/user-environment.md)。
+`wujie`（MECHREVO 无界 14，Ryzen 7 8845HS）：NixOS 装在 YMTC PC300 1TB
+（LUKS2 + btrfs，ESP 1 GiB），mesh 静态地址 `10.126.126.4/24`；默认内核
+CachyOS BORE + zen4，Limine generation 子菜单可切 LTS。硬件支持明细与验证
+记录见 [docs/user-environment.md](docs/user-environment.md)。
 
-> 旧的 `wujie14` host 已于 2026-12 从本仓删除（该机不再是 NixOS）；
-> 历史记录见 `docs/` 与 git 历史。
+> `t14` 与 `wujie14` 已不再是 NixOS，相关目录已删除；历史记录见 `docs/`
+> 与 git 历史。
 
 ## 注意
 
-- 真机安装会清空选中的整盘（如 t14 的 SAMSUNG 512G）。不要按
+- 真机安装会清空选中的整盘（如 wujie 的 YMTC PC300 1T）。不要按
   `nvme0n1`/`nvme1n1` 写死，先用 `lsblk` 按 型号/容量确认。
+- ESP 只有 1 GiB 且要放双内核 generation（每个约 171 MB），因此
+  `maxGenerations = 4`。如果 `/boot` 出现容量/`sync` 错误，先确认 FAT
+  文件系统大小与 1 GiB 分区匹配，再重新格式化为 vfat 后 `nh os switch`。
 - 仓库是公开的（安装器入口依赖公开 raw/Pages）。当前 secrets 均为 `*.age`；
   早期历史曾包含明文 mihomo 订阅链接和初始密码哈希，已评估并接受该暴露；
   如以后清理，先轮换订阅 token，再用 `git filter-repo` 重写历史。
@@ -242,9 +255,9 @@ mesh 静态地址 `10.126.126.3/24`。硬件支持明细与验证记录见
 ## 后续可做
 
 - 需要开机免输 LUKS 密码时，按安装文档配置 TPM2。
-- 想在 systemd-boot 菜单直接选 Windows，启用
-  `boot.loader.systemd-boot.edk2-uefi-shell.enable` 并用 `extraEntries` 经
-  UEFI Shell 链载 Windows 的 `bootmgfw.efi`；否则用 F7 启动菜单。
+- Limine 菜单目前只放 NixOS（latest/LTS + 回滚 generation）；如需从菜单
+  链载 Windows，可用 `boot.loader.limine.extraEntries` 的 `efi_chainload`
+  指向 Windows ESP 的 `bootmgfw.efi`。
 - 迁移 Rime 用户词典/配置：Arch 的 `~/.local/share/fcitx5/rime` 中的
   `*.userdb`、`sync/` 等可复制到新系统同一路径。
 - 检查 DMS 种子中的城市（天气）、电池阈值、图标主题是否符合预期；可随时
