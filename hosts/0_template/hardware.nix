@@ -39,7 +39,6 @@ in
 
   hardware.graphics.enable = lib.mkDefault true;
 
-
   # zram = min(RAM/2, 8 GiB)：memoryPercent=50 给出 RAM/2，memoryMax 封顶 8 GiB
   # （zram 模块取两者较小值）。无需单独探测内存大小。
   zramSwap = {

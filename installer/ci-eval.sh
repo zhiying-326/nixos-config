@@ -152,14 +152,15 @@ EOF
         exit 1
       fi
 
-      # AI 层（claude/pi/herdr 的种子脚本）只随 desktop profile
+      # AI 层（pi/herdr 的种子脚本）只随 desktop profile
       # 加载；headless 不安装这些工具，也不启用 gnome-keyring。
-      want_ai='{"claude":false,"herdr":false,"pi":false}'
+      # claude-code 已从配置移除，不再有 seedClaudeSettings。
+      want_ai='{"herdr":false,"pi":false}'
       if [ "$profile" = desktop ]; then
-        want_ai='{"claude":true,"herdr":true,"pi":true}'
+        want_ai='{"herdr":true,"pi":true}'
       fi
       got_ai=$(nix eval --json --apply \
-        'a: { claude = a ? seedClaudeSettings; herdr = a ? seedHerdrConfig; pi = a ? seedPiAuth; }' \
+        'a: { herdr = a ? seedHerdrConfig; pi = a ? seedPiAuth; }' \
         "$REPO#nixosConfigurations.$HOST.config.home-manager.users.wzy.home.activation")
       if [ "$got_ai" != "$want_ai" ]; then
         printf 'error: unexpected AI layer for %s: %s (want %s)\n' "$profile" "$got_ai" "$want_ai" >&2

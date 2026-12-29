@@ -141,9 +141,9 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 > **重装本机（hostname 填 `wujie`）**：安装器会用 `hosts/0_template` 覆盖
 > `hosts/wujie/` 的 `default.nix`/`hardware.nix`/`disk.nix`（含注释），并重新
 > 生成 `settings.nix`/`hardware-report.json`；磁盘布局仍为 disko 的
-> `disk-main-ESP`（1 GiB）/`disk-main-root`。模板已直接把 `NH_FLAKE` 指向
-> `~/nixos-config#<hostname>`，首启后 `cd ~/nixos-config && git diff` 审查并
-> commit/push 即可。若曾 enroll TPM2 自动解锁，重装后需重新 enroll（§2）。
+> `disk-main-ESP`（1 GiB）/`disk-main-root`。模板默认把 `NH_FLAKE` 指向
+> `/etc/nixos#<hostname>`，首启后按 §4 第 7 项可切到 `~/nixos-config#<hostname>`；
+> 审查 `git diff` 后 commit/push。若曾 enroll TPM2 自动解锁，重装后需重新 enroll（§2）。
 > EasyTier IP 填 `10.126.126.4/24`（当前 wujie 的约定地址）；mesh=true 已在
 > 2026-12 重装中真机端到端验证；求稳可先跑 dry-run（Loom 汇总屏按 `d`）。
 
@@ -344,12 +344,13 @@ generation 回滚（Limine 菜单里选择旧 generation；默认保留 4 代）
 
 6. **编辑器**：当前用 Winc（见 docs/user-environment.md）与 Neovim；不再安装 VS Code。
 
-7. **repo 工作流**：当前 `hosts/0_template/default.nix` 已把 `NH_FLAKE` 指向
-   `~/nixos-config#<hostname>`，安装器复制到 `/home/wzy/nixos-config` 后可直接
-   `nh os switch`；`/etc/nixos` 保留最后一次安装副本作为已知良好备份。改配置
-   直接改仓库 → `nh os switch` → commit/push，新文件须先 `git add`。历史备忘：
-   如果某台机器仍用 `/etc/nixos`，先把仓库同步过去再 switch，然后把
-   `NH_FLAKE` 改成 `~/nixos-config#<hostname>`。
+7. **转入 repo 工作流（建议）**：模板默认 `NH_FLAKE` 指向
+   `/etc/nixos#<hostname>`，安装器也会把 repo 复制到 `/home/wzy/nixos-config`。
+   配好 gh/SSH 推送密钥并审查/提交生成的 host 后，把 `hosts/<hostname>/default.nix`
+   的 `NH_FLAKE` 改成 `${config.users.users.wzy.home}/nixos-config#${config.networking.hostName}`
+   （当前 `hosts/wujie/default.nix` 已这样设置），再 `nh os switch`。之后直接
+   改仓库 → `nh os switch` → commit/push，新文件须先 `git add`；`/etc/nixos`
+   保留最后一次安装副本作为已知良好备份。
 
 ## 清盘范围与双系统
 
