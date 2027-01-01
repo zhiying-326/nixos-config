@@ -656,11 +656,11 @@ impl Installer {
             self.answers.hostname, self.answers.encrypt, self.answers.mesh
         ))?;
         self.ui.log(&format!(
-            "target system config kept in /etc/nixos/hosts/{} (flake attr: {});",
+            "install-time config kept in /etc/nixos/hosts/{}; repo exported to /home/wzy/nixos-config (flake attr: {})",
             self.answers.hostname, self.answers.hostname
         ))?;
         self.ui.log(&format!(
-            "future upgrades: sudo nixos-rebuild switch --flake /etc/nixos#{}",
+            "future upgrades: cd ~/nixos-config && nh os switch (or sudo nixos-rebuild switch --flake /home/wzy/nixos-config#{})",
             self.answers.hostname
         ))?;
         if self.answers.mesh {

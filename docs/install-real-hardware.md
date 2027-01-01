@@ -142,7 +142,8 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 > `hosts/wujie/` 的 `default.nix`/`hardware.nix`/`disk.nix`（含注释），并重新
 > 生成 `settings.nix`/`hardware-report.json`；磁盘布局仍为 disko 的
 > `disk-main-ESP`（4 GiB）/`disk-main-root`。模板默认把 `NH_FLAKE` 指向
-> `/etc/nixos#<hostname>`，首启后按 §4 第 7 项可切到 `~/nixos-config#<hostname>`；
+> `~/nixos-config#<hostname>`（安装器同时把 repo 复制到 `/home/wzy/nixos-config`），
+> `/etc/nixos` 仅作安装期副本/兜底；
 > 审查 `git diff` 后 commit/push。若曾 enroll TPM2 自动解锁，重装后需重新 enroll（§2）。
 > EasyTier IP 填 `10.126.126.4/24`（当前 wujie 的约定地址）；mesh=true 已在
 > 2026-12 重装中真机端到端验证；求稳可先跑 dry-run（Loom 汇总屏按 `d`）。
@@ -167,15 +168,17 @@ mkswap /dev/zram0 && swapon /dev/zram0
 mount -o remount,size=10G /nix/.rw-store
 ```
 
-装的是 `<hostname>` 主机，配置在目标盘 `/etc/nixos/hosts/<hostname>`；生成目录里
+装的是 `<hostname>` 主机，安装期配置在目标盘 `/etc/nixos/hosts/<hostname>`；生成目录里
 的 `default.nix`/`hardware.nix`/`disk.nix` 来自 `hosts/0_template` 模板，`settings.nix`
 和 `hardware-report.json` 是现场生成。`NH_FLAKE` 已覆盖为
-`/etc/nixos#<hostname>`，日后升级：
+`~/nixos-config#<hostname>`（安装器同时把 repo 复制到 `/home/wzy/nixos-config`），
+日后升级：
 
 ```bash
+cd ~/nixos-config
 nh os switch
 # 等价于（未用 nh 时）：
-sudo nixos-rebuild switch --flake /etc/nixos#<hostname>
+sudo nixos-rebuild switch --flake /home/wzy/nixos-config#<hostname>
 ```
 
 安装完成后安装器还会把 repo 复制到 `/home/wzy/nixos-config`，并用生成的
@@ -214,8 +217,9 @@ git diff    # 确认生成的 host（settings.nix / hardware-report.json 等）
 git add -A && git commit -m "hosts: regenerate <hostname> via installer" && git push
 ```
 
-日常升级用 `nh os switch`（等价 `sudo nixos-rebuild switch --flake /etc/nixos#<hostname>`；
-转入 repo 工作流后见第 5 节第 7 项，不再需要先同步 `/etc/nixos`）。
+日常升级用 `nh os switch`（`NH_FLAKE` 默认指向 `~/nixos-config#<hostname>`，
+等价 `sudo nixos-rebuild switch --flake /home/wzy/nixos-config#<hostname>`；
+不再需要先同步 `/etc/nixos`）。
 
 ## 2.（可选）TPM2 自动解锁
 
@@ -347,13 +351,11 @@ generation 回滚（Limine 菜单里选择旧 generation；默认保留 4 代）
 
 6. **编辑器**：当前用 Winc（见 docs/user-environment.md）与 Neovim；不再安装 VS Code。
 
-7. **转入 repo 工作流（建议）**：模板默认 `NH_FLAKE` 指向
-   `/etc/nixos#<hostname>`，安装器也会把 repo 复制到 `/home/wzy/nixos-config`。
-   配好 gh/SSH 推送密钥并审查/提交生成的 host 后，把 `hosts/<hostname>/default.nix`
-   的 `NH_FLAKE` 改成 `${config.users.users.wzy.home}/nixos-config#${config.networking.hostName}`
-   （当前 `hosts/wujie/default.nix` 已这样设置），再 `nh os switch`。之后直接
-   改仓库 → `nh os switch` → commit/push，新文件须先 `git add`；`/etc/nixos`
-   保留最后一次安装副本作为已知良好备份。
+7. **repo 工作流（已默认）**：模板 `NH_FLAKE` 已指向
+   `~/nixos-config#<hostname>`，安装器也会把 repo 复制到
+   `/home/wzy/nixos-config`。配好 gh/SSH 推送密钥并审查/提交生成的 host 后，
+   直接改仓库 → `nh os switch` → commit/push，新文件须先 `git add`；
+   `/etc/nixos` 保留最后一次安装副本作为已知良好备份。
 
 ## 清盘范围与双系统
 

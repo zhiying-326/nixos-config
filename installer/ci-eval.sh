@@ -168,7 +168,7 @@ EOF
       fi
 
       flakeref=$(nix eval --raw "$REPO#nixosConfigurations.$HOST.config.home-manager.users.wzy.home.sessionVariables.NH_FLAKE")
-      if [ "$flakeref" != "/etc/nixos#$HOST" ]; then
+      if [ "$flakeref" != "/home/wzy/nixos-config#$HOST" ]; then
         printf 'error: unexpected NH_FLAKE for %s: %s\n' "$HOST" "$flakeref" >&2
         exit 1
       fi

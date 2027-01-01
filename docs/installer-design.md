@@ -316,8 +316,10 @@ nix develop .#installer -c ./installer/tui.sh
 
 > **hostname 就是 flake attribute**：生成目录 `hosts/<hostname>/`，安装器
 > 使用 `nixos-install --flake /mnt/etc/nixos#<hostname>`；模板把 `NH_FLAKE`
-> 覆盖为 `/etc/nixos#<hostname>`，`nh os switch` 默认按本机 hostname 选 attr，
-> 两者一致。repo 里同名的旧 manual host 在提交新目录前不会被 git flake 看到。
+> 覆盖为 `${config.users.users.wzy.home}/nixos-config#<hostname>`（安装器会把
+> 仓库复制到 `/home/wzy/nixos-config`），`nh os switch` 默认按本机 hostname 选
+> attr，两者一致；`/etc/nixos` 仅作安装期副本/兜底。repo 里同名的旧 manual
+> host 在提交新目录前不会被 git flake 看到。
 
 ```nix
 {
@@ -619,7 +621,8 @@ argv、子进程环境（读入后立即移除）或流式输出。回归测试�
 
 - `nix flake check --no-build` 通过；
 - `shellcheck` 通过；
-- 安装后 `nixos-rebuild switch --flake /etc/nixos#<hostname>` 可用；
+- 安装后 `sudo nixos-rebuild switch --flake /home/wzy/nixos-config#<hostname>`
+  与 `/etc/nixos#<hostname>` 均可用（`NH_FLAKE` 默认指向前者）；
 - `/etc/nixos/hosts/<hostname>` 与 `~/nixos-config/hosts/<hostname>` 内容一致
   （后者为 untracked/modified，等待用户 commit）；
 - 目标系统 `/var/lib/age/keys.txt` 权限为 0600 root:root；
@@ -705,10 +708,11 @@ M0-M2 不需要写 TUI，可以先用后端配置文件驱动；这样能先解�
    或 `confirm:"ERASE"` 显式确认；密码经 `INSTALLER_*_PASSWORD` 环境变量（CI 权衡，
    读入后立即从环境移除）或 `/dev/tty` 掩码双输入。禁止自动确认清盘。
 
-8. **/etc/nixos 与 home repo**：安装后配置在
-   `/etc/nixos/hosts/<hostname>`，用于 `nixos-rebuild switch --flake
-   /etc/nixos#<hostname>`；同目录还会复制到 `~/nixos-config/hosts/<hostname>`
-   （`INSTALLER_EXPORT_HOME=0` 可关闭），settings.nix 不含 keyFile。
+8. **/etc/nixos 与 home repo**：安装期配置在
+   `/etc/nixos/hosts/<hostname>`；安装后 repo（含生成的 host）复制到
+   `~/nixos-config/hosts/<hostname>`（`INSTALLER_EXPORT_HOME=0` 可关闭），
+   模板把 `NH_FLAKE` 指向 `~/nixos-config#<hostname>`，日后 `nh os switch`
+   直接用 home repo；settings.nix 不含 keyFile。
 
 9. **磁盘枚举**：`lsblk --json` + jq 过滤 type=disk，排除 zram/dm/loop 与挂载了
    /iso|/ventoy 的盘；live 启动盘经 `findmnt /iso` + `lsblk -s`（反向 slave 链路）

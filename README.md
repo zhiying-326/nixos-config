@@ -20,8 +20,9 @@ direnv allow            # 首次
 nh os switch            # 或 sudo nixos-rebuild switch --flake .#wujie
 ```
 
-`hosts/wujie/default.nix` 把 `NH_FLAKE` 指向 `~/nixos-config#wujie`，
-所以不需要先把配置同步到 `/etc/nixos`。**新文件必须先 `git add`**，flake
+安装器生成的 `hosts/<name>/default.nix` 默认把 `NH_FLAKE` 指向
+`~/nixos-config#<name>`，所以重装后直接 `cd ~/nixos-config` + `nh os switch`
+即可，不需要先把配置同步到 `/etc/nixos`。**新文件必须先 `git add`**，flake
 只看得见已跟踪文件；`/etc/nixos` 保留最后一次安装的副本作为已知良好备份。
 
 ### 新机器
@@ -37,7 +38,8 @@ TUI 依次选择目标整盘 → LUKS → 是否桌面（desktop/headless）→ 
 mesh age key / EasyTier 静态 IPv4 → 密码 → 汇总确认。安装器会生成
 `hosts/<hostname>/`（模板副本 + `settings.nix` + `profile.nix` +
 `hardware-report.json`），安装 `#<hostname>`，并把 repo 复制到目标
-`/home/wzy/nixos-config`（`INSTALLER_EXPORT_HOME=0` 可关闭）。
+`/home/wzy/nixos-config`（`INSTALLER_EXPORT_HOME=0` 可关闭）。生成的 host 默认
+把 `NH_FLAKE` 指向 `~/nixos-config#<hostname>`，首启后直接在该目录 `nh os switch`。
 
 > claude-code 已从配置中移除。安装器（Loom 0.7.5）的桌面预检里仍保留
 > `downloads.claude.ai` 探测逻辑，国内安装若被拦可加

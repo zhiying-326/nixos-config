@@ -18,10 +18,11 @@
   system.stateVersion = "27.05";
 
   # 生成目录 hosts/<hostname>/ 的 flake attr 就是 hostname；nh os switch
-  # 默认按本机 hostname 选 attr，两者一致。NH_FLAKE 仍显式指向目标机自己的
-  # /etc/nixos，避免 repo 里同名 manual host 干扰已安装系统的切换。
+  # 默认按本机 hostname 选 attr，两者一致。NH_FLAKE 直接指向用户目录下的
+  # ~/nixos-config（安装器会把仓库复制到 /home/wzy/nixos-config），重装后
+  # 无需再从 /etc/nixos 手动切换；/etc/nixos 仅保留作安装期副本/兜底。
   home-manager.users.wzy.home.sessionVariables.NH_FLAKE =
-    lib.mkForce "/etc/nixos#${config.networking.hostName}";
+    lib.mkForce "${config.users.users.wzy.home}/nixos-config#${config.networking.hostName}";
 
   # 目标盘是 btrfs；每月校验数据完整性。
   services.btrfs.autoScrub.enable = true;
