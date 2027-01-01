@@ -228,7 +228,8 @@ Loom（Rust/ratatui，当前 0.7.5）是唯一的交互安装前端，前后端�
   动态读取（deepseek / minimax / mimo）；录入用
   `secret-tool store --label='DeepSeek' provider deepseek`。
 - **pi / herdr / mmx-cli**：pi 自动装 pi-hermes-memory 扩展（`pi.nix` 管版本）；
-  mmx-cli 走 fnm/npm；Node/Rust 工具链由 fnm/rustup 管理。
+  mmx-cli 走 fnm/npm；Node 工具链由 fnm 管理，Rust 不装全局也不用 rustup
+  （编译器由项目 flake devShell 提供，见 `.#loom`）。
 - **zsh**：home-manager 管插件（fzf/zoxide/starship/eza…），历史 50000 条。
 - **mihomo**：TUN 模式，配置加密（agenix），geodata 走 jsDelivr 镜像自动更新。
 - **桌面/迁移对照**：Neovim/kitty/fcitx5/Noctalia 配置由 Nix 管（kitty 静态

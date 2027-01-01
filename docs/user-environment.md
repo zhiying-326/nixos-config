@@ -63,7 +63,9 @@
 - **视频下载**：`yt-dlp` + 系统 `ffmpeg`；`deno` 处理 YouTube JS challenge。
   高画质/需登录内容用 `yt-dlp --cookies-from-browser chromium <URL>`；
   仅音频用 `yt-dlp -x --audio-format opus <URL>`。
-- Node/Rust 工具链由 fnm/rustup 管理，Nix 只装 fnm/rustup 本身。
+- Node 工具链由 fnm 管理，Nix 只装 fnm 本身；Rust 不装全局也不用 rustup，
+  编译器由各项目的 flake devShell 提供（如 `.#loom`：rustc/cargo/clippy/
+  rustfmt/rust-analyzer）；临时编译用 `nix shell nixpkgs#rustc nixpkgs#cargo`。
 
 ## zsh
 

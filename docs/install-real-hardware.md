@@ -283,9 +283,9 @@ generation 回滚（Limine 菜单里选择旧 generation；默认保留 4 代）
 
 ## 5. 开发工具链与 mmx-cli（安装后）
 
-`fnm` / `rustup` / `uv` / `deno` 等**二进制已由 home-manager 装好**（见
-`home/wzy/packages.nix`），且国内镜像已在 `home/wzy/files/zsh/.zshenv` 配好
-（Node 走 npmmirror、Rust 走 rsproxy）。新机器只需装具体工具链/版本：
+`fnm` / `uv` / `deno` 等**二进制已由 home-manager 装好**（见
+`home/wzy/packages.nix`），Node 镜像已在 `home/wzy/files/zsh/.zshenv` 配好
+（npmmirror）。新机器只需装具体工具链/版本：
 
 1. **Node.js（fnm）**——mmx-cli 等需要 Node ≥18：
 
@@ -298,14 +298,21 @@ generation 回滚（Limine 菜单里选择旧 generation；默认保留 4 代）
    zsh 已 `eval "$(fnm env --use-on-cd ...)"`，进带 `.node-version`/`.nvmrc`
    的目录会自动切版本。
 
-2. **Rust（rustup）**：
+2. **Rust**——不装全局也不用 rustup，编译器由项目自己的 flake devShell 提供：
 
    ```bash
-   rustup default stable      # 走 RUSTUP_DIST_SERVER（rsproxy.cn）
-   rustc --version && cargo --version
+   cd installer/loom                 # direnv 自动加载 .#loom；或手动：
+   nix develop ../..#loom -c rustc --version && cargo --version
+   nix shell nixpkgs#rustc nixpkgs#cargo -c cargo --version   # 临时用
    ```
 
+   `rustc`/`cargo`/`clippy`/`rustfmt`/`rust-analyzer` 与 `flake.nix` 里
+   `buildRustPackage` 构建 loom 用的是同一个 nixpkgs 版本，不存在版本漂移。
    `gcc` / `pkg-config` 已在系统里，编译 `*-sys` crate 可用。
+
+   新项目自己写一个 devShell flake（或照搬 `.#loom` 那段），
+   进门 `direnv allow` 即可。个别项目若需要 nightly 或钉定旧版本，
+   用 rust-overlay / fenix 在 flake 里声明，不要引入 rustup。
 
 3. **mmx-cli（MiniMax CLI）**——pi 的 `web_search` 扩展底层调它，认证存 `~/.mmx`。
    参考官方文档 <https://platform.minimax.cn/docs/m-plan/minimax-cli>（手动安装）：

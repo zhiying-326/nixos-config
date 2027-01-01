@@ -793,9 +793,10 @@ q35 + OVMF（非安全启动）UEFI、官方 NixOS 27.05pre minimal ISO
   按 vmx·svm 加载 kvm；另显式补 `kvm-amd`/`kvm-intel`、自带 sof/alsa 固件。
   zram=min(RAM/2, 8 GiB) 用 `memoryPercent=50`+`memoryMax=8GiB`（zram 模块取较小值），
   无需探测内存。已 eval 验证 AMD→kvm-amd、Intel→kvm-intel。
-- 安装后开发流程记入 `docs/install-real-hardware.md` §5：fnm 装 Node、rustup 装
-  Rust（二进制与镜像已由 home-manager/zsh 配好）、mmx-cli（`npm i -g mmx-cli` +
-  `mmx auth login`，pi web_search 依赖）、AI 密钥入 keyring。
+- 安装后开发流程记入 `docs/install-real-hardware.md` §5：fnm 装 Node、Rust
+  不装全局也不用 rustup（编译器由项目 flake devShell 提供，如 `.#loom`）、
+  mmx-cli（`npm i -g mmx-cli` + `mmx auth login`，pi web_search 依赖）、
+  AI 密钥入 keyring。
 
 ### 后端查询协议 v1.1（2026-11-29，Loom M3）
 
