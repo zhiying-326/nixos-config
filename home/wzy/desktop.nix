@@ -62,37 +62,8 @@
     };
   };
 
-  # 覆盖 nvim.desktop：明确声明 text/x-nix。Terminal=true 由会话的
-  # xdg-terminal-exec（$TERMINAL=kitty）决定，不在这里写死 kitty。
-  xdg.desktopEntries.nvim = {
-    name = "Neovim";
-    genericName = "文本编辑器";
-    comment = "可扩展的跨平台文本编辑器";
-    exec = "nvim %F";
-    terminal = true;
-    icon = "nvim";
-    categories = [
-      "Utility"
-      "TextEditor"
-    ];
-    mimeType = [
-      "text/plain"
-      "text/markdown"
-      "text/x-nix"
-      "text/x-python"
-      "text/x-shellscript"
-      "text/x-c"
-      "text/x-csrc"
-      "text/x-c++src"
-      "text/x-c++hdr"
-      "text/x-chdr"
-      "text/x-java"
-      "text/x-makefile"
-      "text/x-tcl"
-      "text/x-tex"
-      "application/x-shellscript"
-    ];
-  };
+  # 启动器图标与 .desktop 由 neovim 包自带（org.neovim.nvim.desktop），
+  # 不再在 HM 里重复声明 nvim.desktop；下面 mimeApps 指向包自带的 id。
 
   # 强制 HM 覆盖现有的 mimeapps.list（之前由 DMS 在运行时改写为普通文件），
   # 避免激活时因旧的 mimeapps.list.hm-backup 冲突而失败。
@@ -158,15 +129,15 @@
       "audio/x-wavpack" = "io.bassi.Amberol.desktop";
       "audio/x-aac" = "io.bassi.Amberol.desktop";
       # 文本类统一用 Neovim（通过 xdg-terminal-exec 在 kitty 中打开）。
-      "text/x-nix" = "nvim.desktop";
-      "text/plain" = "nvim.desktop";
-      "text/markdown" = "nvim.desktop";
-      "text/x-c++src" = "nvim.desktop";
-      "text/x-csrc" = "nvim.desktop";
-      "text/x-python" = "nvim.desktop";
-      "text/x-shellscript" = "nvim.desktop";
-      "application/json" = "nvim.desktop";
-      "application/x-zerosize" = "nvim.desktop";
+      "text/x-nix" = "org.neovim.nvim.desktop";
+      "text/plain" = "org.neovim.nvim.desktop";
+      "text/markdown" = "org.neovim.nvim.desktop";
+      "text/x-c++src" = "org.neovim.nvim.desktop";
+      "text/x-csrc" = "org.neovim.nvim.desktop";
+      "text/x-python" = "org.neovim.nvim.desktop";
+      "text/x-shellscript" = "org.neovim.nvim.desktop";
+      "application/json" = "org.neovim.nvim.desktop";
+      "application/x-zerosize" = "org.neovim.nvim.desktop";
       "application/gzip" = "org.gnome.FileRoller.desktop";
       "application/x-7z-compressed" = "org.gnome.FileRoller.desktop";
       "application/x-bzip2" = "org.gnome.FileRoller.desktop";
