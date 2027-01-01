@@ -34,7 +34,7 @@
     gtk.enable = true;
   };
 
-  # 启用万象拼音方案（nixpkgs rime-wanxiang；语法模型见 modules/desktop.nix）
+  # 启用万象拼音方案（nixpkgs rime-wanxiang；语法模型见 home/wzy/fcitx5.nix）
   home.file.".local/share/fcitx5/rime/default.custom.yaml".text = ''
     patch:
       __include: wanxiang_suggested_default:/

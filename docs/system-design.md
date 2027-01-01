@@ -95,10 +95,10 @@
   xdg-desktop-portal-umbriel（Access/Notification 走 GTK）。GNOME Keyring 由
   login PAM 自动解锁（greetd 的 PAM 栈 `include login` 继承 login 的 keyring
   规则，Noctalia 锁屏也使用 login PAM 服务）。
-- 输入法：fcitx5 + rime-wanxiang（万象拼音）。语法模型
-  `wanxiang-lts-zh-hans.gram` 由 `modules/desktop.nix` 固定哈希下载；上游
-  更新 LTS 后构建会报 hash 不匹配，用
-  `nix store prefetch-file --json <url>` 重新取哈希更新即可。
+- 输入法：fcitx5 + rime-wanxiang（万象拼音），由 Home Manager 的
+  `i18n.inputMethod` 模块声明（`home/wzy/fcitx5.nix`）；语法模型
+  `wanxiang-lts-zh-hans.gram` 在同文件固定哈希下载；上游更新 LTS 后构建会报
+  hash 不匹配，用 `nix store prefetch-file --json <url>` 重新取哈希更新即可。
 - 字体：Maple Mono NF CN + Noto CJK；GTK 用 adw-gtk3-dark + Papirus-Dark，
   Qt6 由 Home Manager 的 `qt` 模块生成 qt6ct 配置（`QT_QPA_PLATFORMTHEME=qt6ct`），
   两者配色由 Noctalia 模板写入 `noctalia.css` / `qt6ct/colors/noctalia.conf`。
@@ -143,10 +143,14 @@ git 历史（提交 `38f84ea` 之前）恢复：
 - `home/wzy/kitty.nix`：全部配置由 Home Manager 的 `programs.kitty` 声明
   （字体/按键/静态 Catppuccin fallback），仅末尾 include Noctalia 模板写入的
   `themes/noctalia.conf` 运行时配色片段。
-- `home/wzy/files/nvim/`：Neovim 配置与 `nvim-pack-lock.json` 种子；主题使用
-  base46 内置 `base46-catppuccin`。
-- `home/wzy/fcitx5.nix`：fcitx5 的 profile/config/classicui 种子（GUI 仍可
-  回写；主题为内置 `default`）。
+- `home/wzy/files/nvim/`：Neovim Lua 配置（插件由 `programs.neovim.plugins`
+  钉版本管理，treesitter parser 由 nixpkgs `tree-sitter-grammars` 预构建）；
+  配色是静态 Catppuccin Mocha（`catppuccin-nvim`），不跟 Noctalia 同步。
+- `home/wzy/fcitx5.nix`：fcitx5 由 Home Manager 的 `i18n.inputMethod`
+  模块声明（profile/config/classicui 只读）；classicui 主题选择 `noctalia`，
+  主题为 DMS 风格的圆角 9-slice 主题：`theme.conf` 与 `panel.svg`、
+  `highlight.svg` 由 Noctalia 用户模板渲染（输入文件位于
+  `home/wzy/files/noctalia/fcitx5-*`，颜色跟随当前 palette，不联网拉取）。
 - 系统包、字体、环境变量（`TERMINAL=kitty`、`BROWSER=chromium`）、
   GTK（adw-gtk3-dark + Papirus-Dark）与 Qt6（qt6ct，配色由 Noctalia 模板写入）。
 
@@ -161,14 +165,19 @@ git 历史（提交 `38f84ea` 之前）恢复：
   `~/.config/kitty/dank-*.conf`、`~/.config/nvim/colors/dms.lua`、
   `~/.config/qtengine/`、`~/.local/share/fcitx5/themes/dms/` 等是 DMS 时代
   的残留，切换后不再使用，可在验证 Noctalia 正常后删除。
+- `~/.local/share/fcitx5/themes/noctalia/{theme.conf,panel.svg,highlight.svg}`：
+  Noctalia 模板渲染的圆角 fcitx5 主题（跟随当前 palette）；用户词库仍在
+  可写的 `~/.local/share/fcitx5/rime/`。
 - `/etc/chromium/policies/managed/dms-theme.json`（DMS 写入的
   `BrowserThemeColor` 托管策略，锁死 Chromium 主题）也属遗留；它在 `/etc`
   下不归 NixOS 管理，由 `modules/desktop.nix` 的 activation 幂等删除。
 
 **首次种子规则（仍由 `home/wzy/lib/seed.nix` 管理）：**
 
-- fcitx5 偏好、herdr 配置、pi auth.json、Neovim pack lock 等只有目标文件
-  不存在或为空时才写入种子；已有内容（包括 GUI/应用修改）不会被覆盖。
+- pi auth.json、Neovim pack lock、winc AppImage 等只有目标文件不存在或为空时
+  才写入种子；已有内容（包括 GUI/应用修改）不会被覆盖。fcitx5 配置与 herdr
+  配置已改为 Home Manager 声明式（`programs.herdr`，`mutableSettings = true`
+  把声明值合并进可写文件并热重载），不再走种子。
 - 想恢复某项的种子：删除对应的运行时文件，再重新激活/登录。
 
 ## SSH 与账户

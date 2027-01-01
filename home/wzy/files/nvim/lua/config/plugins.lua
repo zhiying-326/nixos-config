@@ -1,31 +1,26 @@
 -- ~/.config/nvim/lua/config/plugins.lua
 
--- ── ① base46：主题引擎 ──────────────────────────────────
-require('base46').setup({
-  transparency = false,  -- true = 背景透明（想透出壁纸就改这里）
-  term_colors = true,    -- 同时定义终端 16 色，:terminal 里配色一致
-  set_background = true, -- 按主题自动设 vim.o.background（自己别设，会打架）
+-- ── ① 配色：静态 Catppuccin Mocha（catppuccin-nvim）────────
+-- 不跟 Noctalia 同步；只装默认集成里用得到的两个，其余全关（省启动时间）。
+require('catppuccin').setup({
+  flavour = 'mocha',
+  background = { light = 'latte', dark = 'mocha' },
+  transparent_background = false,
+  term_colors = true,
+  default_integrations = false,
+  integrations = {
+    fzf = true,        -- fzf-lua
+    which_key = true,  -- which-key.nvim
+  },
 })
+vim.cmd.colorscheme('catppuccin')
 
--- ── ② 配色方案：静态 Catppuccin（与 Noctalia 主题一致） ──
--- 主题由 base46 内置提供，不依赖桌面环境运行时生成文件。
-local scheme = 'base46-catppuccin'
-if not pcall(vim.cmd.colorscheme, scheme) then
-  vim.cmd.colorscheme('base46-gruvchad')
-end
--- 内置主题随便换，:colorscheme base46-<Tab> 可补全。常用的：
---   base46-gruvchad   base46-chadracula   base46-tokyonight
---   base46-catppuccin base46-onedark      base46-kanagawa
---   base46-rosepine   base46-gruvbox       base46-nord
-
--- ── ③ lualine：状态栏 ───────────────────────────────────
--- lualine 主题名跟随实际加载成功的配色；base46 内置主题都有同名主题。
-local lualine_theme = vim.g.colors_name or 'base46-catppuccin'
-
+-- ── ② lualine：状态栏 ───────────────────────────────────
+-- theme = 'auto'：vim.g.colors_name 是 catppuccin-mocha，lualine 会加载
+-- catppuccin-nvim 自带的 lualine theme（lualine/themes/catppuccin-mocha.lua）。
 require('lualine').setup({
   options = {
-    -- base46 为每个内置主题都配了同名 lualine 主题（已确认 base46-catppuccin 存在）
-    theme = lualine_theme,
+    theme = 'auto',
     globalstatus = true,     -- 全局单条状态栏（依赖 options.lua 的 laststatus=3）
     section_separators = '', -- 去掉箭头式分隔符，扁平风格更耐看
     component_separators = '|',
@@ -41,34 +36,21 @@ require('lualine').setup({
   },
 })
 
--- ── ④ treesitter：首次启动自动装常用 parser，按文件类型开高亮 ──
--- parser 由插件自己管理（编译安装到 ~/.local/share/nvim/site/parser，
--- 需要 gcc，已在 Nix 配置里）。升级用 :TSUpdate，不走 Nix。
-local ts = require('nvim-treesitter')
-local ts_want = {
-  'bash', 'c', 'css', 'html', 'javascript', 'json', 'lua',
-  'markdown', 'markdown_inline', 'nix', 'python', 'rust',
-  'toml', 'tsx', 'typescript', 'yaml',
-}
-local ts_installed = ts.get_installed()
-local ts_missing = vim.tbl_filter(function(lang)
-  return not vim.list_contains(ts_installed, lang)
-end, ts_want)
-if #ts_missing > 0 then
-  -- 异步编译安装，不阻塞启动；装完前对应文件类型暂无高亮
-  ts.install(ts_missing)
-end
-
+-- ── ③ treesitter：按文件类型开高亮 ─────────────────────
+-- parser 和 queries 全部由 Nix 预构建：nixpkgs 的 tree-sitter-grammars
+-- （Hydra 二进制缓存，不用本机编译）+ nvim-treesitter 的 runtime/queries，
+-- 打包在 nvim.nix 的 nvimTreesitterParsers 里，通过 rtp 自动找到。
+-- 加上新语言只改 nvim.nix（tsParsers / tsQueryDirs），不用 :TSInstall。
 vim.api.nvim_create_autocmd('FileType', {
   group = vim.api.nvim_create_augroup('ts_start', { clear = true }),
   callback = function(ev)
-    -- parser 没装时 start() 会抛错（比如 gitcommit），pcall 兜住就静默跳过
+    -- parser 没装的语言 start() 会抛错（比如 gitcommit），pcall 兜住就静默跳过
     pcall(vim.treesitter.start, ev.buf)
   end,
 })
 
 
--- ── ⑤ which-key：按键提示 ────────────────────────────────
+-- ── ④ which-key：按键提示 ────────────────────────────────
 require('which-key').setup({
   preset = 'modern',  -- 圆角弹窗 + 图标（classic | modern | helix）
   delay = 200,        -- 按下前缀后等多久弹窗，毫秒
@@ -79,4 +61,3 @@ require('which-key').add({
   { '<leader>f', group = '查找' },
   { '<leader>t', group = '工具' },
 })
-

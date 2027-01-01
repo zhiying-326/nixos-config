@@ -139,6 +139,26 @@ in
               output_path = "$XDG_CONFIG_HOME/btop/themes/noctalia.theme";
               post_hook = "pkill -SIGUSR2 -x btop >/dev/null 2>&1 || true";
             };
+
+            # fcitx5：圆角主题（DMS 风格几何 + Noctalia palette）；
+            # classicui.conf 由 Home Manager 的 i18n.inputMethod 固定选择 noctalia。
+            # 先用 index 保证两个 SVG 先写入，再写 theme.conf 并热重载。
+            fcitx5_panel = {
+              index = 0;
+              input_path = "${./files/noctalia/fcitx5-panel.svg}";
+              output_path = "$XDG_DATA_HOME/fcitx5/themes/noctalia/panel.svg";
+            };
+            fcitx5_highlight = {
+              index = 1;
+              input_path = "${./files/noctalia/fcitx5-highlight.svg}";
+              output_path = "$XDG_DATA_HOME/fcitx5/themes/noctalia/highlight.svg";
+            };
+            fcitx5 = {
+              index = 2;
+              input_path = "${./files/noctalia/fcitx5-theme.conf}";
+              output_path = "$XDG_DATA_HOME/fcitx5/themes/noctalia/theme.conf";
+              post_hook = "busctl --user call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 ReloadAddonConfig s classicui >/dev/null 2>&1 || true";
+            };
           };
         };
       };

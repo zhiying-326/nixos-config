@@ -1,6 +1,19 @@
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 let
   zshDir = "${config.xdg.configHome}/zsh";
+
+  # 构建期生成各工具的 zsh init 脚本：替代每次开 shell 时
+  # `eval "$(xxx init zsh)"` 的命令替换 + 进程启动（实测省 ~30ms）。
+  # 输出是纯静态 zsh 代码，随对应包版本在 nix flake update 后自动更新。
+  zoxideInit = pkgs.runCommand "zoxide-init.zsh" { } ''
+    ${lib.getExe config.programs.zoxide.package} init zsh > $out
+  '';
+  starshipInit = pkgs.runCommand "starship-init.zsh" { } ''
+    ${lib.getExe config.programs.starship.package} init zsh > $out
+  '';
+  direnvInit = pkgs.runCommand "direnv-init.zsh" { } ''
+    ${lib.getExe config.programs.direnv.package} hook zsh > $out
+  '';
 in
 {
   # 历史文件父目录兜底（新机器首次登录时 zsh 不会自建）
@@ -10,6 +23,12 @@ in
     enable = true;
     dotDir = zshDir;
     enableCompletion = true;
+
+    # 默认的 `compinit` 每次启动都会跑 compaudit 扫描所有 fpath 目录；
+    # `-C` 跳过安全检查与 dump 过期检查（实测省 ~20ms）。
+    # 代价：新装命令的补全不会自动进 dump，缺补全时删
+    # `~/.config/zsh/.zcompdump` 后重开 shell 即可重建。
+    completionInit = "autoload -U compinit && compinit -C";
 
     autosuggestion = {
       enable = true;
@@ -60,8 +79,7 @@ in
     ];
 
     shellAliases = {
-      vim = "nvim";
-      vi = "nvim";
+      # vim/vi 由 programs.neovim 的 viAlias/vimAlias 提供，不再写 shell 别名
       cat = "bat --paging=never";
       ls = "eza --icons=auto";
       ll = "eza -lh --icons=auto --git";
@@ -79,17 +97,24 @@ in
         source ${config.programs.fzf.package}/share/fzf/key-bindings.zsh
         source ${config.programs.fzf.package}/share/fzf/completion.zsh
       fi
+
+      # 缓存版 init 脚本（对应模块的 enableZshIntegration 已关闭）
+      source ${zoxideInit}
+      if [[ "$TERM" != "dumb" && "$TERM" != "linux" ]]; then
+        source ${starshipInit}
+      fi
+      source ${direnvInit}
     '';
     envExtra = builtins.readFile ./files/zsh/.zshenv;
   };
 
-  # local.zsh 由 Nix 管理，现仅作本机临时覆盖占位
-  xdg.configFile."zsh/local.zsh".source = ./files/zsh/local.zsh;
-
   programs.starship = {
     enable = true;
-    enableZshIntegration = true;
-    settings = lib.importTOML ./files/starship.toml;
+    # 由 initContent source 构建期生成的 starshipInit
+    enableZshIntegration = false;
+    # 符号配置直接用 HM 模块的 nerd-font-symbols preset；
+    # 覆盖项写 settings（按需合并到 preset 之上）。
+    presets = [ "nerd-font-symbols" ];
   };
 
   programs.fzf = {
@@ -119,7 +144,8 @@ in
 
   programs.zoxide = {
     enable = true;
-    enableZshIntegration = true;
+    # 由 initContent source 构建期生成的 zoxideInit
+    enableZshIntegration = false;
   };
 
   programs.bat.enable = true;

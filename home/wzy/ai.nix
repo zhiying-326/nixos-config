@@ -8,9 +8,9 @@
     ./herdr.nix
   ];
 
+  # herdr 由 programs.herdr 模块（herdr.nix）负责装包，这里不重复列。
   home.packages = with pkgs; [
     libsecret # secret-tool：录入/查询 gnome-keyring 中的 provider key
     pi-coding-agent
-    herdr
   ];
 }

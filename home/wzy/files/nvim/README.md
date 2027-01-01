@@ -1,68 +1,71 @@
 # nvim 配置
 
-极简 Neovim 配置，用内置的 `vim.pack` 管理插件，不装 lazy.nvim、packer 之类的插件管理器。6 个插件，暖机启动 33–42 ms。
+极简 Neovim 配置，插件由 Home Manager 的 `programs.neovim.plugins` 钉版本管理（见 `home/wzy/nvim.nix`），不装 lazy.nvim、packer 之类的插件管理器。6 个插件，暖机启动 ~17 ms（`--headless --startuptime`）。
 
-需要 **Neovim ≥ 0.12**（用到 `vim.pack` 与 `vim.hl.on_yank`，两者都是 0.11 引入、0.12 才稳定）。
+需要 **Neovim ≥ 0.12**（用到 `vim.hl.on_yank` 等 0.11/0.12 才稳定的接口）。
 
 ## 文件
 
 | 文件 | 作用 |
 |---|---|
-| `init.lua` | 入口：插件声明（`vim.pack.add`）+ 加载三个配置模块 |
+| `init.lua` | 入口：启用 `vim.loader` 字节码缓存、leader、加载三个配置模块 |
 | `lua/config/options.lua` | 编辑器选项：行号、缩进、搜索、不可见字符 |
 | `lua/config/keymaps.lua` | 全部按键映射与两个 autocmd（复制高亮） |
-| `lua/config/plugins.lua` | 主题、状态栏、treesitter、which-key 的 setup |
-| `nvim-pack-lock.json` | 插件版本锁，记录了每个插件的 commit |
+| `lua/config/plugins.lua` | Catppuccin 配色、lualine、treesitter、which-key 的 setup |
+
+插件本身和版本（commit + hash）声明在 `home/wzy/nvim.nix` 的 `programs.neovim.plugins` 里，不在本目录。
 
 ## 插件
 
 | 插件 | 作用 | 启动成本 |
 |---|---|---|
-| [base46](https://github.com/duxlabs-dev/base46) `v3.0` | 主题引擎（NvChad 家族的独立版） | ~10 ms |
+| [catppuccin-nvim](https://github.com/catppuccin/nvim) | 静态 Catppuccin Mocha 配色（只开 fzf/which-key 集成） | ~1 ms |
 | [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter) `main` | 语法高亮与折叠 | 按需 |
-| [lualine.nvim](https://github.com/nvim-lualine/lualine.nvim) | 状态栏 | ~4 ms |
+| [lualine.nvim](https://github.com/nvim-lualine/lualine.nvim) | 状态栏 | ~0.5 ms |
 | [fzf-lua](https://github.com/ibhagwan/fzf-lua) | 文件 / 内容 / 缓冲区模糊查找 | 0 ms（首次按键才加载） |
-| [which-key.nvim](https://github.com/folke/which-key.nvim) | 按下前缀时列出后续按键 | ~1 ms |
+| [which-key.nvim](https://github.com/folke/which-key.nvim) | 按下前缀时列出后续按键 | ~0.5 ms |
 | [nvim-web-devicons](https://github.com/nvim-tree/nvim-web-devicons) | 文件类型图标 | ~0.2 ms |
 
 没有 LSP、补全、git 集成、文件树 —— 这些按需再加，插件声明一行一个。
 
 ## 依赖
 
-```bash
-# Arch
-sudo pacman -S neovim git tree-sitter-cli fzf ripgrep fd
-
-# 可选：模糊查找里的文件预览
-sudo pacman -S bat
-```
-
-`tree-sitter-cli` 只在编译 parser 时需要，运行时不需要。图标与 `listchars` 依赖一个 Nerd Font（本机用 `Maple Mono NF CN`）。
+运行时需要 `fzf`、`ripgrep`、`fd`（fzf-lua 的查找）；可选 `bat`（预览）。
+图标与 `listchars` 依赖一个 Nerd Font（本机用 `Maple Mono NF CN`）。
+treesitter parser 由 Nix 提供，不再需要 `tree-sitter-cli` 或本地编译。
 
 ## 部署
 
-```bash
-git clone <本仓库> ~/.config/nvim
-nvim          # 首次启动会自动拉取插件
-```
+本目录只放 Lua 配置；Neovim 本体、插件和 `init.lua` 都由 Home Manager 的
+`programs.neovim` 模块部署（见 `home/wzy/nvim.nix`）：
 
-首次启动会 clone 六个仓库，之后启动就是正常的毫秒级。装好后再跑一次 `:checkhealth` 确认 —— `vim.pack`、`nvim-treesitter` 两节应当是全绿。
+- `init.lua` → 模块的 `initLua` 生成到 `~/.config/nvim/init.lua`
+- `lua/config/*.lua` → `xdg.configFile` 只读链接
+- 6 个插件 + treesitter parser/queries → `programs.neovim.plugins`，Nix
+  打包后链接到 `~/.local/share/nvim/site/pack/hm/start/`
 
-### parser
+切换后 `:checkhealth` 确认 `nvim-treesitter` 一节正常。
 
-编译产物不随仓库分发，换机器要重新装。**不要用 `:TSInstall all`**：它会同时发起上百个 clone，网络基本都会掐断大半。走 Lua API、限制并发：
+### parser / queries
 
-```vim
-:lua require('nvim-treesitter').install({ 'lua', 'vim', 'vimdoc', 'query', 'bash', 'json', 'yaml', 'toml', 'markdown', 'markdown_inline', 'python', 'c', 'cpp', 'rust', 'go' }, { max_jobs = 8 })
-```
+全部由 Nix 提供（`home/wzy/nvim.nix` 的 `nvimTreesitterParsers`）：
 
-parser 落在 `~/.local/share/nvim/site/parser/`，装全语言约 250 MB，不占启动时间（按文件类型加载）。
+- parser ← nixpkgs `tree-sitter-grammars.*`（Hydra 二进制缓存预编译）
+- queries ← 钉版 nvim-treesitter 的 `runtime/queries/<lang>`
+
+目前包含 16 种语言：`bash c css html javascript json lua markdown
+markdown_inline nix python rust toml tsx typescript yaml`。新增语言在
+`tsParsers` 里加一行、`tsQueryDirs` 里补上查询目录名，再 `nh os switch`；
+不需要 `:TSInstall`，运行时不下载也不编译。旧的
+`~/.local/share/nvim/site/{parser,queries}` 可删。
 
 ## 配色
 
-使用 base46 内置的 `base46-catppuccin`（与 Noctalia 的 Catppuccin 主题一致）；加载失败时 `pcall` 兜底到 `base46-gruvchad`，lualine 主题跟随实际加载成功的配色。
-
-换内置主题：`:colorscheme base46-<Tab>` 可补全，可选 `gruvchad` `chadracula` `tokyonight` `catppuccin` `onedark` `kanagawa` `rosepine` `gruvbox` `nord`。
+静态 Catppuccin Mocha（`catppuccin-nvim`，nixpkgs 包）：
+`require('catppuccin').setup({ flavour = 'mocha', default_integrations = false,
+integrations = { fzf = true, which_key = true } })` + `:colorscheme catppuccin`。
+lualine 用 `theme = 'auto'`（匹配 catppuccin-mocha 自带主题）。不跟 Noctalia
+同步；想换配色改 `plugins.lua` 里的 `flavour`（latte/frappe/macchiato/mocha）。
 
 
 ## 快捷键
@@ -95,17 +98,12 @@ parser 落在 `~/.local/share/nvim/site/parser/`，装全语言约 250 MB，不�
 
 ## 日常维护
 
-```vim
-:lua vim.pack.update()                      " 检查更新，弹出确认缓冲区，:write 应用
-:lua vim.pack.update(nil, { offline = true })   " 只看本地已下载的 tag，不联网
-:checkhealth                                " 排错第一步
-```
-
-`:lua vim.pack.update()` 不会直接改文件：它打开一个列出待更新插件的缓冲区，看过之后 `:write` 才真正应用、`:quit` 放弃。更新完记得把 `nvim-pack-lock.json` 一起提交，否则换机器装回来的是浮动的分支头。
-
-`vim.pack` 不追踪插件的默认分支改名（`master` → `main` 这种）。真遇到了就 `vim.pack.del()` 再 `add()` 重装。
-
-删插件：先从 `init.lua` 的 `vim.pack.add` 里删掉那一行 → `:restart` → `:lua vim.pack.del({ '<插件名>' })`。顺序反了会被残留的声明重新装回来。
+- **更新插件**：改 `home/wzy/nvim.nix` 里对应插件的 `rev` 和 `hash`
+  （`nix flake prefetch --json github:owner/repo/<rev>` 取 hash）→ `nh os switch`。
+- **加插件**：在 `home/wzy/nvim.nix` 的 `plugins` 里加一个 `mkPlugin { ... }`。
+- **删插件**：从 `home/wzy/nvim.nix` 的 `plugins` 列表删掉。
+- **加 treesitter 语言**：改 `nvim.nix` 的 `tsParsers` / `tsQueryDirs`。
+- `:checkhealth` 是排错第一步。
 
 ## 启动耗时
 
@@ -113,4 +111,5 @@ parser 落在 `~/.local/share/nvim/site/parser/`，装全语言约 250 MB，不�
 nvim --headless --startuptime /tmp/st.log -c 'qa!' ; grep STARTED /tmp/st.log
 ```
 
-本机暖机后启动很快（冷缓存约 80 ms）；主题使用 base46 内置配色，没有动态配色查询开销。
+本机暖机后启动约 17 ms（冷缓存首次运行略慢，之后走 `~/.cache/nvim/luac`
+字节码缓存）；配色为静态 Catppuccin Mocha。

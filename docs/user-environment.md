@@ -49,7 +49,12 @@
 - **Noctalia 插件**：通过 Noctalia 设置里的插件管理或内置插件仓库安装；
   当前未启用额外插件。
 - **pi / herdr**：nixpkgs 的 `pi-coding-agent` / `herdr`，随 `nix flake update`
-  更新（Nix 版不支持 `pi update` 自更新）。pi 的 `web_search` 扩展由
+  更新（Nix 版不支持 `pi update` 自更新）。herdr 的 `config.toml` 由
+  Home Manager 的 `programs.herdr` 声明（`home/wzy/herdr.nix`，
+  `mutableSettings = true`：切换时合并声明值并 `reload-config`，保留 herdr
+  运行时写入的其他键；改配置改 `herdr.nix` 后 `nh os switch`，日常调参也可
+  直接改 `~/.config/herdr/config.toml` 再 `herdr server reload-config`，
+  但下次 switch 会以声明值为准）。pi 的 `web_search` 扩展由
   `home/wzy/files/pi/mmx-web-search.ts` 管理，底层调用 mmx-cli；改后
   `nh os switch` + pi 里 `/reload`。
 - **pi-hermes-memory**：`pi.nix` 把 `npm:pi-hermes-memory@<版本>` 幂等合并进
@@ -74,9 +79,19 @@
 - 插件和工具全部由 home-manager 管理，随 nixpkgs 更新：
   zsh-autosuggestions、zsh-syntax-highlighting、fzf（Ctrl+T 文件预览 / Alt+C
   目录预览）、zoxide、yazi、starship、bat、eza。
+  starship 符号用 HM 模块的 `presets = [ "nerd-font-symbols" ]`，
+  覆盖项写 `programs.starship.settings`（不再有单独的 starship.toml 文件）。
 - 历史文件 `~/.local/state/zsh/history`，HISTSIZE/SAVEHIST = 50000。
-- `local.zsh` 由 Nix 部署，目前只是本地覆盖占位；`vim`/`vi` 指向 `nvim`，
-  `cat` 用 bat，`ls`/`ll`/`la`/`tree` 用 eza。
+- 启动优化（实测交互 shell 到首提示从 ~150ms 降到 ~80ms）：
+  - `.zshenv` 里 `setopt no_global_rcs` 跳过 NixOS 全局 `/etc/zshrc`
+    （它会在 HM 的 `.zshrc` 前重复跑 compinit/hostname/dircolors/promptinit）。
+  - `completionInit = compinit -C` 跳过每次启动的 compaudit 扫描；代价是
+    新装命令的补全不会自动刷新，缺补全时删 `~/.config/zsh/.zcompdump` 重开 shell。
+  - zoxide / starship / direnv 的 zsh init 脚本在构建期由 Nix 生成后
+    source（关掉各模块的 `enableZshIntegration`），省掉每次启动的命令替换 fork。
+  - fnm 仍需 `fnm env` 动态建 multishell，保留原状。
+- `vim`/`vi` 指向 `nvim`，
+  `cat` 用 bat，`ls`/`ll`/`la`/`tree` 用 eza；不再有 `local.zsh` 本地覆盖。
 - 已验证：fzf 的 Ctrl+R / Ctrl+T / Alt+C、autosuggestions、
   zsh-syntax-highlighting、starship、zoxide、fnm、yazi、补全，以及
   `zsh -c` 非交互 token 读取。
@@ -108,12 +123,36 @@
 
 ## 桌面/迁移对照
 
-- **Neovim**：`init.lua` / `lua/config/*` 已迁移；主题使用 base46 内置
-  `base46-catppuccin`（与 Noctalia 一致），不再依赖桌面环境生成主题文件。
-  系统不再安装 vim/gvim，启动器里只有 `nvim.desktop`。
+- **Neovim**：由 Home Manager 的 `programs.neovim` 模块启用/包装（不再放
+  系统 `environment.systemPackages`；`defaultEditor` 设 EDITOR/VISUAL，
+  `viAlias`/`vimAlias` 提供 `vi`/`vim`）。`home/wzy/nvim.nix` 通过模块的
+  `initLua` 生成 `init.lua`，`lua/config/*.lua` 由 `xdg.configFile` 只读链接；
+  插件全部由 `programs.neovim.plugins` 管理：大部分在 `home/wzy/nvim.nix` 里用
+  `fetchFromGitHub` 按 commit 钉死，主题插件 `catppuccin-nvim` 直接用 nixpkgs
+  的包；Nix 打包后链接到 `~/.local/share/nvim/site/pack/hm/start/`。
+  更新插件改 `rev`/`hash` 后 `nh os switch`；不再有 `vim.pack` 运行时拉取和
+  `nvim-pack-lock.json` 种子（旧的 `~/.config/nvim/nvim-pack-lock.json` 与
+  `~/.local/share/nvim/site/pack/core` 可删）。配色用静态 Catppuccin Mocha
+  （`catppuccin-nvim`，只开 fzf/which-key 集成），不跟 Noctalia 同步
+  （旧的 `~/.config/nvim/lua/matugen.lua` 可删）。启动优化：`init.lua` 顶部
+  `vim.loader.enable()` 启用 Lua 字节码缓存。treesitter 的 parser 直接用 nixpkgs
+  `tree-sitter-grammars`（Hydra 缓存预编译，不编译），queries 用 pinned
+  nvim-treesitter 的 `runtime/queries`，在 `nvim.nix` 的
+  `nvimTreesitterParsers` 里聚合成 runtime 目录（parser/*.so + queries/<lang>）：
+  当前 16 种语言（bash/c/css/html/javascript/json/lua/markdown/
+  markdown_inline/nix/python/rust/toml/tsx/typescript/yaml），加语言改
+  `tsParsers`/`tsQueryDirs`；运行时不再 `:TSInstall`/下载/编译，旧的
+  `~/.local/share/nvim/site/{parser,queries}` 可删。实测
+  `nvim --headless --startuptime` 暖机 ~25ms → ~17ms。
 - **kitty**：新建标签页 `Ctrl+Shift+T`，`Ctrl+T` 留给 zsh/fzf；新建窗口
   `Ctrl+Shift+N`。Umbriel 支持 `ext-background-effect-v1`，kitty 的
-  `background_blur 32` 直接生效。
+  `background_blur 32` 直接生效。启动器/快捷键启动带 `--single-instance`
+  （`kitty.nix` 覆盖 `kitty.desktop`，`umbriel.nix` 的 `Mod+T`/`Mod+Return`
+  等同步），后续新窗口复用已有 kitty 进程：实测新窗口+zsh ~60ms，
+  `kitty` 进程冷启动本身 ~180ms；若所有 kitty 都关了，下一次仍是冷启动。
+  kitty 的 shell integration（`shell_integration enabled`）在 XDG 布局下正常：
+  kitty 会临时接管 `ZDOTDIR`，source 完我们的 `.zshenv` 后恢复，再把
+  `.zshrc` 留给 zsh 读，不需要把点文件改回 `~`。
 - **Qt**：由 Home Manager 的 `qt` 模块生成 `qt6ct/qt6ct.conf`（`QT_QPA_PLATFORMTHEME=qt6ct`
   由 Umbriel environment 与 HM sessionVariables 设置），配色方案路径指向
   Noctalia 模板写入的 `qt6ct/colors/noctalia.conf`；不再安装 `qtengine` 或依赖
@@ -125,16 +164,21 @@
   `~/.config/noctalia/config.toml`；设置页改动写入
   `~/.local/state/noctalia/settings.toml`（优先级更高），需要固化时抄回
   `home/wzy/noctalia.nix` 并 `nh os switch`。模板用 `theme.templates.user.*`
-  把 palette 写入各应用可写的片段文件（kitty/GTK/Qt/Umbriel/btop），主配置由
+  把 palette 写入各应用可写的片段文件（kitty/GTK/Qt/Umbriel/btop/fcitx5），主配置由
   HM 模块 include/import，不用模板自带 post_hook；改完可用
   `noctalia msg templates-apply` 重渲染。
 - **Umbriel**：`home/wzy/umbriel.nix` 经 Home Manager 的 `programs.umbriel`
   生成只读 `~/.config/umbriel/config.toml`；配置支持热重载，改完
   `nh os switch` 后在会话里 `umbriel config validate` 检查。
-- **Rime**：`fcitx5-rime` 合并万象拼音（取代 rime-ice），通过
+- **fcitx5**：输入法由 `home/wzy/fcitx5.nix` 经 Home Manager 的
+  `i18n.inputMethod` 模块声明（只读 `~/.config/fcitx5/`；GUI 不能保存，改配置改
+  Nix 文件）；classicui 主题为 Noctalia 模板渲染的圆角 `noctalia`（DMS 风格
+  9-slice SVG 面板/高亮），配色跟随当前 palette。
+- **Rime**：`fcitx5-rime` 合并万象拼音（nixpkgs `rime-wanxiang` + 固定哈希
+  语法模型 `wanxiang-lts-zh-hans.gram`），通过
   `~/.local/share/fcitx5/rime/default.custom.yaml`
-  （`__include: wanxiang_suggested_default:/`）启用；首次登录后部署。换方案
-  后原 `rime_ice.userdb` 的自造词不会带入 `wanxiang.userdb`。
+  （`__include: wanxiang_suggested_default:/`）启用；首次登录后部署。
+  换方案后原 `rime_ice.userdb` 的自造词不会带入 `wanxiang.userdb`。
 
 
 ## 真机与验证（wujie）
@@ -164,10 +208,10 @@ EasyTier（`easytier0`，10.126.126.4/24）均在运行；Umbriel/Noctalia、Pip
 6.18 LTS；现在用 CachyOS BORE + zen4 内核正常，若未来新内核出现回归可先切 LTS。
 两块 NVMe 在 live 与安装后可能互换，配置用 by-id/PARTLABEL。
 
-如果 Rime 没有加载万象拼音（例如旧系统还留着 rime-ice 的 `build/` 部署）：
+如果 Rime 没有加载万象拼音（例如旧系统的 `build/` 里还留着旧方案部署）：
 
 ```bash
 rm -rf ~/.local/share/fcitx5/rime/build
-systemctl --user restart app-org.fcitx.Fcitx5@autostart.service
+systemctl --user restart fcitx5-daemon.service
 ```
 

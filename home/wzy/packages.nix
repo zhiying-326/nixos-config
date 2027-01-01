@@ -21,7 +21,7 @@
     fnm
     uv
     python3
-    gcc # nvim-treesitter 编译 parser；rustc 链接也用得到
+    gcc # C 编译器（rustc 链接等）
     pkg-config # 编译 *-sys crate 时查找系统库
     nixd # Nix LSP（VS Code nix-ide 插件用，选项补全/诊断）
     nixfmt # Nix 格式化（与 flake formatter 一致）

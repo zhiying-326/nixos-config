@@ -7,6 +7,7 @@
   programs.direnv = {
     enable = true;
     nix-direnv.enable = true;
-    # zsh 集成默认启用
+    # 由 zsh.nix 的 initContent source 构建期生成的 direnvInit（省 fork）
+    enableZshIntegration = false;
   };
 }

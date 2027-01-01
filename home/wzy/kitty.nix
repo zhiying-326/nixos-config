@@ -92,4 +92,32 @@
       include themes/noctalia.conf
     '';
   };
+
+  # kitty 进程本身冷启动约 180ms（Python + GL + 字体/字形缓存），比 zsh 还贵；
+  # `--single-instance` 让后续启动的 kitty 把新窗口交给已有实例创建（共享
+  # GPU 字形缓存），实测新窗口 + zsh 约 60ms。带 `--single-instance` 启动的
+  # 首个实例承担 server 角色；若之前所有 kitty 都关了，下一次仍是冷启动。
+  # 覆盖系统 kitty.desktop（~/.local/share/applications 优先）：启动器/文件
+  # 管理器走这个入口；Umbriel 快捷键在 umbriel.nix 里同步加参数。
+  xdg.desktopEntries.kitty = {
+    name = "kitty";
+    genericName = "Terminal emulator";
+    comment = "Fast, feature-rich, GPU based terminal";
+    icon = "kitty";
+    exec = "kitty --single-instance";
+    categories = [
+      "System"
+      "TerminalEmulator"
+    ];
+    startupNotify = true;
+    type = "Application";
+    settings = {
+      TryExec = "kitty";
+      X-TerminalArgExec = "--";
+      X-TerminalArgTitle = "--title";
+      X-TerminalArgAppId = "--class";
+      X-TerminalArgDir = "--working-directory";
+      X-TerminalArgHold = "--hold";
+    };
+  };
 }

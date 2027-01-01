@@ -24,6 +24,10 @@
         # 对应原 niri 的 honor-xdg-activation-with-invalid-serial：
         # 部分应用经 Noctalia 启动器激活时携带过期/不受信任的 activation token。
         focus_on_activate = true;
+        # 允许应用在窗口打开时恢复自己记住的最大化状态（如 Chromium 主窗口）。
+        # 配合 layout.client_maximize = "edges"，Chromium 自己请求的最大化会落到屏幕边缘，
+        # 而子窗口不会请求最大化，从而保持浮动。
+        honor_restored_maximize = true;
       };
 
       environment = {
@@ -217,11 +221,9 @@
         }
 
         # 常用应用的初始状态（沿用 niri 规则）。
-        # Chromium 的 Wayland app_id 是 chromium-browser，旧规则 ^chromium$ 匹配不到。
-        {
-          match.app_id = "^(chromium|chromium-browser)$";
-          default_maximize_to_edges = true;
-        }
+        # Chromium 不写窗口规则：由 Chromium 自己记住主窗口的最大化状态，
+        # 经 general.honor_restored_maximize 与 layout.client_maximize = "edges" 落到
+        # 屏幕边缘；子窗口不请求最大化，保持浮动。
         # kitty 默认浮动，大小为 1280x800；
         # 透明背景实时模糊下方窗口（而非缓存的壁纸模糊）。
         {
@@ -289,11 +291,11 @@
 
         # === Applications & Noctalia ===
         "Mod+T" = {
-          action = "spawn kitty";
+          action = "spawn kitty --single-instance";
           repeat = false;
         };
         "Mod+Return" = {
-          action = "spawn kitty";
+          action = "spawn kitty --single-instance";
           repeat = false;
         };
         "Mod+Space" = {
@@ -351,11 +353,11 @@
           repeat = false;
         };
         "Ctrl+Alt+Delete" = {
-          action = "spawn kitty btop";
+          action = "spawn kitty --single-instance btop";
           repeat = false;
         };
         "Ctrl+Alt+M" = {
-          action = "spawn kitty btop";
+          action = "spawn kitty --single-instance btop";
           repeat = false;
         };
 

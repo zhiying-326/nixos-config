@@ -134,7 +134,7 @@ home/wzy/                      # home-manager 用户配置
   packages.nix                 # core 包
   desktop-packages.nix         # 桌面 GUI/媒体包
   umbriel.nix                  # Umbriel 配置（HM 模块生成 ~/.config/umbriel/config.toml）
-  files/                       # kitty/fcitx5/nvim/Noctalia/zsh 等静态配置或种子
+  files/                       # nvim/Noctalia/fcitx5 主题模板/zsh 等静态配置或种子
 docs/install-real-hardware.md  # 真机安装步骤（Loom）与安装后指南
 docs/installer-design.md       # 安装器设计 + 历史实现记录
 docs/system-design.md          # 系统设计详解（磁盘/内存/网络/桌面/监控/密钥/Noctalia/SSH）
@@ -198,7 +198,7 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
   `~/.config/noctalia/config.toml`（构建时校验），Noctalia 设置页改动写到
   `~/.local/state/noctalia/settings.toml`（优先级更高，不覆盖声明式文件）；
   Umbriel 按键/布局/输入/窗口规则由 `home/wzy/umbriel.nix` 经 HM 模块声明。
-  Noctalia 模板只把当前 palette 渲染成可写片段（kitty/GTK/Qt/Umbriel/btop），
+  Noctalia 模板只把当前 palette 渲染成可写片段（kitty/GTK/Qt/Umbriel/btop/fcitx5），
   主配置仍由 HM 模块声明并 include/import，不用模板自带的 post_hook 改写
   只读的 Nix 管理文件；单独片段可用 `noctalia msg templates-apply` 重渲染。
 
@@ -232,8 +232,9 @@ Loom（Rust/ratatui，当前 0.7.5）是唯一的交互安装前端，前后端�
   （编译器由项目 flake devShell 提供，见 `.#loom`）。
 - **zsh**：home-manager 管插件（fzf/zoxide/starship/eza…），历史 50000 条。
 - **mihomo**：TUN 模式，配置加密（agenix），geodata 走 jsDelivr 镜像自动更新。
-- **桌面/迁移对照**：Neovim/kitty/fcitx5/Noctalia 配置由 Nix 管（kitty 静态
-  Catppuccin 主题，Neovim base46-catppuccin）；Rime 用万象拼音（取代 rime-ice）。
+- **桌面/迁移对照**：Neovim/kitty/fcitx5/Noctalia 配置由 Nix 管（kitty/GTK/
+  Qt/btop/fcitx5 配色由 Noctalia 模板联动；Neovim 用静态 Catppuccin Mocha）；
+  Rime 用万象拼音。
 
 ## 真机
 

@@ -6,29 +6,6 @@
 }:
 let
   u = config.users.users.wzy;
-
-  # 万象拼音的语法模型（octagram，官方标注必装）。上游反复覆盖同一个 LTS
-  # 发布资产，nixpkgs 因此不打包；这里固定哈希自取，随 rimeDataPkgs 装进
-  # 共享数据目录（librime 先找用户目录，再回退共享目录，无需手工放置）。
-  # 哈希过期由三层自动化兜底：GitHub Actions 每日预取刷新（update-gram.yml）、
-  # install.sh 安装前就地修正、手动跑 scripts/update-wanxiang-gram.sh。
-  rime-wanxiang-gram = pkgs.stdenvNoCC.mkDerivation {
-    pname = "rime-wanxiang-gram";
-    version = "LTS";
-    src = pkgs.fetchurl {
-      # GitHub 直连优先，失败回退 ghfast.top 镜像。
-      # 哈希校验保证内容一致，坏镜像只会被跳过。
-      urls = [
-        "https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram"
-        "https://ghfast.top/https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram"
-      ];
-      hash = "sha256-9SQpnjQneIPzYGjsLNA2uskdFmVsOfZieckUCKoKdCs=";
-    };
-    dontUnpack = true;
-    installPhase = ''
-      install -Dm644 $src $out/share/rime-data/wanxiang-lts-zh-hans.gram
-    '';
-  };
 in
 {
   # ---------------------------------------------------------------------------
@@ -194,29 +171,6 @@ in
   # 也直接使用 `login` PAM 服务，因此登录和锁屏解锁都能自动解锁 keyring。
   # headless 没有图形登录，也不加载 AI 层，故不启用。
   services.gnome.gnome-keyring.enable = true;
-
-  # ---------------------------------------------------------------------------
-  # 输入法
-  # ---------------------------------------------------------------------------
-  i18n.inputMethod = {
-    enable = true;
-    type = "fcitx5";
-    fcitx5 = {
-      # Wayland 下使用 text-input 协议；不再全局设置 GTK_IM_MODULE/QT_IM_MODULE
-      waylandFrontend = true;
-      addons = with pkgs; [
-        (fcitx5-rime.override {
-          rimeDataPkgs = [
-            rime-data
-            rime-wanxiang
-            rime-wanxiang-gram
-          ];
-        })
-        fcitx5-gtk
-        qt6Packages.fcitx5-configtool
-      ];
-    };
-  };
 
   # ---------------------------------------------------------------------------
   # 音频 / 电源 / 外设 / 存储

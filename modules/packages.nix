@@ -3,7 +3,6 @@
   # 系统级工具：硬件排查、磁盘维护、网络诊断
   environment.systemPackages = with pkgs; [
     git
-    neovim
 
     wget
     curl
