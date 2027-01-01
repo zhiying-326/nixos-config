@@ -4,7 +4,7 @@
   # 有 Home Manager 模块的应用优先用模块（如 kitty/btop 在各自 nix 文件里）。
   home.packages = with pkgs; [
     cava
-    chromium
+    # chromium 由 home/wzy/chromium.nix 的 programs.chromium 提供（含扩展声明）
     qt6Packages.qt6ct # Qt6 平台主题工具，读取 Noctalia 模板的配色
     showtime # GNOME 的新视频播放器（GTK4/libadwaita）
     amberol # GNOME Circle 音乐播放器
