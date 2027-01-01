@@ -14,7 +14,6 @@
     nautilus # 文件管理器（同时作为 XDG portal 的文件选择器后端）
     gnome-calendar # 日历（原 Dux Calendar）
     file-roller # 归档管理器（原 Dux Files 的压缩包处理）
-    obsidian
     qbittorrent # BT 下载
   ];
 }

@@ -68,9 +68,6 @@
   # 拖慢构建；定时 optimise 效果相同且不影响构建路径。
   nix.optimise.automatic = true;
 
-  # 只放行必需的 unfree 包
-  nixpkgs.config.allowUnfreePackages = [ "obsidian" ];
-
   # 桌面会话相关的 TERMINAL/BROWSER/Qt/XDG_DATA_DIRS 在 modules/desktop.nix；
   # EDITOR/VISUAL 由 home/wzy/nvim.nix 的 programs.neovim.defaultEditor 设。
 
