@@ -172,10 +172,11 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 
 设计要点摘要，完整内容见 [docs/system-design.md](docs/system-design.md)。
 
-- **磁盘与引导**：GPT → 1 GiB ESP（`/boot`）+ LUKS2 → btrfs 子卷
-  （`@root`/`@nix`/`@home`/`@log`，`compress=zstd:3,noatime`）；Limine
-  （`maxGenerations = 4`，因 1 GiB ESP 需容纳双内核 generation）；设备路径用
-  by-id/PARTLABEL，不写死盘符。
+- **磁盘与引导**：GPT → 4 GiB ESP（`/boot`）+ LUKS2 → btrfs 子卷
+  （`@root`/`@nix`/`@home`/`@log`/`@cache`/`@tmp`，启用 virtualisation
+  profile 时再加 `@libvirt`；`@cache`/`@tmp`/`@libvirt/images` 关 CoW），
+  统一 `compress=zstd:3,noatime,commit=120`；Limine
+  （`maxGenerations = 4`）；设备路径用 by-id/PARTLABEL，不写死盘符。
 - **启动体验**：Limine 用 Catppuccin 官方 Macchiato（pink accent）主题，
   Plymouth 用 omarchy-swiss 的 Swiss 主题并重着色为 Macchiato；静默启动
   （`consoleLogLevel = 3`，Plymouth 动画 + 错误才显示文字），ESP 上保留
@@ -239,7 +240,8 @@ Loom（Rust/ratatui，当前 0.7.5）是唯一的交互安装前端，前后端�
 ## 真机
 
 `wujie`（MECHREVO 无界 14，Ryzen 7 8845HS）：NixOS 装在 YMTC PC300 1TB
-（LUKS2 + btrfs，ESP 1 GiB），mesh 静态地址 `10.126.126.4/24`；默认内核
+（LUKS2 + btrfs；模板新布局 ESP 4 GiB，当前旧装仍为 1 GiB，重装后按新模板
+生成），mesh 静态地址 `10.126.126.4/24`；默认内核
 CachyOS BORE + zen4，Limine generation 子菜单可切 LTS。硬件支持明细与验证
 记录见 [docs/user-environment.md](docs/user-environment.md)。
 
@@ -250,9 +252,15 @@ CachyOS BORE + zen4，Limine generation 子菜单可切 LTS。硬件支持明细
 
 - 真机安装会清空选中的整盘（如 wujie 的 YMTC PC300 1T）。不要按
   `nvme0n1`/`nvme1n1` 写死，先用 `lsblk` 按 型号/容量确认。
-- ESP 只有 1 GiB 且要放双内核 generation（每个约 171 MB），因此
-  `maxGenerations = 4`。如果 `/boot` 出现容量/`sync` 错误，先确认 FAT
-  文件系统大小与 1 GiB 分区匹配，再重新格式化为 vfat 后 `nh os switch`。
+- ESP 模板为 4 GiB（对齐 CachyOS 的 Limine 要求，双内核 generation
+  余量充足；`disk.nix` 改动只影响重装，不会调整已装分区）。旧的 1 GiB
+  安装同时放 latest/LTS 双内核 generation（每代约 171 MB）过于紧张，曾出现
+  FAT 元数据与分区大小不一致导致 `sync` 失败；若仍在旧布局，先确认 `/boot`
+  余量，必要时重装到新模板。
+- `@libvirt` 只在导入 `profiles/virtualisation.nix`（Loom 选
+  virtualisation=true）时创建。重装时未启用、之后想在现有系统上启用：除导入
+  profile 并同步 `hosts/<name>/disk.nix` 外，还必须先手动建好 `@libvirt`
+  子卷（或重装），否则新 fstab 挂载 `/var/lib/libvirt` 会失败。
 - 仓库是公开的（安装器入口依赖公开 raw/Pages）。当前 secrets 均为 `*.age`；
   早期历史曾包含明文 mihomo 订阅链接和初始密码哈希，已评估并接受该暴露；
   如以后清理，先轮换订阅 token，再用 `git filter-repo` 重写历史。

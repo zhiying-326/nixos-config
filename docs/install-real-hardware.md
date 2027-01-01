@@ -1,7 +1,7 @@
 # 真机安装步骤
 
 > **警告**：以下操作会清空目标盘（本机 `wujie` 为 1T YMTC PC300，NixOS 与
-> `/home` 都在上面；ESP 1 GiB）。另一块 2.05T Topmore Aquarius 当前未使用，
+> `/home` 都在上面；模板新布局 ESP 4 GiB，当前旧装为 1 GiB，重装后生效）。另一块 2.05T Topmore Aquarius 当前未使用，
 > 但重装前仍请按实际 `lsblk` 确认目标盘。设备编号在不同启动环境会互换，
 > **不要按 `nvme0n1`/`nvme1n1` 写死**，安装器用 by-id 选盘。
 > 执行前先备份当前 NixOS 上的数据：`/home/wzy` 个人文件、git 推送 SSH 私钥
@@ -141,7 +141,7 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 > **重装本机（hostname 填 `wujie`）**：安装器会用 `hosts/0_template` 覆盖
 > `hosts/wujie/` 的 `default.nix`/`hardware.nix`/`disk.nix`（含注释），并重新
 > 生成 `settings.nix`/`hardware-report.json`；磁盘布局仍为 disko 的
-> `disk-main-ESP`（1 GiB）/`disk-main-root`。模板默认把 `NH_FLAKE` 指向
+> `disk-main-ESP`（4 GiB）/`disk-main-root`。模板默认把 `NH_FLAKE` 指向
 > `/etc/nixos#<hostname>`，首启后按 §4 第 7 项可切到 `~/nixos-config#<hostname>`；
 > 审查 `git diff` 后 commit/push。若曾 enroll TPM2 自动解锁，重装后需重新 enroll（§2）。
 > EasyTier IP 填 `10.126.126.4/24`（当前 wujie 的约定地址）；mesh=true 已在
@@ -359,5 +359,5 @@ generation 回滚（Limine 菜单里选择旧 generation；默认保留 4 代）
 
 安装器只清空选中的目标整盘；当前 `wujie` 使用 1T YMTC PC300，另一块
 2.05T Topmore 未被安装器使用。想在同盘与其他系统双启动，需缩小分区/复用
-ESP 并相应调整 `disk.nix`——安装器只支持整盘安装；改小 ESP/增加系统时注意
-1 GiB ESP 与 4 个 generation 的限制。
+ESP 并相应调整 `disk.nix`——安装器只支持整盘安装；模板 ESP 为 4 GiB
+（对齐 CachyOS Limine 要求），`maxGenerations` 保持 4。

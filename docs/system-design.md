@@ -5,14 +5,28 @@
 
 ## 磁盘与引导
 
-- GPT：1 GiB ESP（vfat）→ `/boot`，其余全部 LUKS2（默认 `cryptroot`）→
-  btrfs 子卷 `@root`、`@nix`、`@home`、`@log`，统一 `compress=zstd:3,noatime`。
+- GPT：4 GiB ESP（vfat）→ `/boot`，其余全部 LUKS2（默认 `cryptroot`）→
+  btrfs 子卷 `@root`、`@nix`、`@home`、`@log`、`@cache`（/var/cache）、
+  `@tmp`（/var/tmp）；启用 virtualisation profile 时再加 `@libvirt`
+  （/var/lib/libvirt）。统一 `compress=zstd:3,noatime,commit=120`
+  （commit=120 减少事务提交/写放大；笔记本基本不断电，代价是硬断电最多丢
+  120s 未 fsync 数据）。
 - Limine 引导（`enableEditor = false`，`maxGenerations = 4`），Catppuccin
   官方 Macchiato（pink accent）主题原样使用；`allowDiscards = true` 把 TRIM
   传给 LUKS（隐私与性能的取舍，已知）。
-- **ESP 容量注意**：1 GiB ESP 同时放 latest/LTS 双内核的 generation（每代约
-  171 MB），所以只保留 4 个 generation；若 FAT 元数据与分区大小不一致会导致
-  `fsync` 失败，需 `mkfs.vfat -F 32` 重建 ESP 后 `nh os switch`。
+- **ESP 容量**：4 GiB（对齐 CachyOS 对 Limine 的 4096 MiB 要求），同时放
+  latest/LTS 双内核的 generation（每代约 171 MB）。`disk.nix` 的改动只影响
+  重装，不会调整已安装的分区；旧 1 GiB 布局曾因 FAT 元数据与分区大小不一致
+  导致 `fsync` 失败。
+- **NOCOW 子卷**：`@cache`、`@tmp` 和（启用虚拟化时）`@libvirt/images` 关闭
+  CoW。btrfs 的 `nodatacow` 挂载参数全文件系统共享、仅第一个挂载的子卷生效，
+  不能按子卷设置；改在 activation（systemd 启动前）对空目录 `chattr +C`，
+  新文件继承 NOCOW（同时失去 data checksum 与压缩）。对应挂载点标记
+  `neededForBoot`，确保 initrd 先挂好子卷，activation 作用在子卷本身。
+  `@libvirt` 只在启用 virtualisation profile 时生成；重装时未启用、之后
+  才在现有系统上启用时，除导入 profile 并同步 `hosts/<name>/disk.nix` 外，
+  还必须先手动创建该子卷（或重装），否则新 fstab 挂载 `/var/lib/libvirt`
+  会失败。
 - **内核**：`nix-cachyos-kernel` 的 pinned overlay（带 `cache.lantian.pub`
   缓存）；默认 `linuxPackages-cachyos-bore-zen4`（BORE + znver4），LTS 作为
   `specialisation."CachyOS-LTS"` 使用 `linuxPackages-cachyos-lts-zen4`。

@@ -373,7 +373,7 @@ disko.devices.disk.main = {
     type = "gpt";
     partitions = {
       ESP = {
-        size = "1G";
+        size = "4G";
         type = "EF00";
         content = {
           type = "filesystem";
@@ -391,10 +391,14 @@ disko.devices.disk.main = {
           content = {
             type = "btrfs";
             subvolumes = {
-              "@root" = { mountpoint = "/"; mountOptions = [ "compress=zstd:3" "noatime" ]; };
-              "@nix" = { mountpoint = "/nix"; mountOptions = [ "compress=zstd:3" "noatime" ]; };
-              "@home" = { mountpoint = "/home"; mountOptions = [ "compress=zstd:3" "noatime" ]; };
-              "@log" = { mountpoint = "/var/log"; mountOptions = [ "compress=zstd:3" "noatime" ]; };
+              "@root" = { mountpoint = "/"; mountOptions = [ "compress=zstd:3" "noatime" "commit=120" ]; };
+              "@nix" = { mountpoint = "/nix"; mountOptions = [ "compress=zstd:3" "noatime" "commit=120" ]; };
+              "@home" = { mountpoint = "/home"; mountOptions = [ "compress=zstd:3" "noatime" "commit=120" ]; };
+              "@log" = { mountpoint = "/var/log"; mountOptions = [ "compress=zstd:3" "noatime" "commit=120" ]; };
+              "@cache" = { mountpoint = "/var/cache"; mountOptions = [ "compress=zstd:3" "noatime" "commit=120" ]; };
+              "@tmp" = { mountpoint = "/var/tmp"; mountOptions = [ "compress=zstd:3" "noatime" "commit=120" ]; };
+              # 仅 config.virtualisation.libvirtd.enable 时添加：
+              # "@libvirt" = { mountpoint = "/var/lib/libvirt"; ... };
             };
           };
         };
@@ -404,7 +408,10 @@ disko.devices.disk.main = {
 };
 ```
 
-不加密时，`root.content` 直接是 btrfs。**LUKS 密码注入已验证**：用
+不加密时，`root.content` 直接是 btrfs。@cache/@tmp（及启用虚拟化时的
+@libvirt/images）用 activation + `chattr +C` 关 CoW（btrfs 的 nodatacow
+挂载参数不能按子卷生效），对应挂载点置 `neededForBoot`；细节见
+`hosts/0_template/disk.nix`。**LUKS 密码注入已验证**：用
 `content.settings.keyFile` 指向 live 环境 `/run` tmpfs 上的 0600 密码文件，
 disko 生成 `cryptsetup luksFormat/open --key-file ...`，密码不进命令行/日志/store。
 注意 disko 会把 `luks.settings` 原样合并进 `boot.initrd.luks.devices`，因此
