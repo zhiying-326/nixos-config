@@ -203,7 +203,7 @@ Limine 的 Catppuccin 官方主题 + Plymouth 的 Swiss 主题（Macchiato 配�
 首次启动会要求：
 
 1. 输入 LUKS 密码
-2. 在 Dux Greeter（运行在 niri 中）登录：`wzy` + 安装器 TUI 里设置的密码
+2. 在 Noctalia Greeter 登录：`wzy` + 安装器 TUI 里设置的密码
 
 安装器已自动把 repo 复制到 `~/nixos-config`（含生成的 `hosts/<hostname>`），
 首启后审查并提交：
@@ -276,14 +276,10 @@ generation 回滚（Limine 菜单里选择旧 generation；默认保留 4 代）
    手动放的文件需要 `chmod 666`：服务以 DynamicUser 运行，root 属主的只读文件
    会让 `geo-auto-update` 报 `permission denied`。
 
-4. **DMS 插件**（可选，需要 DMS 已启动）：手动安装所需插件，例如：
-
-   ```bash
-   dms plugins install dankNotepadModule
-   ```
-
-   当前使用 `dankNotepadModule`（Notepad 的 chroma 语法高亮）；安装后按需
-   在 DMS 的 Notepad/插件设置里启用。
+4. **Noctalia 设置**：默认配置由 `home/wzy/noctalia.nix` 声明；
+   登录后可在 Noctalia 设置页调整顶栏、主题、壁纸和键盘快捷键（改动写入
+   `~/.local/state/noctalia/settings.toml`）。需要固化时把对应值抄回
+   `home/wzy/noctalia.nix` 再 `nh os switch`。
 
 ## 5. 开发工具链与 mmx-cli（安装后）
 

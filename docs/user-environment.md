@@ -43,8 +43,8 @@
 
 ## pi / herdr / 工具链（仅 desktop profile）
 
-- **DMS 插件**：用 DMS 设置里的插件管理或 `dms plugins install <id>` 手动
-  安装/更新；当前使用 `dankNotepadModule`（Notepad 的 chroma 语法高亮/预览）。
+- **Noctalia 插件**：通过 Noctalia 设置里的插件管理或内置插件仓库安装；
+  当前未启用额外插件。
 - **pi / herdr**：nixpkgs 的 `pi-coding-agent` / `herdr`，随 `nix flake update`
   更新（Nix 版不支持 `pi update` 自更新）。pi 的 `web_search` 扩展由
   `home/wzy/files/pi/mmx-web-search.ts` 管理，底层调用 mmx-cli；改后
@@ -103,18 +103,21 @@
 
 ## 桌面/迁移对照
 
-- **Neovim**：`init.lua` / `lua/config/*` 已迁移；DMS 的 Neovim 模板在种子
-  设置中已开启，登录后生成 `colors/dms.lua` 和 lualine 主题。系统不再安装
-  vim/gvim，启动器里只有 `nvim.desktop`。
+- **Neovim**：`init.lua` / `lua/config/*` 已迁移；主题使用 base46 内置
+  `base46-catppuccin`（与 Noctalia 一致），不再依赖桌面环境生成主题文件。
+  系统不再安装 vim/gvim，启动器里只有 `nvim.desktop`。
 - **kitty**：新建标签页 `Ctrl+Shift+T`，`Ctrl+T` 留给 zsh/fzf；新建窗口
   `Ctrl+Shift+N`。niri 26.04 支持 `ext-background-effect`，kitty 的
   `background_blur 32` 直接生效。
-- **Qt**：安装 `qtengine` 并设置 `QT_QPA_PLATFORMTHEME=qtengine`；DMS 生成
-  `~/.config/qtengine/config.json`。
-- **图标**：DMS 是统一入口，种子使用 Papirus-Dark / Papirus-Light；Nix 安装
-  `papirus-icon-theme`、`glib`、`gsettings-desktop-schemas`，并把 schema
-  路径加入 `XDG_DATA_DIRS`。不建议让 Nix 接管整个 `settings.json`，否则
-  DMS 无法在 GTK/Qt/Quickshell 之间统一应用，GUI 也会只读。
+- **Qt**：由 Home Manager 的 `qt` 模块声明 `platformTheme = adwaita`、
+  `style = adwaita-dark`；不再安装 `qtengine` 或依赖 DMS 生成的配色。
+- **图标/GTK**：Nix 安装 `adw-gtk3`、`papirus-icon-theme`、`glib`、
+  `gsettings-desktop-schemas`，并把 schema 路径加入 `XDG_DATA_DIRS`；
+  Home Manager 声明 GTK 主题 `adw-gtk3-dark`、图标 `Papirus-Dark`。
+- **Noctalia**：`home/wzy/noctalia.nix` 声明式生成只读
+  `~/.config/noctalia/config.toml`；设置页改动写入
+  `~/.local/state/noctalia/settings.toml`（优先级更高），需要固化时抄回
+  `home/wzy/noctalia.nix` 并 `nh os switch`。
 - **Rime**：`fcitx5-rime` 合并万象拼音（取代 rime-ice），通过
   `~/.local/share/fcitx5/rime/default.custom.yaml`
   （`__include: wanxiang_suggested_default:/`）启用；首次登录后部署。换方案
@@ -140,9 +143,9 @@ BORE 调度 + znver4）；Limine generation 子菜单可切 `CachyOS-LTS`
 （`linuxPackages-cachyos-lts-zen4`，6.18.69-cachyos）。引导为 Limine（Catppuccin
 官方 Macchiato 主题），Plymouth 为 Swiss（Macchiato 重着色），静默启动 +
 generation 回滚（最多 4 代）。Secure Boot 关闭，TPM 2.0 可用。mihomo、
-EasyTier（`easytier0`，10.126.126.4/24）均在运行；niri/DMS、PipeWire、摄像头、
+EasyTier（`easytier0`，10.126.126.4/24）均在运行；niri/Noctalia、PipeWire、摄像头、
 传感器正常；zram 约 7.5 GiB。本机 EC 未暴露 `charge_control_end_threshold`，
-DMS 的电池充电上限不会生效。
+电池充电上限不会生效。
 
 **历史记录**：早期在统一内核上遇到过触摸板 `093A:0255` 卡顿，当时临时钉过
 6.18 LTS；现在用 CachyOS BORE + zen4 内核正常，若未来新内核出现回归可先切 LTS。

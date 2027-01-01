@@ -1,14 +1,7 @@
-{ pkgs, lib, ... }:
-let
-  seed = import ./lib/seed.nix { inherit pkgs; };
-in
+{ ... }:
 {
+  # niri 配置完全由 Nix 声明并只读链接进 ~/.config/niri/config.kdl。
+  # 不再有 DMS 运行时生成的 dms/*.kdl；按键、布局、输入设备、窗口规则
+  # 都在 files/niri/config.kdl 里维护。
   xdg.configFile."niri/config.kdl".source = ./files/niri/config.kdl;
-
-  # DMS 的按键页会把按键写入 ~/.config/niri/dms/binds.kdl。
-  # 首次激活时放入种子（来自 Arch 上的 DMS 配置）；之后由 DMS 管理，重建不覆盖。
-  home.activation.seedDmsBinds = lib.hm.dag.entryAfter [ "writeBoundary" ] (seed {
-    source = ./files/niri/dms-binds.kdl;
-    target = ".config/niri/dms/binds.kdl";
-  });
 }

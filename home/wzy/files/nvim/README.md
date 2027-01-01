@@ -13,7 +13,6 @@
 | `lua/config/keymaps.lua` | 全部按键映射与两个 autocmd（复制高亮） |
 | `lua/config/plugins.lua` | 主题、状态栏、treesitter、which-key 的 setup |
 | `nvim-pack-lock.json` | 插件版本锁，记录了每个插件的 commit |
-| `colors/dms.lua`、`lua/lualine/themes/dms.lua` | 桌面环境自动生成的主题文件，已 gitignore |
 
 ## 插件
 
@@ -61,11 +60,10 @@ parser 落在 `~/.local/share/nvim/site/parser/`，装全语言约 250 MB，不�
 
 ## 配色
 
-优先用桌面环境（DMS/Matugen）生成的动态主题：`colors/dms.lua` 和 `~/.config/dms/settings.json` 都在才用 `dms`（缺后者时 dms.lua 会报错后直接返回，不抛异常），否则回退到 base46 内置的 `base46-gruvchad`。回退逻辑在 `plugins.lua` 里靠 `filereadable()` 判断；若 `dms` 加载失败（如 base46 版本不对），`pcall` 再兜底到 `base46-catppuccin`，lualine 主题也跟着实际加载成功的配色走。缺文件不会导致启动报错。
+使用 base46 内置的 `base46-catppuccin`（与 Noctalia 的 Catppuccin 主题一致）；加载失败时 `pcall` 兜底到 `base46-gruvchad`，lualine 主题跟随实际加载成功的配色。
 
 换内置主题：`:colorscheme base46-<Tab>` 可补全，可选 `gruvchad` `chadracula` `tokyonight` `catppuccin` `onedark` `kanagawa` `rosepine` `gruvbox` `nord`。
 
-`colors/dms.lua` 由桌面环境在每次换主题时重写，**不要手改**，也不入库。
 
 ## 快捷键
 
@@ -115,4 +113,4 @@ parser 落在 `~/.local/share/nvim/site/parser/`，装全语言约 250 MB，不�
 nvim --headless --startuptime /tmp/st.log -c 'qa!' ; grep STARTED /tmp/st.log
 ```
 
-本机暖机后 33–42 ms（冷缓存 ~80 ms）。其中约 18 ms 来自 `colors/dms.lua` 里一次同步的主题查询，是动态配色的固定成本，不是配置臃肿 —— 用内置主题能降到 20 ms 左右，但会失去跟随壁纸换色。
+本机暖机后启动很快（冷缓存约 80 ms）；主题使用 base46 内置配色，没有动态配色查询开销。

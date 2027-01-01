@@ -1,6 +1,5 @@
 {
   pkgs,
-  lib,
   config,
   ...
 }:
@@ -39,17 +38,14 @@ in
     BROWSER = "chromium";
     NIXOS_OZONE_WL = "1";
 
-    # Dux Shell 检测该变量后会用 qtengine 应用动态主题
-    QT_QPA_PLATFORMTHEME = "qtengine";
-    QT_QPA_PLATFORMTHEME_QT6 = "qtengine";
-
-    # 让 gsettings 找到 gsettings-desktop-schemas（DMS 用它读写图标/GTK 设置）
+    # 让 gsettings 找到 gsettings-desktop-schemas（Noctalia/GTK 读写主题设置）
     XDG_DATA_DIRS = [
       "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}"
     ];
   };
 
-  # 让系统 profile 中的 Qt 插件（qtengine、输入法等）进入 QT_PLUGIN_PATH
+  # 让系统 profile 中的 Qt 插件（输入法等）进入 QT_PLUGIN_PATH；
+  # 具体平台主题（adwaita-dark）由 Home Manager 的 qt 模块声明。
   qt.enable = true;
 
   # ---------------------------------------------------------------------------
@@ -67,14 +63,6 @@ in
     LANG = "zh_CN.UTF-8";
     LC_MESSAGES = "zh_CN.UTF-8";
   };
-  systemd.user.services.dms.environment = {
-    LANG = "zh_CN.UTF-8";
-    LC_MESSAGES = "zh_CN.UTF-8";
-  };
-  systemd.user.services.dfiles.environment = {
-    LANG = "zh_CN.UTF-8";
-    LC_MESSAGES = "zh_CN.UTF-8";
-  };
 
   # ---------------------------------------------------------------------------
   # Niri（系统级会话注册）
@@ -82,77 +70,41 @@ in
   programs.niri.enable = true;
 
   # ---------------------------------------------------------------------------
-  # Dux Shell（DMS）：状态栏、启动器、通知、锁屏、电源菜单、截图等
-  # nixpkgs 原生模块，无需额外 flake 输入。
+  # Noctalia v5 桌面 shell（状态栏、启动器、控制中心、通知、锁屏、剪贴板、
+  # 截图、壁纸与主题）
+  # 包由 Home Manager 的 programs.noctalia 安装并声明配置
+  # （home/wzy/noctalia.nix），这里只负责图形登录界面。
   # ---------------------------------------------------------------------------
-  programs.dux-shell = {
+  # 图形化登录界面：Noctalia Greeter（greetd + 自带 wlroots 会话）。
+  services.displayManager.noctalia-greeter = {
     enable = true;
-    systemd = {
-      enable = true;
-      restartIfChanged = true;
+    cursorTheme = {
+      package = pkgs.adwaita-icon-theme;
+      name = "Adwaita";
     };
-  };
-
-  # 图形化登录界面：在 niri 里运行 Dux Greeter
-  services.displayManager.dux-greeter = {
-    enable = true;
-    compositor.name = "niri";
-    # 复用用户的 DMS 主题/壁纸设置（首次登录前不存在时会自动跳过）
-    configHome = u.home;
+    settings = {
+      cursor.size = 24;
+      keyboard.layout = "us";
+    };
+    # 允许当前用户免密码把 Noctalia 外观/壁纸/显示器布局同步到登录界面。
+    passwordlessSyncUsers = [ u.name ];
   };
 
   # ---------------------------------------------------------------------------
-  # Dux 应用套件（Arch 上对应的 dux-files / dux-calendar / dux-search / dux-gop）
+  # 桌面应用
   # ---------------------------------------------------------------------------
-  programs.dux-files = {
-    enable = true;
-    systemd.enable = true;
-    portal.enable = true;
-  };
-
-  programs.dux-calendar = {
-    enable = true;
-    systemd.enable = true;
-  };
-
-  programs.dux-search.enable = true;
-
+  # LocalSend：模块自动装包并放行防火墙 53317 TCP/UDP（接收文件必需）。
   # LocalSend：模块自动装包并放行防火墙 53317 TCP/UDP（接收文件必需）。
   programs.localsend.enable = true;
-
-  # Dux Files 的 systemd 用户服务默认 PATH 只含自身依赖，导致双击文件时
-  # 找不到 nvim/kitty/code/loupe 等会话应用；补上用户和系统 PATH。
-  systemd.user.services.dfiles.environment.PATH = lib.mkForce (
-    lib.concatStringsSep ":" [
-      "${u.home}/.local/bin"
-      "/run/wrappers/bin"
-      "/etc/profiles/per-user/${u.name}/bin"
-      "/run/current-system/sw/bin"
-      (lib.makeBinPath (
-        with pkgs;
-        [
-          quickshell
-          bubblewrap
-          ffmpegthumbnailer
-          poppler-utils
-          coreutils
-          findutils
-          gnugrep
-          gnused
-          systemd
-        ]
-      ))
-    ]
-  );
 
   # ---------------------------------------------------------------------------
   # XDG portal
   # ---------------------------------------------------------------------------
-  # niri 模块已经配置了 niri 的后端列表；这里把文件选择器换成 dux-files。
+  # niri 模块默认配置 FileChooser = gnome（Nautilus，useNautilus 默认开启），
+  # Secret = gnome-keyring；这里补上 GTK portal 作为通用后端。
   xdg.portal = {
     enable = true;
     extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
-    config.niri."org.freedesktop.impl.portal.FileChooser" = lib.mkForce "dfiles";
   };
 
   # ---------------------------------------------------------------------------
@@ -160,12 +112,9 @@ in
   # ---------------------------------------------------------------------------
   # 只服务桌面 AI 工具（pi 通过 secret-tool 取 API key）。
   # 图形登录时自动解锁：gnome-keyring 模块会设
-  # security.pam.services.login.enableGnomeKeyring = true，而 greetd 的四个
-  # PAM 栈都是 substack/include `login`，规则直接继承，日志里真实登录也是
-  # pam_unix(greetd:session)。
-  # 反例（勿踩）：不要挂到 security.pam.services.dms-greeter 上。greetd 的 toml
-  # 没设 [general] service，默认用 `greetd` 这个栈，dms-greeter 那段根本不会被
-  # 调用（pam_unix(dms-greeter:…) 在 journal 里一次都不出现）。
+  # security.pam.services.login.enableGnomeKeyring = true；greetd 的 PAM 栈
+  # （/etc/pam.d/greetd）通过 substack/include `login` 继承它，Noctalia 锁屏
+  # 也直接使用 `login` PAM 服务，因此登录和锁屏解锁都能自动解锁 keyring。
   # headless 没有图形登录，也不加载 AI 层，故不启用。
   services.gnome.gnome-keyring.enable = true;
 
@@ -215,6 +164,8 @@ in
   services.udisks2.enable = true;
 
   programs.dconf.enable = true;
+  # Noctalia 通知提示音使用的 freedesktop 声音主题
+  xdg.sounds.enable = true;
 
   # sched_ext 桌面调度器（lavd 面向交互延迟，内核 ≥6.12，latest 满足）。
   # BPF 调度器异常时内核会自动回退默认 CFS；不想要时改 enable = false。
@@ -257,17 +208,13 @@ in
 
   # ---------------------------------------------------------------------------
   # 桌面运行时依赖
-  # Dux Shell 自带状态栏/通知/锁屏/启动器/截图等，不再需要
+  # Noctalia 自带状态栏/通知/锁屏/启动器/截图/剪贴板/OSD，不再需要
   # waybar / mako / fuzzel / swaylock / wlogout / grim / slurp。
   # ---------------------------------------------------------------------------
   environment.systemPackages = with pkgs; [
-    dux-gop
     xwayland-satellite
 
-    # Qt 平台主题引擎：DMS 检测到 QT_QPA_PLATFORMTHEME=qtengine 后会生成配置
-    qtengine
-
-    # DMS 及常用应用会调用的基础工具
+    # 桌面环境及常用应用会调用的基础工具
     wl-clipboard
     brightnessctl
     playerctl
@@ -278,11 +225,9 @@ in
     # 调用 xdg-terminal-exec 来启动 Terminal=true 应用；提供这个二进制。
     xdg-terminal-exec
 
-    # DMS / 桌面工具依赖
+    # 桌面工具依赖
     glib
     gsettings-desktop-schemas
-    cups-pk-helper # DMS 系统检查：打印机管理（可选功能）
-    qt6.qtbase # qmake6/qtpaths6：供 dms doctor 核实 qtengine (Qt6) 平台插件
     libva-utils
     vulkan-tools
     mesa-demos

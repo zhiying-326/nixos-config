@@ -2,7 +2,7 @@
 
 通用 NixOS 配置：共享系统模块（`modules/`）+ home-manager 用户层
 （`home/wzy/`），机器专属的硬件、磁盘和引导放在 `hosts/<name>/`。
-桌面使用 nixpkgs 原生集成的 niri + Dux Shell（DMS）/ Dux Greeter。
+桌面使用 nixpkgs 原生集成的 niri + Noctalia v5 / Noctalia Greeter。
 仓库同时包含交互式安装器 **Loom**（`installer/`）。
 
 当前只有真机 `wujie` 运行 NixOS 27.05 unstable。
@@ -103,7 +103,7 @@ hosts/
   wujie/                       # 真机 host（安装器生成后转入 repo 工作流）
   <hostname>/                  # 安装器生成并提交的配置（settings + profile + hardware-report）
 profiles/
-  desktop.nix                  # niri / Dux / 输入法 / 字体 + HM 桌面层
+  desktop.nix                  # niri / Noctalia / 输入法 / 字体 + HM 桌面层
   headless.nix                 # 无桌面 profile（预留无头配置）
   mesh.nix                     # mihomo + EasyTier
   virtualisation.nix           # 可选能力：libvirt / virt-manager（宿主机显式导入）
@@ -130,13 +130,13 @@ secrets/
 home/wzy/                      # home-manager 用户配置
   default.nix                  # core 层：CLI/开发工具
   ai.nix                       # AI 工具层：pi/herdr（仅 desktop profile）
-  desktop.nix                  # 桌面层：niri/kitty/DMS/输入法/GTK/mime
+  desktop.nix                  # 桌面层：niri/kitty/Noctalia/输入法/GTK/mime
   packages.nix                 # core 包
   desktop-packages.nix         # 桌面 GUI/媒体包
-  files/                       # niri/kitty/fcitx5/nvim/DMS/zsh 等种子或静态配置
+  files/                       # niri/kitty/fcitx5/nvim/Noctalia/zsh 等静态配置或种子
 docs/install-real-hardware.md  # 真机安装步骤（Loom）与安装后指南
 docs/installer-design.md       # 安装器设计 + 历史实现记录
-docs/system-design.md          # 系统设计详解（磁盘/内存/网络/桌面/监控/密钥/DMS/SSH）
+docs/system-design.md          # 系统设计详解（磁盘/内存/网络/桌面/监控/密钥/Noctalia/SSH）
 docs/user-environment.md       # 用户环境与真机详解（pi/zsh/mihomo/启动主题）
 ```
 
@@ -186,15 +186,17 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
   `systemd-oomd` 按 PSI 接管用户 slice。没有磁盘 swap，不支持休眠。
 - **网络**：NetworkManager + 防火墙；EasyTier mesh（`easytier0`）+ mihomo TUN
   （代理 `127.0.0.1:7890`），`checkReversePath = "loose"` 供 TUN/mesh 回包。
-- **桌面**：niri + Dux Shell/Greeter；fcitx5 + rime-wanxiang（万象拼音）；
-  Maple Mono NF CN + Noto CJK；adw-gtk3-dark + Papirus-Dark。
+- **桌面**：niri + Noctalia v5 / Noctalia Greeter；fcitx5 + rime-wanxiang（万象拼音）；
+  Maple Mono NF CN + Noto CJK；adw-gtk3-dark + Papirus-Dark；Qt 用 adwaita-dark。
 - **监控**：暂未启用。之前用的 [Lantel](https://github.com/zhiying-326/lantel)
   （独立仓库）已从本仓移除，需要时重新加回 flake input + `profiles/lantel*.nix`。
 - **密钥**：agenix 两把身份 key（base 解 GitHub token / mesh 解
   mihomo、EasyTier），明文不进 Nix store；AI key 统一放 gnome-keyring。
 - **SSH**：只在 `easytier0` 放行 22，仅 `wzy` 密钥登录，root 禁止 SSH。
-- **Nix 与 DMS 分工**：DMS 运行时管理主题/布局类配置，Nix 管基础配置与首次
-  种子；种子只在目标文件缺失或为空时写入，不覆盖 GUI 修改。
+- **Nix 与 Noctalia 分工**：`home/wzy/noctalia.nix` 声明式生成只读的
+  `~/.config/noctalia/config.toml`（构建时校验），Noctalia 设置页改动写到
+  `~/.local/state/noctalia/settings.toml`（优先级更高，不覆盖声明式文件）；
+  niri 按键/布局/输入/窗口规则、kitty 主题、GTK/Qt 外观都由 Nix 静态声明。
 
 ## 安装器（Loom）
 
@@ -225,8 +227,8 @@ Loom（Rust/ratatui，当前 0.7.5）是唯一的交互安装前端，前后端�
   mmx-cli 走 fnm/npm；Node/Rust 工具链由 fnm/rustup 管理。
 - **zsh**：home-manager 管插件（fzf/zoxide/starship/eza…），历史 50000 条。
 - **mihomo**：TUN 模式，配置加密（agenix），geodata 走 jsDelivr 镜像自动更新。
-- **桌面/迁移对照**：Neovim/kitty/fcitx5 基础配置由 Nix 管，DMS 生成的运行时
-  文件（主题/布局）不被 switch 覆盖；Rime 用万象拼音（取代 rime-ice）。
+- **桌面/迁移对照**：Neovim/kitty/fcitx5/Noctalia 配置由 Nix 管（kitty 静态
+  Catppuccin 主题，Neovim base46-catppuccin）；Rime 用万象拼音（取代 rime-ice）。
 
 ## 真机
 
@@ -260,5 +262,6 @@ CachyOS BORE + zen4，Limine generation 子菜单可切 LTS。硬件支持明细
   指向 Windows ESP 的 `bootmgfw.efi`。
 - 迁移 Rime 用户词典/配置：Arch 的 `~/.local/share/fcitx5/rime` 中的
   `*.userdb`、`sync/` 等可复制到新系统同一路径。
-- 检查 DMS 种子中的城市（天气）、电池阈值、图标主题是否符合预期；可随时
-  在 DMS 设置里修改。
+- 检查 Noctalia 的天气位置、主题、顶栏组件是否符合预期；可在 Noctalia 设置
+  里修改（写入 `~/.local/state/noctalia/settings.toml`，需要固化时抄回
+  `home/wzy/noctalia.nix`）。

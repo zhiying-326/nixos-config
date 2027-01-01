@@ -7,21 +7,11 @@ require('base46').setup({
   set_background = true, -- 按主题自动设 vim.o.background（自己别设，会打架）
 })
 
--- ── ② 配色方案：优先用 DMS 动态主题，没有就退回内置主题 ──
-local cfg = vim.fn.stdpath('config')                    -- = ~/.config/nvim
-local xdg = vim.env.XDG_CONFIG_HOME
-if not xdg or xdg == '' then
-  xdg = vim.fs.joinpath(vim.env.HOME, '.config')
-end
--- dms.lua 还依赖桌面环境的 settings.json，缺了它 colors/dms.lua 会
--- 报错后直接 return（不抛异常），所以两个文件都在才敢用 dms
-local has_dms = vim.fn.filereadable(cfg .. '/colors/dms.lua') == 1
-  and vim.fn.filereadable(vim.fs.joinpath(xdg, 'dms', 'settings.json')) == 1
-local has_dms_lualine = vim.fn.filereadable(cfg .. '/lua/lualine/themes/dms.lua') == 1
-
-local scheme = has_dms and 'dms' or 'base46-gruvchad'
+-- ── ② 配色方案：静态 Catppuccin（与 Noctalia 主题一致） ──
+-- 主题由 base46 内置提供，不依赖桌面环境运行时生成文件。
+local scheme = 'base46-catppuccin'
 if not pcall(vim.cmd.colorscheme, scheme) then
-  vim.cmd.colorscheme('base46-catppuccin')  -- dms 加载失败（如 base46 版本不对）也兜底
+  vim.cmd.colorscheme('base46-gruvchad')
 end
 -- 内置主题随便换，:colorscheme base46-<Tab> 可补全。常用的：
 --   base46-gruvchad   base46-chadracula   base46-tokyonight
@@ -29,11 +19,8 @@ end
 --   base46-rosepine   base46-gruvbox       base46-nord
 
 -- ── ③ lualine：状态栏 ───────────────────────────────────
--- lualine 主题名跟随实际加载成功的配色：dms 需要动态主题文件；
--- base46 的内置主题都有同名 lualine 主题，直接复用 colors_name 即可。
-local lualine_theme = (has_dms_lualine and vim.g.colors_name == 'dms') and 'dms'
-  or (vim.g.colors_name ~= 'dms' and vim.g.colors_name)
-  or 'base46-catppuccin'
+-- lualine 主题名跟随实际加载成功的配色；base46 内置主题都有同名主题。
+local lualine_theme = vim.g.colors_name or 'base46-catppuccin'
 
 require('lualine').setup({
   options = {

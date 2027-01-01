@@ -3,8 +3,7 @@ let
   seed = import ./lib/seed.nix { inherit pkgs; };
 in
 {
-  # 迁移 Arch 上的 Neovim 配置。
-  # colors/dms.lua 与 lua/lualine/themes/dms.lua 由 DMS 动态生成，不在此管理。
+  # 迁移 Arch 上的 Neovim 配置；主题使用 base46 内置 Catppuccin（静态）。
   # treesitter parser 不由 Nix 管理：plugins.lua 首次启动时自动编译安装。
   xdg.configFile = {
     "nvim/init.lua".source = ./files/nvim/init.lua;

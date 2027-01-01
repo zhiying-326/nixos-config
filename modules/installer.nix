@@ -24,7 +24,7 @@ in
         "headless"
       ];
       default = "desktop";
-      description = "安装配置档：desktop 加载 profiles/desktop.nix（niri/Dux/输入法）；headless 只装 CLI/运维基础。";
+      description = "安装配置档：desktop 加载 profiles/desktop.nix（niri/Noctalia/输入法）；headless 只装 CLI/运维基础。";
     };
 
     mesh = lib.mkOption {

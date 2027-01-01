@@ -1,13 +1,8 @@
-// niri 基础配置（由 Nix 管理，只读）。
+// niri 配置（由 Nix 管理，只读）。
 //
-// 职责划分：
-//   - 本文件：会话行为、布局骨架、动画、应用窗口规则，以及首次登录时的兜底默认值。
-//   - Dux Shell (DMS)：运行时生成 ~/.config/niri/dms/*.kdl，在文件末尾 include。
-//     按键、主题色、focus-ring/border 宽度、gaps、圆角、光标、鼠标/触摸板、
-//     输出（显示器）等均由 DMS 设置页管理，同名设置以 DMS 生成的为准。
-//
-// 因此本文件刻意不写主题色和按键 binds，避免与 DMS 冲突；
-// 标注「兜底」的值只在 DMS 尚未生成配置时（如首次登录的一瞬间）生效。
+// 桌面 shell 为 Noctalia v5：状态栏、启动器、控制中心、通知、锁屏、剪贴板、
+// 截图、壁纸与主题都由 Noctalia 提供；全局快捷键通过 `noctalia msg ...`
+// 调用它的 IPC。这里不再 include 任何运行时生成的 dms/*.kdl。
 
 // ---------------------------------------------------------------------------
 // 输入设备
@@ -20,23 +15,18 @@ input {
         numlock
     }
 
-    // 兜底：鼠标/触摸板由 dms/input.kdl 覆盖（DMS 设置页管理）。
     mouse {
         accel-speed 0.0
     }
 
     touchpad {
         tap
-        // 兜底：明确打开 tap-and-drag（DMS 默认也是 true）
         drag true
         natural-scroll
         dwt
         accel-speed 0.0
-        // 兜底：DMS 的 touchpadClickMethod 默认为 "default"（不写 click-method），
-        // 而 libinput 对 clickpad 默认 button-areas——底部 8.5mm 软件按键区里的
-        // 手指在移动超过 5mm 前不参与手势计数，三指手势会被当成两指。
-        // 固定 clickfinger 后底部区域不再有"死区"，底部手指从落指起就参与手势。
         click-method "clickfinger"
+        scroll-method "two-finger"
     }
 }
 
@@ -48,14 +38,13 @@ gestures {
 
 // ---------------------------------------------------------------------------
 // 布局
-// 颜色由 dms/colors.kdl 覆盖；gaps 和 focus-ring/border 宽度由 dms/layout.kdl
-// 覆盖；全局圆角规则也由 DMS 生成。这里只保留布局骨架和兜底值。
+// 颜色为 Catppuccin Macchiato（与 Noctalia 主题一致）。
+// 壁纸由 Noctalia 绘制，niri 背景保持透明。
 // ---------------------------------------------------------------------------
 layout {
-    // 壁纸由 DMS 的 wallpaper 层绘制，niri 背景保持透明。
     background-color "transparent"
 
-    gaps 4 // 兜底
+    gaps 4
     center-focused-column "never"
 
     preset-column-widths {
@@ -66,24 +55,46 @@ layout {
 
     default-column-width { proportion 0.5; }
 
-    // 兜底：宽度与颜色均由 DMS 覆盖（宽度见 DMS 的 niriLayoutBorderSize）。
     focus-ring {
         width 1
+        active-color   "#f5bde6"
+        inactive-color "#6e738d"
+        urgent-color   "#ed8796"
     }
 
     border {
         width 1
+        active-color   "#f5bde6"
+        inactive-color "#6e738d"
+        urgent-color   "#ed8796"
     }
 
-    // 阴影几何参数归本文件管；颜色由 dms/colors.kdl 覆盖。
     shadow {
+        color "#00000070"
         softness 30
         spread 5
         offset x=0 y=5
     }
+
+    tab-indicator {
+        active-color   "#f5bde6"
+        inactive-color "#6e738d"
+        urgent-color   "#ed8796"
+    }
+
+    insert-hint {
+        color "#f5bde680"
+    }
 }
 
-// 兜底：光标主题/大小由 dms/cursor.kdl 覆盖（DMS 还会附加 hide-when-typing 等）。
+// 所有窗口统一圆角并裁剪内容。
+window-rule {
+    geometry-corner-radius 16
+    clip-to-geometry true
+    tiled-state true
+    draw-border-with-background false
+}
+
 cursor {
     xcursor-theme "Adwaita"
     xcursor-size 24
@@ -111,7 +122,7 @@ config-notification {
     disable-failed
 }
 
-// Dux Shell 本体由 dms.service 启动，这里只补 Xwayland 支持。
+// Xwayland 支持（Noctalia 由 niri.service 对应的 systemd 用户服务启动）。
 spawn-at-startup "xwayland-satellite"
 
 overview {
@@ -120,14 +131,14 @@ overview {
     }
 }
 
-// DMS 主壁纸层使用 quickshell 默认 namespace；放进 backdrop 后
-// overview 背景显示壁纸（与 Arch 一致）。模糊壁纸层另见 dms/wpblur.kdl。
+// Noctalia 的模糊壁纸 backdrop 放进 niri overview 背景。
+// 对应 Noctalia 配置中的 [backdrop] enabled = true。
 layer-rule {
-    match namespace="^quickshell$"
+    match namespace="^noctalia-backdrop"
     place-within-backdrop true
 }
 
-// 部分应用（经 DMS 启动器激活）携带过期的 activation serial，放宽校验。
+// 部分应用（经 Noctalia 启动器激活）携带过期的 activation serial，放宽校验。
 debug {
     honor-xdg-activation-with-invalid-serial
 }
@@ -170,10 +181,6 @@ animations {
 
 // ---------------------------------------------------------------------------
 // 应用窗口规则
-// 注意：
-//   - DMS 自身的窗口规则（浮动、不透明、xray）由 DMS 自动生成，不在此重复。
-//   - 用户在 DMS 窗口规则页添加的规则生成在 dms/windowrules.kdl，
-//     晚于本文件 include，同名属性以 DMS 为准。
 // ---------------------------------------------------------------------------
 
 // 系统设置类工具：固定半屏宽度，不平铺悬浮。
@@ -193,7 +200,15 @@ window-rule {
     open-floating true
 }
 
-// 常用应用的初始状态（可被 DMS 窗口规则页覆盖）。
+// Noctalia 设置窗口默认悬浮，尺寸按上游推荐。
+window-rule {
+    match app-id=r#"^dev\.noctalia\.Noctalia$"#
+    open-floating true
+    default-column-width { fixed 1080; }
+    default-window-height { fixed 920; }
+}
+
+// 常用应用的初始状态。
 window-rule {
     match app-id=r#"^chromium$"#
     open-maximized true
@@ -210,30 +225,261 @@ window-rule {
 }
 
 // ---------------------------------------------------------------------------
-// Alt+Tab 切换最近窗口
-// 高亮颜色/圆角由 dms/colors.kdl、dms/alttab.kdl 覆盖，这里只定义按键。
+// 按键绑定
+// 桌面 shell 相关操作走 Noctalia IPC（noctalia msg ...）。
 // ---------------------------------------------------------------------------
-recent-windows {
-    binds {
-        Alt+Tab         { next-window scope="output"; }
-        Alt+Shift+Tab   { previous-window scope="output"; }
-        Alt+grave       { next-window filter="app-id"; }
-        Alt+Shift+grave { previous-window filter="app-id"; }
-    }
-}
+binds {
+    // === System & Overview ===
+    Mod+O repeat=false { toggle-overview; }
+    Mod+Tab repeat=false { toggle-overview; }
+    Mod+Shift+Slash hotkey-overlay-title="Keyboard Shortcuts" { show-hotkey-overlay; }
 
-// ---------------------------------------------------------------------------
-// DMS 运行时生成的内容（同名设置覆盖上面的兜底值）
-// 这些文件由 Dux Shell 写入 ~/.config/niri/dms/，Nix 只在首次登录时种下按键。
-// 不在此处定义 binds，避免与 DMS 的按键页冲突。
-// ---------------------------------------------------------------------------
-include optional=true "dms/binds-next.kdl"
-include optional=true "dms/binds.kdl"
-include optional=true "dms/colors.kdl"
-include optional=true "dms/layout.kdl"
-include optional=true "dms/alttab.kdl"
-include optional=true "dms/cursor.kdl"
-include optional=true "dms/input.kdl"
-include optional=true "dms/outputs.kdl"
-include optional=true "dms/windowrules.kdl"
-include optional=true "dms/wpblur.kdl"
+    // === Applications & Noctalia ===
+    Mod+T hotkey-overlay-title="Open Terminal" { spawn "kitty"; }
+    Mod+Return hotkey-overlay-title="Open Terminal" { spawn "kitty"; }
+    Mod+Space hotkey-overlay-title="Application Launcher" {
+        spawn "noctalia" "msg" "panel-toggle" "launcher";
+    }
+    Mod+V hotkey-overlay-title="Clipboard Manager" {
+        spawn "noctalia" "msg" "panel-toggle" "clipboard";
+    }
+    Mod+M hotkey-overlay-title="Media" {
+        spawn "noctalia" "msg" "panel-toggle" "control-center" "media";
+    }
+    Mod+X hotkey-overlay-title="Power Menu" {
+        spawn "noctalia" "msg" "panel-toggle" "session";
+    }
+    Mod+A hotkey-overlay-title="Control Center" {
+        spawn "noctalia" "msg" "panel-toggle" "control-center";
+    }
+    Mod+Shift+C hotkey-overlay-title="Color Picker" {
+        spawn "noctalia" "msg" "color-pick";
+    }
+    Mod+Alt+N hotkey-overlay-title="Night Light" {
+        spawn "noctalia" "msg" "nightlight-toggle";
+    }
+    Mod+Alt+I hotkey-overlay-title="Caffeine" {
+        spawn "noctalia" "msg" "caffeine-toggle";
+    }
+    Mod+Comma hotkey-overlay-title="Noctalia Settings" {
+        spawn "noctalia" "msg" "settings-toggle";
+    }
+    Mod+Y hotkey-overlay-title="Browse Wallpapers" {
+        spawn "noctalia" "msg" "panel-toggle" "wallpaper";
+    }
+    Mod+Ctrl+N hotkey-overlay-title="Notification Center" {
+        spawn "noctalia" "msg" "panel-toggle" "control-center" "notifications";
+    }
+
+    // === Security ===
+    Mod+Alt+L hotkey-overlay-title="Lock Screen" {
+        spawn "noctalia" "msg" "session" "lock";
+    }
+    Mod+Shift+E { quit; }
+    Ctrl+Alt+Delete hotkey-overlay-title="Task Manager" {
+        spawn "kitty" "btop";
+    }
+    Ctrl+Alt+M hotkey-overlay-title="Task Manager" {
+        spawn "kitty" "btop";
+    }
+
+    // === Audio Controls ===
+    XF86AudioRaiseVolume allow-when-locked=true {
+        spawn "noctalia" "msg" "volume-up";
+    }
+    XF86AudioLowerVolume allow-when-locked=true {
+        spawn "noctalia" "msg" "volume-down";
+    }
+    XF86AudioMute allow-when-locked=true {
+        spawn "noctalia" "msg" "volume-mute";
+    }
+    XF86AudioMicMute allow-when-locked=true {
+        spawn "noctalia" "msg" "mic-mute";
+    }
+    XF86AudioPause allow-when-locked=true {
+        spawn "noctalia" "msg" "media" "toggle";
+    }
+    XF86AudioPlay allow-when-locked=true {
+        spawn "noctalia" "msg" "media" "toggle";
+    }
+    XF86AudioPrev allow-when-locked=true {
+        spawn "noctalia" "msg" "media" "previous";
+    }
+    XF86AudioNext allow-when-locked=true {
+        spawn "noctalia" "msg" "media" "next";
+    }
+    Ctrl+XF86AudioRaiseVolume allow-when-locked=true {
+        spawn "noctalia" "msg" "media" "volume-up" "3";
+    }
+    Ctrl+XF86AudioLowerVolume allow-when-locked=true {
+        spawn "noctalia" "msg" "media" "volume-down" "3";
+    }
+
+    // === Brightness Controls ===
+    XF86MonBrightnessUp allow-when-locked=true {
+        spawn "noctalia" "msg" "brightness-up";
+    }
+    XF86MonBrightnessDown allow-when-locked=true {
+        spawn "noctalia" "msg" "brightness-down";
+    }
+
+    // === Input ===
+    XF86TouchpadToggle allow-when-locked=true repeat=false {
+        spawn "niri" "msg" "action" "toggle-touchpad";
+    }
+
+    // === Window Management ===
+    Mod+Q repeat=false { close-window; }
+    Alt+F4 repeat=false { close-window; }
+    Mod+F { maximize-column; }
+    Mod+Shift+F { fullscreen-window; }
+    Mod+Shift+T { toggle-window-floating; }
+    Mod+Shift+V { switch-focus-between-floating-and-tiling; }
+    Mod+W { toggle-column-tabbed-display; }
+
+    // === Focus Navigation ===
+    Mod+Left  { focus-column-left; }
+    Mod+Down  { focus-window-down; }
+    Mod+Up    { focus-window-up; }
+    Mod+Right { focus-column-right; }
+    Mod+H     { focus-column-left; }
+    Mod+J     { focus-window-down; }
+    Mod+K     { focus-window-up; }
+    Mod+L     { focus-column-right; }
+
+    // === Window Movement ===
+    Mod+Shift+Left  { move-column-left; }
+    Mod+Shift+Down  { move-window-down; }
+    Mod+Shift+Up    { move-window-up; }
+    Mod+Shift+Right { move-column-right; }
+    Mod+Shift+H     { move-column-left; }
+    Mod+Shift+J     { move-window-down; }
+    Mod+Shift+K     { move-window-up; }
+    Mod+Shift+L     { move-column-right; }
+
+    // === Column Navigation ===
+    Mod+Home { focus-column-first; }
+    Mod+End  { focus-column-last; }
+    Mod+Ctrl+Home { move-column-to-first; }
+    Mod+Ctrl+End  { move-column-to-last; }
+
+    // === Monitor Navigation ===
+    Mod+Ctrl+Left  { focus-monitor-left; }
+    //Mod+Ctrl+Down  { focus-monitor-down; }
+    //Mod+Ctrl+Up    { focus-monitor-up; }
+    Mod+Ctrl+Right { focus-monitor-right; }
+    Mod+Ctrl+H     { focus-monitor-left; }
+    Mod+Ctrl+J     { focus-monitor-down; }
+    Mod+Ctrl+K     { focus-monitor-up; }
+    Mod+Ctrl+L     { focus-monitor-right; }
+
+    // === Move to Monitor ===
+    Mod+Shift+Ctrl+Left  { move-column-to-monitor-left; }
+    Mod+Shift+Ctrl+Down  { move-column-to-monitor-down; }
+    Mod+Shift+Ctrl+Up    { move-column-to-monitor-up; }
+    Mod+Shift+Ctrl+Right { move-column-to-monitor-right; }
+    Mod+Shift+Ctrl+H     { move-column-to-monitor-left; }
+    Mod+Shift+Ctrl+J     { move-column-to-monitor-down; }
+    Mod+Shift+Ctrl+K     { move-column-to-monitor-up; }
+    Mod+Shift+Ctrl+L     { move-column-to-monitor-right; }
+
+    // === Workspace Navigation ===
+    Mod+Page_Down      { focus-workspace-down; }
+    Mod+Page_Up        { focus-workspace-up; }
+    Mod+U              { focus-workspace-down; }
+    Mod+I              { focus-workspace-up; }
+    Mod+Ctrl+Down { move-column-to-workspace-down; }
+    Mod+Ctrl+Up   { move-column-to-workspace-up; }
+    Mod+Ctrl+U         { move-column-to-workspace-down; }
+    Mod+Ctrl+I         { move-column-to-workspace-up; }
+
+    // === Move Workspaces ===
+    Mod+Shift+Page_Down { move-workspace-down; }
+    Mod+Shift+Page_Up   { move-workspace-up; }
+    Mod+Shift+U         { move-workspace-down; }
+    Mod+Shift+I         { move-workspace-up; }
+
+    // === Mouse Wheel Navigation ===
+    Mod+WheelScrollDown      cooldown-ms=150 { focus-workspace-down; }
+    Mod+WheelScrollUp        cooldown-ms=150 { focus-workspace-up; }
+    Mod+Ctrl+WheelScrollDown cooldown-ms=150 { move-column-to-workspace-down; }
+    Mod+Ctrl+WheelScrollUp   cooldown-ms=150 { move-column-to-workspace-up; }
+
+    Mod+WheelScrollRight      { focus-column-right; }
+    Mod+WheelScrollLeft       { focus-column-left; }
+    Mod+Ctrl+WheelScrollRight { move-column-right; }
+    Mod+Ctrl+WheelScrollLeft  { move-column-left; }
+
+    Mod+Shift+WheelScrollDown      { focus-column-right; }
+    Mod+Shift+WheelScrollUp        { focus-column-left; }
+    Mod+Ctrl+Shift+WheelScrollDown { move-column-right; }
+    Mod+Ctrl+Shift+WheelScrollUp   { move-column-left; }
+
+    // === Numbered Workspaces ===
+    Mod+1 { focus-workspace 1; }
+    Mod+2 { focus-workspace 2; }
+    Mod+3 { focus-workspace 3; }
+    Mod+4 { focus-workspace 4; }
+    Mod+5 { focus-workspace 5; }
+    Mod+6 { focus-workspace 6; }
+    Mod+7 { focus-workspace 7; }
+    Mod+8 { focus-workspace 8; }
+    Mod+9 { focus-workspace 9; }
+
+    // === Move to Numbered Workspaces ===
+    Mod+Shift+1 { move-column-to-workspace 1; }
+    Mod+Shift+2 { move-column-to-workspace 2; }
+    Mod+Shift+3 { move-column-to-workspace 3; }
+    Mod+Shift+4 { move-column-to-workspace 4; }
+    Mod+Shift+5 { move-column-to-workspace 5; }
+    Mod+Shift+6 { move-column-to-workspace 6; }
+    Mod+Shift+7 { move-column-to-workspace 7; }
+    Mod+Shift+8 { move-column-to-workspace 8; }
+    Mod+Shift+9 { move-column-to-workspace 9; }
+
+    // === Column Management ===
+    Mod+BracketLeft  { consume-or-expel-window-left; }
+    Mod+BracketRight { consume-or-expel-window-right; }
+    Mod+Period { expel-window-from-column; }
+
+    // === Sizing & Layout ===
+    Mod+R { switch-preset-column-width; }
+    Mod+Shift+R { switch-preset-window-height; }
+    Mod+Ctrl+R { reset-window-height; }
+    Mod+Ctrl+F { expand-column-to-available-width; }
+    Mod+C { center-column; }
+    Mod+Ctrl+C { center-visible-columns; }
+
+    // === Manual Sizing ===
+    Mod+Minus { set-column-width "-10%"; }
+    Mod+Equal { set-column-width "+10%"; }
+    Mod+Shift+Minus { set-window-height "-10%"; }
+    Mod+Shift+Equal { set-window-height "+10%"; }
+
+    // === Screenshots (Noctalia) ===
+    XF86Launch1 hotkey-overlay-title="Screenshot: Region" {
+        spawn "noctalia" "msg" "screenshot-region";
+    }
+    Ctrl+XF86Launch1 hotkey-overlay-title="Screenshot: Full Screen" {
+        spawn "noctalia" "msg" "screenshot-fullscreen";
+    }
+    Alt+XF86Launch1 hotkey-overlay-title="Screenshot: Window" {
+        spawn "noctalia" "msg" "screenshot-window";
+    }
+    Print hotkey-overlay-title="Screenshot: Region" {
+        spawn "noctalia" "msg" "screenshot-region";
+    }
+    Ctrl+Print hotkey-overlay-title="Screenshot: Full Screen" {
+        spawn "noctalia" "msg" "screenshot-fullscreen";
+    }
+    Alt+Print hotkey-overlay-title="Screenshot: Window" {
+        spawn "noctalia" "msg" "screenshot-window";
+    }
+    Shift+Print hotkey-overlay-title="Screenshot: Annotate" {
+        spawn "noctalia" "msg" "screenshot-annotate";
+    }
+
+    // === System Controls ===
+    Mod+Escape allow-inhibiting=false { toggle-keyboard-shortcuts-inhibit; }
+    Mod+Shift+P { power-off-monitors; }
+}

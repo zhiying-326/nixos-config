@@ -1,5 +1,5 @@
 {
-  description = "Generic NixOS configuration aligned with the Arch setup (niri + Dux Shell)";
+  description = "Generic NixOS configuration (niri + Noctalia desktop)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

@@ -46,18 +46,20 @@
 
 ## 桌面
 
-- niri 作为 Wayland 合成器；Dux Shell 提供状态栏、启动器、通知、锁屏、
-  截图和电源菜单；Dux Greeter 负责图形登录；Dux Files/Calendar/Search/GOP
-  为日常应用。
-- XDG portal 的文件选择器指向 Dux Files；GNOME Keyring 由 login PAM 自动
-  解锁（greetd 的 PAM 栈 `include login`，故继承 login 的 keyring 规则）；
-  xwayland-satellite 提供 XWayland。
+- niri 作为 Wayland 合成器；Noctalia v5（原生 C++/OpenGL ES，nixpkgs 的
+  `programs.noctalia`）提供状态栏、启动器、控制中心、通知、锁屏、剪贴板、
+  截图和 OSD；Noctalia Greeter 负责图形登录。
+- 文件管理器用 Nautilus，日历用 GNOME Calendar，归档用 File Roller；
+  XDG portal 的 FileChooser 走 niri 默认的 gnome/Nautilus 后端，Secret 走
+  gnome-keyring。GNOME Keyring 由 login PAM 自动解锁（greetd 的 PAM 栈
+  `include login` 继承 login 的 keyring 规则，Noctalia 锁屏也使用 login
+  PAM 服务）；xwayland-satellite 提供 XWayland。
 - 输入法：fcitx5 + rime-wanxiang（万象拼音）。语法模型
   `wanxiang-lts-zh-hans.gram` 由 `modules/desktop.nix` 固定哈希下载；上游
   更新 LTS 后构建会报 hash 不匹配，用
   `nix store prefetch-file --json <url>` 重新取哈希更新即可。
 - 字体：Maple Mono NF CN + Noto CJK；GTK 用 adw-gtk3-dark + Papirus-Dark，
-  Qt 用 `qtengine`。
+  Qt 由 Home Manager 的 `qt` 模块使用 adwaita-dark（`QT_QPA_PLATFORMTHEME=adwaita`）。
 
 ## 监控（已停用）
 
@@ -86,39 +88,41 @@ git 历史（提交 `38f84ea` 之前）恢复：
 - AI key 不入仓库：pi 用 `!secret-tool lookup provider <name>` 从
   gnome-keyring 动态读取（claude-code 已移除）；统一用 `secret-tool` 管理。
 
-## Nix 与 DMS 的分工
+## Nix 与 Noctalia 的分工
 
-**DMS 运行时管理（`switch` 和重启不会覆盖）：**
+**Nix 声明（只读，进 store）：**
 
-- `~/.config/dms/settings.json`、`~/.local/state/dms/session.json`
-- `~/.config/niri/dms/*.kdl`（颜色、布局、输入、窗口规则、按键）
-- `~/.config/kitty/dank-theme.conf`、`dank-tabs.conf`
-- `~/.config/nvim/colors/dms.lua`、`~/.config/nvim/lua/lualine/themes/dms.lua`
-- `~/.config/qtengine/config.json`、`~/.config/gtk-4.0/gtk.css`
-- `~/.local/share/fcitx5/themes/dms/*`
+- `home/wzy/noctalia.nix` → `~/.config/noctalia/config.toml`
+  （主题 Catppuccin 深色、顶栏布局、壁纸 backdrop、锁屏、空闲策略等）；
+  Home Manager 构建时调用 `noctalia config validate` 校验。
+- `home/wzy/files/niri/config.kdl`：niri 的输入设备、布局/配色、动画、
+  窗口规则、全部按键（shell 操作调用 `noctalia msg ...` IPC）。
+- `home/wzy/files/kitty/kitty.conf` + `theme.conf`：静态 Catppuccin Macchiato
+  配色，不再 include 运行时生成的主题文件。
+- `home/wzy/files/nvim/`：Neovim 配置与 `nvim-pack-lock.json` 种子；主题使用
+  base46 内置 `base46-catppuccin`。
+- `home/wzy/fcitx5.nix`：fcitx5 的 profile/config/classicui 种子（GUI 仍可
+  回写；主题为内置 `default`）。
+- 系统包、字体、环境变量（`TERMINAL=kitty`、`BROWSER=chromium`）、
+  GTK（adw-gtk3-dark + Papirus-Dark）与 Qt（adwaita-dark）。
 
-**Nix 管理（改动需要 rebuild）：**
+**Noctalia 运行时状态（不进仓库）：**
 
-- 基础 niri `config.kdl`、`kitty.conf`、Neovim 的 `init.lua` / `lua/config/*`
-- fcitx5 的 `config` / `profile` / `conf/classicui.conf`
-  （字体 `Noto Sans CJK SC 11`、左 Shift 切换、Theme=dms）
-- DMS 首次种子：`files/dms/*.json`、`files/niri/dms-binds.kdl`、kitty 主题种子
-- 系统包、字体、环境变量（`TERMINAL=kitty`、`BROWSER=chromium`、
-  `QT_QPA_PLATFORMTHEME=qtengine`）
+- `~/.local/state/noctalia/settings.toml`：Noctalia 设置界面/IPC 写入的
+  覆盖层，优先级高于 Nix 声明的 `config.toml`；想固化就抄回
+  `home/wzy/noctalia.nix`，或删除该键恢复声明值。
+- `~/.local/state/noctalia/state.toml`、剪贴板/日历缓存、壁纸收藏等运行时
+  数据。
+- `~/.local/state/dms/`、`~/.config/dms/`、`~/.config/niri/dms/`、
+  `~/.config/kitty/dank-*.conf`、`~/.config/nvim/colors/dms.lua`、
+  `~/.config/qtengine/`、`~/.local/share/fcitx5/themes/dms/` 等是 DMS 时代
+  的残留，切换后不再使用，可在验证 Noctalia 正常后删除。
 
-**首次种子规则：**
+**首次种子规则（仍由 `home/wzy/lib/seed.nix` 管理）：**
 
-- 仅当目标文件不存在或为空时才写入种子；已有文件（包括 GUI 修改）不会被覆盖。
+- fcitx5 偏好、herdr 配置、pi auth.json、Neovim pack lock 等只有目标文件
+  不存在或为空时才写入种子；已有内容（包括 GUI/应用修改）不会被覆盖。
 - 想恢复某项的种子：删除对应的运行时文件，再重新激活/登录。
-- 想从零开始：删除 `~/.config/dms/settings.json`，下次登录会重新种下
-  `files/dms/settings.json`。
-
-种子中的 DMS 设置来自 Arch 配置，包含 Papirus 图标、天气位置和粉色动态
-主题；另外固化了光标隐藏、OSD 百分比、通知历史 100 条/14 天、锁屏、Num
-Lock、启动器 `terminalOverride=kitty`、剪贴板历史 100 条/30 天等偏好。
-需要调整直接在 DMS 设置里改。`screenshotAnnotate` 需要 DMS 2.2+，当前
-nixpkgs 的 DMS 2.1.2 不支持，因此没有写入。本机 EC 未暴露
-`charge_control_end_threshold`，电池充电上限在 wujie 上不会生效。
 
 ## SSH 与账户
 
