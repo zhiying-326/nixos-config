@@ -34,11 +34,14 @@
 - 已删除 `vscode`（及 `home/wzy/vscode.nix` 的 argv.json 激活脚本、
   `allowUnfreePackages` 里的 `vscode`），改用 **Winc**
   （<https://github.com/DEEIX-AI/Winc>，GPL-3.0-or-later，Rust + CPUI）。
-- Winc 官方无 Nix 支持，也没有 nixpkgs 包；`home/wzy/winc.nix` 直接解包官方
-  `linux-x64.deb`：autoPatchelf 补 libgcc，X11/Wayland/xkbcommon/fontconfig
-  这些 dlopen 的库用 `appendRunpaths` 写进 RUNPATH，并修正 .desktop 的 Exec。
-- 升级：改 `winc.nix` 里的 `version` + `hash`（`nix store prefetch-file --json <url>`
-  取 hash），再 `nh os switch`。应用内更新写不了 Nix store，不要用。
+- Winc 官方无 Nix 支持，也没有 nixpkgs 包；`home/wzy/winc.nix` 改用官方
+  AppImage（`~/.local/share/winc/Winc.AppImage`，0.4.0 作为首次播种版本），
+  经 NixOS `programs.appimage`（appimage-run + binfmt）解包运行，不依赖
+  FUSE；.desktop / 图标 / MIME 由 Home Manager 声明式安装。
+- 升级：直接用 Winc 应用内更新（签名校验后下载新 AppImage，原子替换
+  `~/.local/share/winc/Winc.AppImage`），不需要改配置、不需要 `nh os switch`。
+  只有删掉本地 AppImage 或换新机器时才会重新播种；想重新播种就删掉该文件再
+  `nh os switch`。不要把 AppImage 放进 Nix store（只读，应用内更新会失败）。
 - 首次启动会走设置页（主题/语言/模块）；字体跟系统 fontconfig 走。
 
 ## pi / herdr / 工具链（仅 desktop profile）
@@ -107,17 +110,25 @@
   `base46-catppuccin`（与 Noctalia 一致），不再依赖桌面环境生成主题文件。
   系统不再安装 vim/gvim，启动器里只有 `nvim.desktop`。
 - **kitty**：新建标签页 `Ctrl+Shift+T`，`Ctrl+T` 留给 zsh/fzf；新建窗口
-  `Ctrl+Shift+N`。niri 26.04 支持 `ext-background-effect`，kitty 的
+  `Ctrl+Shift+N`。Umbriel 支持 `ext-background-effect-v1`，kitty 的
   `background_blur 32` 直接生效。
-- **Qt**：由 Home Manager 的 `qt` 模块声明 `platformTheme = adwaita`、
-  `style = adwaita-dark`；不再安装 `qtengine` 或依赖 DMS 生成的配色。
+- **Qt**：由 Home Manager 的 `qt` 模块生成 `qt6ct/qt6ct.conf`（`QT_QPA_PLATFORMTHEME=qt6ct`
+  由 Umbriel environment 与 HM sessionVariables 设置），配色方案路径指向
+  Noctalia 模板写入的 `qt6ct/colors/noctalia.conf`；不再安装 `qtengine` 或依赖
+  DMS 生成的配色。
 - **图标/GTK**：Nix 安装 `adw-gtk3`、`papirus-icon-theme`、`glib`、
   `gsettings-desktop-schemas`，并把 schema 路径加入 `XDG_DATA_DIRS`；
   Home Manager 声明 GTK 主题 `adw-gtk3-dark`、图标 `Papirus-Dark`。
 - **Noctalia**：`home/wzy/noctalia.nix` 声明式生成只读
   `~/.config/noctalia/config.toml`；设置页改动写入
   `~/.local/state/noctalia/settings.toml`（优先级更高），需要固化时抄回
-  `home/wzy/noctalia.nix` 并 `nh os switch`。
+  `home/wzy/noctalia.nix` 并 `nh os switch`。模板用 `theme.templates.user.*`
+  把 palette 写入各应用可写的片段文件（kitty/GTK/Qt/Umbriel/btop），主配置由
+  HM 模块 include/import，不用模板自带 post_hook；改完可用
+  `noctalia msg templates-apply` 重渲染。
+- **Umbriel**：`home/wzy/umbriel.nix` 经 Home Manager 的 `programs.umbriel`
+  生成只读 `~/.config/umbriel/config.toml`；配置支持热重载，改完
+  `nh os switch` 后在会话里 `umbriel config validate` 检查。
 - **Rime**：`fcitx5-rime` 合并万象拼音（取代 rime-ice），通过
   `~/.local/share/fcitx5/rime/default.custom.yaml`
   （`__include: wanxiang_suggested_default:/`）启用；首次登录后部署。换方案
@@ -143,7 +154,7 @@ BORE 调度 + znver4）；Limine generation 子菜单可切 `CachyOS-LTS`
 （`linuxPackages-cachyos-lts-zen4`，6.18.69-cachyos）。引导为 Limine（Catppuccin
 官方 Macchiato 主题），Plymouth 为 Swiss（Macchiato 重着色），静默启动 +
 generation 回滚（最多 4 代）。Secure Boot 关闭，TPM 2.0 可用。mihomo、
-EasyTier（`easytier0`，10.126.126.4/24）均在运行；niri/Noctalia、PipeWire、摄像头、
+EasyTier（`easytier0`，10.126.126.4/24）均在运行；Umbriel/Noctalia、PipeWire、摄像头、
 传感器正常；zram 约 7.5 GiB。本机 EC 未暴露 `charge_control_end_threshold`，
 电池充电上限不会生效。
 

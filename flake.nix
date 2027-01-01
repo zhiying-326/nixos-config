@@ -1,5 +1,5 @@
 {
-  description = "Generic NixOS configuration (niri + Noctalia desktop)";
+  description = "Generic NixOS configuration (Umbriel + Noctalia desktop)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -27,6 +27,11 @@
     # 不要让它 follows 根 nixpkgs：pinned overlay 需要它自带的 nixpkgs 才能命中缓存。
     nix-cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel/release";
 
+    # Umbriel（Noctalia 官方 Wayland 合成器），随后者自带 NixOS / Home Manager 模块。
+    # 用 cachix 分支（CI 已缓存的提交）；不要 follows nixpkgs，Umbriel 必须用
+    # 自身锁定的 nixpkgs 构建才能命中 noctalia.cachix.org 二进制缓存。
+    umbriel.url = "github:noctalia-dev/umbriel/cachix";
+
     # 监控面板 Lantel 已暂时停用（独立仓库 https://github.com/zhiying-326/lantel）。
   };
 
@@ -38,6 +43,7 @@
       agenix,
       disko,
       nix-cachyos-kernel,
+      umbriel,
       ...
     }:
     let
@@ -60,6 +66,7 @@
             home-manager.nixosModules.home-manager
             agenix.nixosModules.default
             disko.nixosModules.disko
+            umbriel.nixosModules.default
             {
               # pinned overlay 用该 flake 自带的 nixpkgs 构建内核，保证命中二进制缓存。
               nixpkgs.overlays = [ nix-cachyos-kernel.overlays.pinned ];
@@ -74,6 +81,7 @@
               home-manager.useGlobalPkgs = true;
               home-manager.useUserPackages = true;
               home-manager.backupFileExtension = "hm-backup";
+              home-manager.sharedModules = [ umbriel.homeModules.default ];
               home-manager.users.wzy = import ./home/wzy;
             }
             ./modules/installer.nix

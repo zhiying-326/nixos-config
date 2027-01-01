@@ -2,7 +2,7 @@
 
 通用 NixOS 配置：共享系统模块（`modules/`）+ home-manager 用户层
 （`home/wzy/`），机器专属的硬件、磁盘和引导放在 `hosts/<name>/`。
-桌面使用 nixpkgs 原生集成的 niri + Noctalia v5 / Noctalia Greeter。
+桌面使用 Umbriel（Noctalia 官方 Wayland 合成器）+ Noctalia v5 / Noctalia Greeter。
 仓库同时包含交互式安装器 **Loom**（`installer/`）。
 
 当前只有真机 `wujie` 运行 NixOS 27.05 unstable。
@@ -103,7 +103,7 @@ hosts/
   wujie/                       # 真机 host（安装器生成后转入 repo 工作流）
   <hostname>/                  # 安装器生成并提交的配置（settings + profile + hardware-report）
 profiles/
-  desktop.nix                  # niri / Noctalia / 输入法 / 字体 + HM 桌面层
+  desktop.nix                  # Umbriel / Noctalia / 输入法 / 字体 + HM 桌面层
   headless.nix                 # 无桌面 profile（预留无头配置）
   mesh.nix                     # mihomo + EasyTier
   virtualisation.nix           # 可选能力：libvirt / virt-manager（宿主机显式导入）
@@ -130,10 +130,11 @@ secrets/
 home/wzy/                      # home-manager 用户配置
   default.nix                  # core 层：CLI/开发工具
   ai.nix                       # AI 工具层：pi/herdr（仅 desktop profile）
-  desktop.nix                  # 桌面层：niri/kitty/Noctalia/输入法/GTK/mime
+  desktop.nix                  # 桌面层：Umbriel/kitty/Noctalia/输入法/GTK/mime
   packages.nix                 # core 包
   desktop-packages.nix         # 桌面 GUI/媒体包
-  files/                       # niri/kitty/fcitx5/nvim/Noctalia/zsh 等静态配置或种子
+  umbriel.nix                  # Umbriel 配置（HM 模块生成 ~/.config/umbriel/config.toml）
+  files/                       # kitty/fcitx5/nvim/Noctalia/zsh 等静态配置或种子
 docs/install-real-hardware.md  # 真机安装步骤（Loom）与安装后指南
 docs/installer-design.md       # 安装器设计 + 历史实现记录
 docs/system-design.md          # 系统设计详解（磁盘/内存/网络/桌面/监控/密钥/Noctalia/SSH）
@@ -186,8 +187,8 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
   `systemd-oomd` 按 PSI 接管用户 slice。没有磁盘 swap，不支持休眠。
 - **网络**：NetworkManager + 防火墙；EasyTier mesh（`easytier0`）+ mihomo TUN
   （代理 `127.0.0.1:7890`），`checkReversePath = "loose"` 供 TUN/mesh 回包。
-- **桌面**：niri + Noctalia v5 / Noctalia Greeter；fcitx5 + rime-wanxiang（万象拼音）；
-  Maple Mono NF CN + Noto CJK；adw-gtk3-dark + Papirus-Dark；Qt 用 adwaita-dark。
+- **桌面**：Umbriel + Noctalia v5 / Noctalia Greeter；fcitx5 + rime-wanxiang（万象拼音）；
+  Maple Mono NF CN + Noto CJK；adw-gtk3-dark + Papirus-Dark；Qt 用 qt6ct。
 - **监控**：暂未启用。之前用的 [Lantel](https://github.com/zhiying-326/lantel)
   （独立仓库）已从本仓移除，需要时重新加回 flake input + `profiles/lantel*.nix`。
 - **密钥**：agenix 两把身份 key（base 解 GitHub token / mesh 解
@@ -196,7 +197,10 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 - **Nix 与 Noctalia 分工**：`home/wzy/noctalia.nix` 声明式生成只读的
   `~/.config/noctalia/config.toml`（构建时校验），Noctalia 设置页改动写到
   `~/.local/state/noctalia/settings.toml`（优先级更高，不覆盖声明式文件）；
-  niri 按键/布局/输入/窗口规则、kitty 主题、GTK/Qt 外观都由 Nix 静态声明。
+  Umbriel 按键/布局/输入/窗口规则由 `home/wzy/umbriel.nix` 经 HM 模块声明。
+  Noctalia 模板只把当前 palette 渲染成可写片段（kitty/GTK/Qt/Umbriel/btop），
+  主配置仍由 HM 模块声明并 include/import，不用模板自带的 post_hook 改写
+  只读的 Nix 管理文件；单独片段可用 `noctalia msg templates-apply` 重渲染。
 
 ## 安装器（Loom）
 

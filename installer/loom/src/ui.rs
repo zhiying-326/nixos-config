@@ -144,7 +144,7 @@ fn render_body(frame: &mut Frame, area: Rect, app: &App) {
             "Install the desktop environment?",
             app.answers.desktop,
             [
-                "Desktop: niri + Noctalia + input method + GUI apps.",
+                "Desktop: Umbriel + Noctalia + input method + GUI apps.",
                 "Headless: CLI/ops base only; no graphical session.",
             ],
         ),

@@ -83,6 +83,26 @@
   time.timeZone = "Asia/Shanghai";
   time.hardwareClockInLocalTime = false;
 
+  # 时间同步用 chrony（模块会自动 mkForce 关闭 systemd-timesyncd）。
+  # 只用国内 NTP 服务器：阿里云 + 腾讯云（不用 cn.pool.ntp.org，它的
+  # 轮询结果会混入境外 anycast 节点）。
+  # 双系统时间约定（未来同机装 Windows）：Linux 保持 RTC=UTC
+  # （time.hardwareClockInLocalTime=false，模块生成 rtconutc）；Windows 安装后
+  # 需在管理员 PowerShell 设置 RealTimeIsUniversal=1，让 Windows 也按 UTC
+  # 读写 RTC（系统里仍显示本地时区时间）。
+  # 用 rtcsync（内核每 11 分钟把系统时间写回 RTC）而不是 rtcfile/
+  # rtcautotrim：RTC 定期写回对双系统更可靠，同时避免 chronyd 长期占用
+  # /dev/rtc 导致 timedatectl 的 RTC time 显示 n/a。
+  services.chrony = {
+    enable = true;
+    servers = [
+      "ntp.aliyun.com"
+      "ntp.tencent.com"
+    ];
+    enableRTCTrimming = false;
+    extraConfig = "rtcsync";
+  };
+
   # 系统/TTY/SSH 一律英文；桌面中文只加在图形会话里（见 modules/desktop.nix）。
   # TTY console font 没有 CJK 字形，所以不在系统层设置 zh_CN。
   i18n.defaultLocale = "en_US.UTF-8";
@@ -164,21 +184,61 @@
     priority = 100;
   };
 
-  # zram 需要更积极的换出策略；page-cluster=0 关掉 swap 预读
-  # （zram 随机读几乎零成本，预读只会白白增加换入延迟）。
+  # CachyOS Settings 的 sysctl 调优（按本机 NVMe + zram 场景取舍）：
+  # - swappiness=150：zram 场景优先压缩匿名页，尽量保住 page cache；
+  #   page-cluster=0 关掉 swap 预读（zram 随机读几乎零成本）。
+  # - vfs_cache_pressure=50：少回收 dentry/inode 缓存。
+  # - dirty_ratio=10 / dirty_background_ratio=3：限制脏页积压比例，
+  #   避免大文件写入/解压时一次性刷盘卡顿（16G 机器约 1.6G/480M）。
+  # - nmi_watchdog=0：关闭 NMI watchdog，少一个周期性性能事件开销。
+  # - net.core.netdev_max_backlog=4096：默认 1000 的收包队列偏小。
   boot.kernel.sysctl = {
-    "vm.swappiness" = 100;
+    "vm.swappiness" = 150;
     "vm.page-cluster" = 0;
+    "vm.vfs_cache_pressure" = 50;
+    "vm.dirty_ratio" = 10;
+    "vm.dirty_background_ratio" = 3;
+    "kernel.nmi_watchdog" = 0;
+    "net.core.netdev_max_backlog" = 4096;
   };
+
+  # CachyOS Settings 默认黑名单硬件 watchdog（iTCO/sp5100_tco/wdat_wdt），
+  # 少加载模块、少定时唤醒；代价是失去硬件 watchdog 兜底（本机 systemd
+  # RuntimeWatchdog 本来就是关的，只影响 reboot watchdog）。
+  boot.blacklistedKernelModules = [
+    "iTCO_wdt"
+    "sp5100_tco"
+    "wdat_wdt"
+  ];
+
+  # CachyOS 内核默认 THP=always（Chromium/tcmalloc/游戏的大页友好），
+  # 配合 CachyOS Settings 的两个 THP 调优：
+  # - defrag=madvise：只对显式 MADV_HUGEPAGE 的内存回收/压缩，避免
+  #   defer+madvise 在碎片化时频繁唤醒 kswapd 挤占 page cache；
+  # - max_ptes_none=409：空页超过 512 页的 80% 时拆分 THP，抑制内存膨胀。
+  # 这两个是 sysfs 文件，不走 sysctl，用 tmpfiles 在启动后写入
+  # （与 CachyOS Settings 的 tmpfiles.d 规则等价）。
+  systemd.tmpfiles.rules = [
+    "w! /sys/kernel/mm/transparent_hugepage/defrag - - - - madvise"
+    "w! /sys/kernel/mm/transparent_hugepage/khugepaged/max_ptes_none - - - - 409"
+  ];
 
   # 只有 zram swap：内存压力打满后由 oomd 按 PSI 及时杀掉失控进程，
   # 避免整机长时间卡死（编译 + 浏览器 + 容器/虚拟机并发的场景）。
   # 必须显式接管 slice，否则 oomd 只监控不动手；用户 slice 超压时
   # 会整组杀掉（含桌面会话），比整机冻死强，留意 journalctl -u systemd-oomd。
+  # CachyOS 还同时接管 system.slice 并用 swap 压力触发（zram 满时避免僵死）。
   systemd.oomd = {
     enable = true;
     enableUserSlices = true;
+    enableSystemSlice = true;
   };
+  systemd.slices.system.sliceConfig.ManagedOOMSwap = "kill";
+  systemd.slices.user.sliceConfig.ManagedOOMSwap = "kill";
+
+  # CachyOS Settings：systemd 默认对 mountinfo 事件限流 5 次/秒，btrfs 多子卷
+  # 启动时会把 /boot、/home 等挂载推迟；放宽到 50/秒（systemd upstream 建议）。
+  systemd.managerEnvironment.SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST = "50";
 
   services.fstrim.enable = true;
 
@@ -190,10 +250,14 @@
   # 网络 / 蓝牙
   # ---------------------------------------------------------------------------
   networking.networkmanager.enable = true;
-  # facter 会给探测到的网卡设 interfaces.<name>.useDHCP = mkDefault true，
-  # 从而拉起 dhcpcd 与 NetworkManager 抢管理权：睡眠唤醒后 dhcpcd 拿不到
-  # 租约会退化成 169.254 IPv4LL 并加默认路由，mihomo TUN auto-detect-interface
-  # 跟着把全部流量绑到死网卡上（WiFi/有线一起断）。显式关掉，NM 独占 DHCP。
+  # 不要用 facter 的 DHCP 生成：它按安装时探测到的网卡名（wlp3s0/enp2s0）
+  # 生成 networking.interfaces.<name>.useDHCP 和对应 sysctl/network-addresses
+  # 服务；PCI 总线号会让接口名在 wlp2s0/wlp3s0 间变化，旧名字配置不仅
+  # 失效还会刷 systemd-sysctl 报错。DHCP 统一由 NetworkManager 内部客户端管。
+  hardware.facter.detected.dhcp.enable = false;
+  # 显式关掉 dhcpcd，避免与 NetworkManager 抢管理权：睡眠唤醒后 dhcpcd
+  # 拿不到租约会退化成 169.254 IPv4LL 并加默认路由，mihomo TUN
+  # auto-detect-interface 跟着把全部流量绑到死网卡上（WiFi/有线一起断）。
   networking.dhcpcd.enable = false;
   networking.firewall.enable = true;
   # TUN/mesh 类服务（mihomo、easytier）的回包从虚拟接口注入，

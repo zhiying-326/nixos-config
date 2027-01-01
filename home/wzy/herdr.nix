@@ -5,7 +5,7 @@ in
 {
   # herdr（AI agent 终端多路复用器）：nixpkgs 只提供包，无官方模块，
   # 这里自管 config.toml。默认配置迁移自 Arch 上验证过的设置：
-  # system 桌面通知（niri 可用）、声音提醒、重启后自动恢复 agent 会话。
+  # system 桌面通知（Umbriel 可用）、声音提醒、重启后自动恢复 agent 会话。
   #
   # 种子模式而非只读链接：herdr 会自己写 config.toml（channel set、
   # config reset-keys 等）。改默认配置后想重新播种，先删本地文件再激活；

@@ -31,14 +31,45 @@
 - zram（zstd，priority 100）是唯一 swap：`memoryPercent = 50`，
   `memoryMax = 8 GiB`，即 `min(RAM/2, 8 GiB)`；16 GiB 机器实际约 7.5 GiB。
 - 显式关闭 zswap（`boot.zswap.enable = false` + `zswap.enabled=0`），
-  `vm.swappiness = 100`。
-- `systemd.oomd.enableUserSlices = true`：内存压力打满时按 PSI 接管用户
-  slice，避免整机长时间卡死；journal 里看 `systemd-oomd`。
+  `vm.swappiness = 150`、`vm.page-cluster = 0`（zram 场景按 CachyOS 设置偏向
+  压缩匿名页、保住 page cache）。
+- CachyOS Settings 调优（`modules/system.nix`）：`vm.vfs_cache_pressure=50`、
+  `vm.dirty_ratio=10` / `dirty_background_ratio=3`、`kernel.nmi_watchdog=0`、
+  `net.core.netdev_max_backlog=4096`；THP 用 tmpfiles 写 sysfs
+  （`defrag=madvise`、`max_ptes_none=409`，配合 CachyOS 内核默认
+  `THP=always`）；黑名单硬件 watchdog；`systemd.managerEnvironment` 把
+  mountinfo 限流 burst 提到 50。
+- `systemd.oomd` 接管 system/user slice（`enableSystemSlice` +
+  `enableUserSlices`），并让 swap 压力也触发（`ManagedOOMSwap=kill`）；
+  内存/swap 打满时及时杀进程，避免整机卡死；journal 里看 `systemd-oomd`。
+- 桌面层启用 `ananicy-cpp`（`cachyos-ananicy-rules`）配合 `scx_lavd` 做进程
+  优先级；与 gamemode 会抢 nice，如遇微卡顿先关 ananicy。
+- 刻意没照搬的 CachyOS 默认值：zram 100% RAM（16G 机器取 half + 8G 上限）、
+  journald 50M（本机 500M 兜底异常服务日志）、`DefaultTimeoutStopSec=10s`
+  （psd unsync / qbittorrent 退出同步需要更久）。
+- Chromium 减盘写：profile（`~/.config/chromium`）由 `services.psd`
+  （profile-sync-daemon + fuse-overlayfs）放进 `/run/user` tmpfs，每小时及
+  注销/关机时 rsync 回磁盘；`~/.cache/chromium` 整目录挂 1 GiB tmpfs 缓存
+  （重启自动清空）。浏览器清单在 `home/wzy/chromium.nix`。
 
 ## 网络
 
 - NetworkManager 管理有线/Wi-Fi；防火墙开启，`checkReversePath = "loose"`
   供 mihomo TUN 与 EasyTier 接口回包。
+- 时间同步用 chrony（模块自动禁用 systemd-timesyncd），只用国内服务器：
+  阿里云 `ntp.aliyun.com` + 腾讯云 `ntp.tencent.com`。
+- 双系统时间：Linux 保持 RTC=UTC（`time.hardwareClockInLocalTime=false`、
+  chrony `rtconutc` + `rtcsync` 每 11 分钟写回 RTC，关闭 rtcfile 持续占用
+  `/dev/rtc`）；同机 Windows 安装后需设
+  `HKLM\SYSTEM\CurrentControlSet\Control\TimeZoneInformation\RealTimeIsUniversal=1`
+  （DWORD），两边都按 UTC 读写 RTC。
+- facter 的 DHCP 生成已关闭（`hardware.facter.detected.dhcp.enable=false`）：
+  它按安装时网卡名 `wlp3s0`/`enp2s0` 生成配置，而 PCI 总线号会让 WiFi 在
+  `wlp2s0`/`wlp3s0` 间变化；DHCP 统一交给 NetworkManager。
+- WiFi 接口保留系统默认 predictable name（可能随 PCI 枚举在 `wlp2s0`/
+  `wlp3s0` 间变化，不强制重命名）；关键是 NetworkManager 连接不绑定
+  `connection.interface-name`（清空即对所有 Wi-Fi 通用）。mihomo TUN
+  auto-detect-interface 会自动跟随接口名变化。
 - EasyTier：`easytier0`，TCP/UDP 11010，公共中继只用于发现/打洞；网络名和
   密码在 agenix secret 中。wujie 的静态地址是 `10.126.126.4/24`。
 - mihomo：TUN 模式，代理 `127.0.0.1:7890`，控制器 `127.0.0.1:9090`；
@@ -46,20 +77,31 @@
 
 ## 桌面
 
-- niri 作为 Wayland 合成器；Noctalia v5（原生 C++/OpenGL ES，nixpkgs 的
-  `programs.noctalia`）提供状态栏、启动器、控制中心、通知、锁屏、剪贴板、
-  截图和 OSD；Noctalia Greeter 负责图形登录。
+- Umbriel 作为 Wayland 合成器（Noctalia 官方，flake input `umbriel` 用
+  `cachix` 分支且不 follows nixpkgs，配 `noctalia.cachix.org` 缓存）：NixOS
+  `programs.umbriel` 注册会话并安装 `xdg-desktop-portal-umbriel`，Home Manager
+  `programs.umbriel.settings` 声明 `~/.config/umbriel/config.toml`；内置
+  Xwayland 懒启动（系统装 `xwayland`，不再用 xwayland-satellite）。
+  Noctalia v5（原生 C++/OpenGL ES，nixpkgs 的 `programs.noctalia`）提供状态栏、
+  启动器、控制中心、通知、锁屏、剪贴板、截图和 OSD；Noctalia Greeter 负责图形登录。
+- 电源管理用 TLP（替代 power-profiles-daemon）：`services.tlp.enable`，
+  NetworkManager 启用时自动带 `tlp-rdw`；`tlp-pd` 提供
+  `org.freedesktop.UPower.PowerProfiles` 兼容 DBus 接口，Noctalia 的电源模式
+  切换仍可用。电池充电阈值统一配为 50%~70%（BAT0/BAT1 都设）：ThinkPad
+  等支持的机型自动生效，本机 EC 未暴露时 TLP 自动跳过。
 - 文件管理器用 Nautilus，日历用 GNOME Calendar，归档用 File Roller；
-  XDG portal 的 FileChooser 走 niri 默认的 gnome/Nautilus 后端，Secret 走
-  gnome-keyring。GNOME Keyring 由 login PAM 自动解锁（greetd 的 PAM 栈
-  `include login` 继承 login 的 keyring 规则，Noctalia 锁屏也使用 login
-  PAM 服务）；xwayland-satellite 提供 XWayland。
+  XDG portal 显式配置 `xdg.portal.config.umbriel`：FileChooser 走 gnome/Nautilus，
+  Secret 走 gnome-keyring，截屏/录屏/全局快捷键/Inhibit 等走
+  xdg-desktop-portal-umbriel（Access/Notification 走 GTK）。GNOME Keyring 由
+  login PAM 自动解锁（greetd 的 PAM 栈 `include login` 继承 login 的 keyring
+  规则，Noctalia 锁屏也使用 login PAM 服务）。
 - 输入法：fcitx5 + rime-wanxiang（万象拼音）。语法模型
   `wanxiang-lts-zh-hans.gram` 由 `modules/desktop.nix` 固定哈希下载；上游
   更新 LTS 后构建会报 hash 不匹配，用
   `nix store prefetch-file --json <url>` 重新取哈希更新即可。
 - 字体：Maple Mono NF CN + Noto CJK；GTK 用 adw-gtk3-dark + Papirus-Dark，
-  Qt 由 Home Manager 的 `qt` 模块使用 adwaita-dark（`QT_QPA_PLATFORMTHEME=adwaita`）。
+  Qt6 由 Home Manager 的 `qt` 模块生成 qt6ct 配置（`QT_QPA_PLATFORMTHEME=qt6ct`），
+  两者配色由 Noctalia 模板写入 `noctalia.css` / `qt6ct/colors/noctalia.conf`。
 
 ## 监控（已停用）
 
@@ -95,16 +137,18 @@ git 历史（提交 `38f84ea` 之前）恢复：
 - `home/wzy/noctalia.nix` → `~/.config/noctalia/config.toml`
   （主题 Catppuccin 深色、顶栏布局、壁纸 backdrop、锁屏、空闲策略等）；
   Home Manager 构建时调用 `noctalia config validate` 校验。
-- `home/wzy/files/niri/config.kdl`：niri 的输入设备、布局/配色、动画、
-  窗口规则、全部按键（shell 操作调用 `noctalia msg ...` IPC）。
-- `home/wzy/files/kitty/kitty.conf` + `theme.conf`：静态 Catppuccin Macchiato
-  配色，不再 include 运行时生成的主题文件。
+- `home/wzy/umbriel.nix`：经 Home Manager 的 `programs.umbriel.settings`
+  生成只读 `~/.config/umbriel/config.toml`（输入设备、scrolling 布局/配色、
+  动画、窗口/Layer 规则、全部按键，shell 操作调用 `noctalia msg ...` IPC）。
+- `home/wzy/kitty.nix`：全部配置由 Home Manager 的 `programs.kitty` 声明
+  （字体/按键/静态 Catppuccin fallback），仅末尾 include Noctalia 模板写入的
+  `themes/noctalia.conf` 运行时配色片段。
 - `home/wzy/files/nvim/`：Neovim 配置与 `nvim-pack-lock.json` 种子；主题使用
   base46 内置 `base46-catppuccin`。
 - `home/wzy/fcitx5.nix`：fcitx5 的 profile/config/classicui 种子（GUI 仍可
   回写；主题为内置 `default`）。
 - 系统包、字体、环境变量（`TERMINAL=kitty`、`BROWSER=chromium`）、
-  GTK（adw-gtk3-dark + Papirus-Dark）与 Qt（adwaita-dark）。
+  GTK（adw-gtk3-dark + Papirus-Dark）与 Qt6（qt6ct，配色由 Noctalia 模板写入）。
 
 **Noctalia 运行时状态（不进仓库）：**
 
@@ -113,10 +157,13 @@ git 历史（提交 `38f84ea` 之前）恢复：
   `home/wzy/noctalia.nix`，或删除该键恢复声明值。
 - `~/.local/state/noctalia/state.toml`、剪贴板/日历缓存、壁纸收藏等运行时
   数据。
-- `~/.local/state/dms/`、`~/.config/dms/`、`~/.config/niri/dms/`、
+- `~/.local/state/dms/`、`~/.config/dms/`、`~/.config/niri/dms/`（DMS/niri 时代）、
   `~/.config/kitty/dank-*.conf`、`~/.config/nvim/colors/dms.lua`、
   `~/.config/qtengine/`、`~/.local/share/fcitx5/themes/dms/` 等是 DMS 时代
   的残留，切换后不再使用，可在验证 Noctalia 正常后删除。
+- `/etc/chromium/policies/managed/dms-theme.json`（DMS 写入的
+  `BrowserThemeColor` 托管策略，锁死 Chromium 主题）也属遗留；它在 `/etc`
+  下不归 NixOS 管理，由 `modules/desktop.nix` 的 activation 幂等删除。
 
 **首次种子规则（仍由 `home/wzy/lib/seed.nix` 管理）：**
 

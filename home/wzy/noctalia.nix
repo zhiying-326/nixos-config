@@ -1,7 +1,12 @@
 { config, ... }:
+let
+  # 内置模板资产随 Noctalia 包发布；user 模板只负责把当前 palette 渲染成可写
+  # 片段，主配置仍由 Home Manager 模块生成并 include 这些片段。
+  templateDir = "${config.programs.noctalia.package}/share/noctalia/assets/templates";
+in
 {
-  # Noctalia v5：niri 的原生 Wayland 桌面 shell（状态栏、启动器、控制中心、
-  # 通知、锁屏、剪贴板、截图、壁纸与主题）。
+  # Noctalia v5：Umbriel / niri 的原生 Wayland 桌面 shell（状态栏、启动器、
+  # 控制中心、通知、锁屏、剪贴板、截图、壁纸与主题）。
   #
   # 配置分两层（见 https://docs.noctalia.dev/noctalia/configuration）：
   #   1. 本文件声明 ~/.config/noctalia/config.toml（只读，进 Nix store），
@@ -13,12 +18,15 @@
   # 由 home/wzy/desktop.nix 导入（仅 desktop profile）。
   programs.noctalia = {
     enable = true;
-    # 由 systemd 用户服务管理，绑定 graphical-session.target（niri-session 启动）。
+    # 由 systemd 用户服务管理，绑定 graphical-session.target（Umbriel 会话启动）。
     systemd.enable = true;
 
     settings = {
       shell = {
         font_family = "Noto Sans CJK SC";
+        # Umbriel 总览里直接打字打开启动器；从启动器打开应用后关闭总览。
+        umbriel_overview_type_to_launch_enabled = true;
+        umbriel_overview_close_on_launch_enabled = true;
         clipboard_enabled = true;
         clipboard_history_max_entries = 100;
         screenshot = {
@@ -63,26 +71,79 @@
         };
       };
 
-      # 静态 Catppuccin 深色主题（与 kitty/nvim/GTK/Qt 的静态配色一致）。
-      # 不用 Noctalia 的运行时模板（templates），避免它在激活后改写
-      # 由 Nix 管理的应用配置；GNOME color-scheme 仍随 mode 同步。
+      # 底部应用 dock：钉住常用应用 + 显示运行中的应用，窗口最小化后可从
+      # dock 恢复（Umbriel 会通过 foreign-toplevel 上报最小化状态）。
+      dock = {
+        enabled = true;
+        position = "bottom";
+        show_running = true;
+        pinned = [
+          "kitty"
+          "chromium"
+          "org.gnome.Nautilus"
+        ];
+        background_opacity = 0.92;
+        compositor_blur = true;
+      };
+
+      # 静态 Catppuccin 深色主题（默认状态）。模板渲染当前 palette 到各应用的
+      # 可写片段文件；主配置由 Home Manager 模块生成并 include 这些片段，
+      # 不走内置/社区模板自带的 post_hook（那会改写 Nix 管理的只读软链）。
       theme = {
         mode = "dark";
         shell_mode = "follow";
         source = "builtin";
         builtin = "Catppuccin";
         sync_color_scheme = true;
+
+        templates = {
+          enable_builtin_templates = false;
+          enable_community_templates = false;
+
+          user = {
+            # kitty：programs.kitty 主配置 include themes/noctalia.conf。
+            kitty = {
+              input_path = "${templateDir}/kitty/kitty.conf";
+              output_path = "$XDG_CONFIG_HOME/kitty/themes/noctalia.conf";
+              post_hook = "pkill -USR1 kitty >/dev/null 2>&1 || true";
+            };
+
+            # GTK 3/4：gtk.gtk3/4.extraCss @import noctalia.css。
+            gtk3 = {
+              input_path = "${templateDir}/gtk/gtk3.css";
+              output_path = "$XDG_CONFIG_HOME/gtk-3.0/noctalia.css";
+            };
+            gtk4 = {
+              input_path = "${templateDir}/gtk/gtk4.css";
+              output_path = "$XDG_CONFIG_HOME/gtk-4.0/noctalia.css";
+            };
+
+            # Qt：qt.qt6ctSettings 指向 colors/noctalia.conf（custom_palette）。
+            qt = {
+              input_path = "${templateDir}/qt/qtct.conf";
+              output_path = [
+                "$XDG_CONFIG_HOME/qt5ct/colors/noctalia.conf"
+                "$XDG_CONFIG_HOME/qt6ct/colors/noctalia.conf"
+              ];
+            };
+
+            # Umbriel：programs.umbriel.settings 已有 include.optional.files。
+            umbriel = {
+              input_path = "${templateDir}/umbriel/umbriel.toml";
+              output_path = "$XDG_CONFIG_HOME/umbriel/noctalia.toml";
+            };
+
+            # btop：programs.btop 设置 color_theme = "noctalia"。
+            btop = {
+              input_path = "${templateDir}/btop/btop.theme";
+              output_path = "$XDG_CONFIG_HOME/btop/themes/noctalia.theme";
+              post_hook = "pkill -SIGUSR2 -x btop >/dev/null 2>&1 || true";
+            };
+          };
+        };
       };
 
       wallpaper.enabled = true;
-
-      # niri 总览背景：模糊并着色当前壁纸（对应 niri config.kdl 的
-      # noctalia-backdrop layer-rule）。
-      backdrop = {
-        enabled = true;
-        blur_intensity = 0.5;
-        tint_intensity = 0.3;
-      };
 
       lockscreen = {
         enabled = true;
@@ -116,9 +177,11 @@
     };
   };
 
-  # 中文界面/通知（与 modules/desktop.nix 的图形会话 locale 一致）。
+  # 中文界面/通知（与 modules/desktop.nix 的图形会话 locale 一致）；
+  # launcher 拉起的 Qt6 应用也需要 qt6ct 环境变量。
   systemd.user.services.noctalia.Service.Environment = [
     "LANG=zh_CN.UTF-8"
     "LC_MESSAGES=zh_CN.UTF-8"
+    "QT_QPA_PLATFORMTHEME=qt6ct"
   ];
 }

@@ -8,7 +8,7 @@ onboarding = false  # 跳过首次启动的英文引导界面
 # off      = 关闭弹窗
 # herdr    = 只在 herdr 界面内弹 toast
 # terminal = 让外层终端发桌面通知（SSH 远程时也能用）
-# system   = 直接调用系统通知服务（本机桌面推荐，niri 下已验证可用）
+# system   = 直接调用系统通知服务（本机桌面推荐，Umbriel 下已验证可用）
 delivery = "system"
 delay_seconds = 1  # agent 停下超过 1 秒才提醒，避免一闪而过的误报
 

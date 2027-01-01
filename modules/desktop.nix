@@ -1,5 +1,6 @@
 {
   pkgs,
+  lib,
   config,
   ...
 }:
@@ -65,9 +66,20 @@ in
   };
 
   # ---------------------------------------------------------------------------
-  # Niri（系统级会话注册）
+  # Umbriel（Noctalia 官方 Wayland 合成器，系统级会话注册）
+  # 模块注册 display-manager 会话、portal 后端，并安装 Umbriel；
+  # 用户配置由 Home Manager 的 programs.umbriel 生成（home/wzy/umbriel.nix）。
   # ---------------------------------------------------------------------------
-  programs.niri.enable = true;
+  programs.umbriel.enable = true;
+
+  # Umbriel 及其 portal 的官方二进制缓存；必须保持 flake input 使用自带
+  # nixpkgs（不 follows），store 路径才能命中缓存，否则会本地编译。
+  nix.settings = {
+    extra-substituters = [ "https://noctalia.cachix.org" ];
+    extra-trusted-public-keys = [
+      "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
+    ];
+  };
 
   # ---------------------------------------------------------------------------
   # Noctalia v5 桌面 shell（状态栏、启动器、控制中心、通知、锁屏、剪贴板、
@@ -85,27 +97,92 @@ in
     settings = {
       cursor.size = 24;
       keyboard.layout = "us";
+      # 默认会话固定为 Umbriel（选择器里仍可选其他已安装会话）。
+      session.default = "Umbriel";
     };
     # 允许当前用户免密码把 Noctalia 外观/壁纸/显示器布局同步到登录界面。
     passwordlessSyncUsers = [ u.name ];
   };
 
   # ---------------------------------------------------------------------------
+  # Chromium：profile / 缓存放内存（类似 CachyOS 的 profile-sync-daemon）
+  # ---------------------------------------------------------------------------
+  # psd 通过 fuse-overlayfs 把 ~/.config/chromium 叠在 /run/user 的 tmpfs 上，
+  # 定时/退出时 rsync 回磁盘（接管哪些浏览器见 home/wzy/chromium.nix）。
+  services.psd.enable = true;
+
+  # psd 卸载 fuse-overlayfs 调用 fusermount3；NixOS 只有 /run/wrappers/bin 里
+  # 那份是 setuid，psd 自带 PATH 会优先命中 store 里非 setuid 的版本（报
+  # Operation not permitted）。把 /run/wrappers 放到服务 PATH 最前面。
+  systemd.user.services.psd.path = lib.mkBefore [ "/run/wrappers" ];
+  systemd.user.services.psd-resync.path = lib.mkBefore [ "/run/wrappers" ];
+
+  # Chromium 的磁盘缓存（~/.cache/chromium，约 450 MB）是纯临时数据，整目录
+  # 挂 1 GiB tmpfs，重启自动清空；profile 本体由 psd 管理并回写。
+  # wzy 的 uid 由 NixOS 运行时分配（option 为 null），挂载选项不写死 uid/gid，
+  # 由下面的 tmpfiles 规则在挂载后 chown 给 wzy:users。
+  fileSystems."/home/${u.name}/.cache/chromium" = {
+    device = "tmpfs";
+    fsType = "tmpfs";
+    options = [
+      "size=1G"
+      "mode=0700"
+      "noatime"
+      "nodev"
+      "nosuid"
+    ];
+  };
+  systemd.tmpfiles.rules = [
+    "d /home/${u.name}/.cache/chromium 0700 ${u.name} ${u.group} - -"
+  ];
+
+  # DMS/Dux 曾在运行时写入 /etc/chromium/policies/managed/dms-theme.json
+  # （BrowserThemeColor=#251e21 的托管策略，锁死 Chromium 主题并显示
+  # “由贵单位管理”）；该文件不归 NixOS /etc 管理，切到 Noctalia 后一直残留。
+  # 每次 activation 幂等清掉，Chromium 重启后回到自带/GTK 主题。
+  system.activationScripts.removeDmsChromiumPolicy = ''
+    rm -f /etc/chromium/policies/managed/dms-theme.json
+  '';
+
+  # ---------------------------------------------------------------------------
   # 桌面应用
   # ---------------------------------------------------------------------------
   # LocalSend：模块自动装包并放行防火墙 53317 TCP/UDP（接收文件必需）。
-  # LocalSend：模块自动装包并放行防火墙 53317 TCP/UDP（接收文件必需）。
   programs.localsend.enable = true;
+
+  # AppImage：Winc 官方只发 AppImage/deb/rpm。programs.appimage 提供 appimage-run
+  # （解包运行，不依赖 FUSE）；binfmt 让 .AppImage 可直接执行，winc 自更新后
+  # exec 新 AppImage 自重启时也走 appimage-run。
+  programs.appimage = {
+    enable = true;
+    binfmt = true;
+  };
 
   # ---------------------------------------------------------------------------
   # XDG portal
   # ---------------------------------------------------------------------------
-  # niri 模块默认配置 FileChooser = gnome（Nautilus，useNautilus 默认开启），
-  # Secret = gnome-keyring；这里补上 GTK portal 作为通用后端。
+  # Umbriel 模块会装上 xdg-desktop-portal-umbriel（截屏/录屏/全局快捷键/
+  # Inhibit 等）和 GTK portal；这里保留原来的 gnome FileChooser（Nautilus）
+  # 与 gnome-keyring Secret 后端，并显式声明 umbriel 会话的 portal 选择，
+  # 避免用户配置覆盖掉包里的 portals.conf。
   xdg.portal = {
     enable = true;
-    extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
+    extraPortals = [ pkgs.xdg-desktop-portal-gnome ];
+    config.umbriel = {
+      default = [
+        "umbriel"
+        "gnome"
+        "gtk"
+      ];
+      "org.freedesktop.impl.portal.Access" = "gtk";
+      "org.freedesktop.impl.portal.FileChooser" = "gnome";
+      "org.freedesktop.impl.portal.Notification" = "gtk";
+      "org.freedesktop.impl.portal.Secret" = "gnome-keyring";
+    };
   };
+
+  # xdg-desktop-portal-gnome 的 FileChooser 依赖 Nautilus 的 D-Bus 服务。
+  services.dbus.packages = [ pkgs.nautilus ];
 
   # ---------------------------------------------------------------------------
   # 登录密钥环
@@ -158,7 +235,24 @@ in
   };
 
   services.upower.enable = true;
-  services.power-profiles-daemon.enable = true;
+
+  # 电源管理：TLP（替代 power-profiles-daemon）。NetworkManager 启用时
+  # TLP 模块自动带上 tlp-rdw；tlp-pd 提供与 power-profiles-daemon 相同的
+  # DBus 接口（org.freedesktop.UPower.PowerProfiles），桌面电源模式切换仍可用。
+  # 电池充电区间 50%~70%：支持 charge_control_*_threshold 的机型（如
+  # ThinkPad）由 TLP 的 natacpi 插件写入；本机 EC 未暴露时 TLP 自动跳过。
+  # BAT0（主电池）/ BAT1（副电池，双电池 ThinkPad）都配置，迁移到其他
+  # 支持充电阈值的机器无需改配置。
+  services.tlp = {
+    enable = true;
+    pd.enable = true;
+    settings = {
+      START_CHARGE_THRESH_BAT0 = 50;
+      STOP_CHARGE_THRESH_BAT0 = 70;
+      START_CHARGE_THRESH_BAT1 = 50;
+      STOP_CHARGE_THRESH_BAT1 = 70;
+    };
+  };
 
   services.gvfs.enable = true;
   services.udisks2.enable = true;
@@ -174,6 +268,12 @@ in
     enable = true;
     config.default_sched = "scx_lavd";
   };
+
+  # CachyOS 默认的进程优先级守护：ananicy-cpp 使用 cachyos-ananicy-rules，
+  # 按进程名调 nice/ionice/sched（编译/后台任务让路、前台应用优先）。
+  # 与 sched_ext 同用一般没问题；若以后装 gamemode（两者会抢 nice）或
+  # 遇到微卡顿，先把 services.ananicy.enable 关掉排查。
+  services.ananicy.enable = true;
 
   # ---------------------------------------------------------------------------
   # 字体
@@ -212,7 +312,8 @@ in
   # waybar / mako / fuzzel / swaylock / wlogout / grim / slurp。
   # ---------------------------------------------------------------------------
   environment.systemPackages = with pkgs; [
-    xwayland-satellite
+    # Umbriel 内置 Xwayland 懒启动；需要 Xwayland 二进制在 PATH 上。
+    xwayland
 
     # 桌面环境及常用应用会调用的基础工具
     wl-clipboard

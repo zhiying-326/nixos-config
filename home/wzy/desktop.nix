@@ -3,8 +3,10 @@
   # Home Manager 桌面层：由 profiles/desktop.nix 导入；headless 主机不加载。
   imports = [
     ./desktop-packages.nix
+    ./chromium.nix
+    ./btop.nix
     ./kitty.nix
-    ./niri.nix
+    ./umbriel.nix
     ./mpv.nix
     ./noctalia.nix
     ./udiskie.nix
@@ -12,7 +14,17 @@
     ./winc.nix
   ];
 
-  home.sessionVariables.ELECTRON_OZONE_PLATFORM_HINT = "auto";
+  # Wayland 用户服务（Noctalia、udiskie 等）挂到 Umbriel 的会话 target，
+  # 保证合成器 READY 并导出 WAYLAND_DISPLAY 之后才启动；默认的
+  # graphical-session.target 在 live switch / 旧会话残留时可能先于合成器 active，
+  # 导致 Noctalia 报 "failed to connect to Wayland display"。
+  wayland.systemd.target = "umbriel-session.target";
+
+  home.sessionVariables = {
+    ELECTRON_OZONE_PLATFORM_HINT = "auto";
+    # Qt6 走 qt6ct 平台主题，读取 Noctalia 模板写入的 colors/noctalia.conf。
+    QT_QPA_PLATFORMTHEME = "qt6ct";
+  };
 
   home.pointerCursor = {
     enable = true;
@@ -38,8 +50,16 @@
       name = "Papirus-Dark";
       package = pkgs.papirus-icon-theme;
     };
-    gtk3.extraConfig.gtk-application-prefer-dark-theme = true;
-    gtk4.extraConfig.gtk-application-prefer-dark-theme = true;
+    # Noctalia 模板写 ~/.config/gtk-{3,4}.0/noctalia.css；这里只声明式 import，
+    # 不用内置 gtk 模板的 post_hook（会改写 HM 管理的只读 gtk.css）。
+    gtk3 = {
+      extraConfig.gtk-application-prefer-dark-theme = true;
+      extraCss = ''@import url("noctalia.css");'';
+    };
+    gtk4 = {
+      extraConfig.gtk-application-prefer-dark-theme = true;
+      extraCss = ''@import url("noctalia.css");'';
+    };
   };
 
   # 覆盖 nvim.desktop：明确声明 text/x-nix。Terminal=true 由会话的
@@ -78,11 +98,20 @@
   # 避免激活时因旧的 mimeapps.list.hm-backup 冲突而失败。
   xdg.configFile."mimeapps.list".force = true;
 
-  # Qt 应用使用 Adwaita 暗色样式（纯声明式，不依赖 DMS 的运行时生成配置）。
+  # Qt6 通过 qt6ct 读取 Noctalia 模板写出的 colors/noctalia.conf；qt6ct.conf
+  # 由 Home Manager 的 qt 模块声明式生成（platformTheme 留空，环境变量由
+  # Umbriel environment 与本文件 sessionVariables 提供）。
   qt = {
     enable = true;
-    platformTheme.name = "adwaita";
-    style.name = "adwaita-dark";
+    qt6ctSettings = {
+      Appearance = {
+        color_scheme_path = "${config.xdg.configHome}/qt6ct/colors/noctalia.conf";
+        custom_palette = true;
+        icon_theme = "Papirus-Dark";
+        standard_dialogs = "xdgdesktopportal";
+        style = "Fusion";
+      };
+    };
   };
 
   # 标准 XDG 用户目录；首次激活时自动创建，并导出 XDG_*_DIR 变量。

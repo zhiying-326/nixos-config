@@ -1017,7 +1017,7 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   desktop，见下）。
 - 回归：cargo test 65（新增 settings/profile 生成文本单测）；test-backend 37、
   test-frontend 9、冒烟三模式；`ci-eval.sh` 扩到 profile×encrypt×mesh 8 组，
-  并双向断言 desktop 有 niri/dux/pipewire/HM 桌面变量、headless 全部关闭。
+  并双向断言 desktop 有 Umbriel/Noctalia/pipewire/HM 桌面变量、headless 全部关闭。
 - **VM 端到端（2026-12-11，loom-test）**：6G RAM/48G virtio/LUKS。dry-run
   5/5（14s eval），生成 `profile.nix → desktop`、`settings.nix profile="desktop"`；
   真安装 11/11，约 8m43s；目标 `/etc/nixos` 与 `~/nixos-config` 均含

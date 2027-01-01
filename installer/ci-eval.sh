@@ -89,13 +89,13 @@ EOF
 
       # profile 必须真正控制系统层：desktop 启用桌面服务，headless 全部关闭。
       if [ "$profile" = desktop ]; then
-        expect_bool config.programs.niri.enable true
+        expect_bool config.programs.umbriel.enable true
         expect_bool config.services.displayManager.noctalia-greeter.enable true
         expect_bool config.services.pipewire.enable true
         expect_bool config.qt.enable true
         expect_bool config.services.gnome.gnome-keyring.enable true
       else
-        expect_bool config.programs.niri.enable false
+        expect_bool config.programs.umbriel.enable false
         expect_bool config.services.displayManager.noctalia-greeter.enable false
         expect_bool config.services.pipewire.enable false
         expect_bool config.qt.enable false
