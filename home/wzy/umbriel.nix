@@ -242,6 +242,16 @@
           match.app_id = "^org\\.gnome\\.Nautilus$";
           default_floating = true;
         }
+        # LocalSend 不记住窗口大小（上游在 Wayland 下禁用了尺寸恢复，
+        # 且无法在 Wayland 自设尺寸），固定在适中的初始尺寸并保持浮动。
+        {
+          match.app_id = "^org\\.localsend\\.localsend_app$";
+          default_floating = true;
+          default_floating_size_px = {
+            width = 1000;
+            height = 650;
+          };
+        }
       ];
 
       # ---------------------------------------------------------------------------
