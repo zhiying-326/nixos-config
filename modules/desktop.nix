@@ -287,13 +287,6 @@ in
     vulkan-tools
     mesa-demos
 
-    # 需要系统层注册 polkit action 的应用：home profile 在
-    # /etc/profiles/per-user，polkitd 不扫；系统 profile 的 share/polkit-1
-    # 由 NixOS polkit 模块的 pathsToLink 自动链接，action 因此可用。
-    # 注意：polkitd 只在启动时读一次 action，switch 后需
-    # `sudo systemctl restart polkit`（或重启）才生效。
-    keepassxc # 密码管理器；指纹快速解锁依赖其 polkit action
-
     # GTK 主题 / 图标
     adw-gtk3
     papirus-icon-theme
