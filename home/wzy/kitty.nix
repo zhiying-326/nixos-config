@@ -14,7 +14,7 @@
 
     settings = {
       window_padding_width = 12;
-      background_opacity = 0.92;
+      background_opacity = 0.80;
       background_blur = 32;
       hide_window_decorations = true;
       remember_window_size = false;
@@ -73,6 +73,11 @@
       "ctrl+shift+q" = "close_window";
       "ctrl+shift+t" = "new_tab";
       "ctrl+shift+w" = "close_tab";
+      # Ctrl+= 与 Ctrl+Shift+= 都绑定到 +1.0；显式覆盖 kitty 默认的
+      # ctrl+shift+equal = +2.0，避免缩小 1 后放大 2 导致字号偏大。
+      "ctrl+equal" = "change_font_size all +1.0";
+      "ctrl+shift+equal" = "change_font_size all +1.0";
+      # 保留 ctrl+plus 以兼容数字键盘/不需要 Shift 的布局。
       "ctrl+plus" = "change_font_size all +1.0";
       "ctrl+minus" = "change_font_size all -1.0";
       "ctrl+0" = "change_font_size all 0";

@@ -118,7 +118,7 @@
           enabled = true;
           optimized = true;
           passes = 2;
-          radius = 3;
+          radius = 8;
           noise = 0.02;
           brightness = 0.9;
           contrast = 0.9;
@@ -222,13 +222,14 @@
           match.app_id = "^(chromium|chromium-browser)$";
           default_maximize_to_edges = true;
         }
-        # kitty 以普通浮动窗口打开；透明背景实时模糊下方窗口（而非缓存的壁纸模糊）。
+        # kitty 默认浮动，大小为 1280x800；
+        # 透明背景实时模糊下方窗口（而非缓存的壁纸模糊）。
         {
           match.app_id = "^kitty$";
           default_floating = true;
           default_floating_size_px = {
-            width = 1000;
-            height = 640;
+            width = 1280;
+            height = 800;
           };
           blur = true;
           blur_optimized = false;
