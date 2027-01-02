@@ -152,6 +152,13 @@ remount 到 10G，失败仅警告不阻断；dry-run 不做（只提示）。
 > （dm-linear 套在 sda1 上），旧版只看 dm 设备的 sysfs 路径（永远不含 `/usb`）；
 > 0.8.0 起 `usb_backed()` 会沿 `/sys/class/block/dm-N/slaves` 追到底层设备。
 
+安装期二进制缓存（0.8.1）：安装器写入的 `NIX_CONFIG` 必顶带全系统配置里的全部
+缓存与公钥：`mirror.nju.edu.cn` → `cache.nixos.org` → `cache.lantian.pub/lantian`
+（CachyOS 内核）→ `noctalia.cachix.org`（Umbriel）→ `mirrors.ustc.edu.cn`
+（频繁 429 限流，降为兜底），并用 `http-connections = 8` 降低触发限流的概率。
+旧版漏了 lantian / noctalia 两个缓存和公钥，导致安装时从源码编两份 CachyOS
+内核 + xdg-desktop-portal-umbriel（C++，OOM 主因）。
+
 想手动控制或自动缓解失败时的等价命令：
 
 ```bash

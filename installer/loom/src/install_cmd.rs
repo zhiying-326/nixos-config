@@ -1671,14 +1671,32 @@ fn block_dev_usb_backed(name: &str, sys_class_block: &Path, depth: usize) -> boo
     })
 }
 
+/// Public keys for the caches the system config relies on (modules/system.nix +
+/// modules/desktop.nix). `trusted-public-keys` replaces Nix's built-in default,
+/// so cache.nixos.org-1 must be repeated here.
+const INSTALLER_PUBLIC_KEYS: &str = concat!(
+    "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= ",
+    "lantian:WVGO7vsRMSEN+h7L7kv6SAmrkEXgUGbbXm7jMDjBuQ= ",
+    "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
+);
+
 fn build_nix_config() -> String {
     let existing = std::env::var("NIX_CONFIG").unwrap_or_default();
+    let extra = std::env::var("INSTALLER_EXTRA_SUBSTITUTERS").unwrap_or_default();
+    nix_config(&existing, &extra)
+}
+
+fn nix_config(existing: &str, extra_substituters: &str) -> String {
     // INSTALLER_EXTRA_SUBSTITUTERS 排在最前：如 U 盘离线缓存
     // file:///tmp/usb/nix-cache（离线提供被墙的 FOD 下载）。
-    let extra = std::env::var("INSTALLER_EXTRA_SUBSTITUTERS").unwrap_or_default();
-    let extra = extra.trim();
+    let extra = extra_substituters.trim();
+    // 顺序：NJU 镜像 → 官方源 → CachyOS 内核缓存 → Umbriel/cachix → USTC 兜底。
+    // USTC 曾多次 HTTP 429（安装日志 164 次，dry-run 48 次）限流，放最后当兜底；
+    // noctalia.cachix.org + cache.lantian.pub/lantian 必须带上，否则 Umbriel
+    // （xdg-desktop-portal-umbriel C++）与 CachyOS 内核（linux-src-patched +
+    // 两份内核）会在 live 环境从源码编译（2026-12 wujie 真机 OOM 的诱因）。
     let substituters = format!(
-        "{}https://mirrors.ustc.edu.cn/nix-channels/store https://mirror.nju.edu.cn/nix-channels/store https://cache.nixos.org",
+        "{}https://mirror.nju.edu.cn/nix-channels/store https://cache.nixos.org https://cache.lantian.pub/lantian https://noctalia.cachix.org https://mirrors.ustc.edu.cn/nix-channels/store",
         if extra.is_empty() {
             String::new()
         } else {
@@ -1689,6 +1707,8 @@ fn build_nix_config() -> String {
         "{existing}
 experimental-features = nix-command flakes
 substituters = {substituters}
+trusted-public-keys = {INSTALLER_PUBLIC_KEYS}
+http-connections = 8
 connect-timeout = 5
 stalled-download-timeout = 30
 download-attempts = 3"
@@ -1892,5 +1912,40 @@ mod tests {
         assert!(!block_dev_usb_backed("dm-1", &class, 0));
         assert!(!block_dev_usb_backed("missing", &class, 0));
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn nix_config_has_all_caches_and_keys() {
+        let cfg = nix_config("extra-setting = 1", "file:///tmp/usb/nix-cache");
+        assert!(cfg.contains("extra-setting = 1"), "{cfg}");
+        // U 盘离线缓存排最前，USTC 限流镜像排最后。
+        let line = cfg
+            .lines()
+            .find(|l| l.starts_with("substituters = "))
+            .unwrap();
+        let order = [
+            "file:///tmp/usb/nix-cache",
+            "https://mirror.nju.edu.cn/nix-channels/store",
+            "https://cache.nixos.org",
+            "https://cache.lantian.pub/lantian",
+            "https://noctalia.cachix.org",
+            "https://mirrors.ustc.edu.cn/nix-channels/store",
+        ];
+        let mut last = 0;
+        for url in order {
+            let pos = line.find(url).unwrap_or_else(|| panic!("{url} missing: {cfg}"));
+            assert!(pos >= last, "{url} out of order: {line}");
+            last = pos;
+        }
+        // 三个公钥都要在（trusted-public-keys 会覆盖默认值）：
+        // cache.nixos.org、CachyOS 内核（lantian）、Umbriel（noctalia cachix）。
+        for key in [
+            "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=",
+            "lantian:WVGO7vsRMSEN+h7L7kv6SAmrkEXgUGbbXm7jMDjBuQ=",
+            "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4=",
+        ] {
+            assert!(cfg.contains(key), "{key} missing: {cfg}");
+        }
+        assert!(cfg.contains("http-connections = 8"), "{cfg}");
     }
 }

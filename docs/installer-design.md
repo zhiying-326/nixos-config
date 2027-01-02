@@ -1137,3 +1137,29 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   `max-jobs=1 cores=2 TMPDIR=/mnt/var/tmp` 的降峰手段）。
 - 未包含（可选后续）：安装器按内存自动限制 `max-jobs`/`cores`、把构建临时
   目录（`build-dir`/TMPDIR）指到 `/mnt`、USTC 429 时更快切镜像。
+
+### 0.8.1（2027-01-02）：安装期二进制缓存补齐 + 镜像顺序调整
+
+- 背景：本地 dry-run 复现 2026-12 `wujie` 安装的 568 个本地构建后定位：
+  `modules/system.nix`/`modules/desktop.nix` 给装好的系统配了 lantian
+  （CachyOS 内核）与 noctalia cachix（Umbriel）两个缓存，但安装期
+  `build_nix_config()` 的 NIX_CONFIG 只写了 ustc/nju/cache.nixos.org，且
+  `trusted-public-keys` 缺失，导致 `linux-src-patched` ×2、两份
+  `linux-cachyos-*-zen4` 内核链与 `xdg-desktop-portal-umbriel` 全部本地编译
+  （592 个本地构建里的绝对大头，也是 OOM 诱因）。用 root 加上两个缓存复跑
+  dry-run：568 → 549 个 derivation，减少的 19 个正是整条内核 + Umbriel 链。
+- 实现：`install_cmd.rs` 抽出纯函数 `nix_config(existing, extra)`，
+  `INSTALLER_PUBLIC_KEYS` 含 cache.nixos.org-1 / lantian / noctalia 三把公钥
+  （`trusted-public-keys` 会覆盖默认值）；substituters 顺序改为
+  NJU → cache.nixos.org → lantian → noctalia → USTC（安装日志 164 次、
+  dry-run 48 次 HTTP 429，降为兜底）；`http-connections = 8` 降低并发 narinfo
+  查询触发按 IP 限流的概率。INSTALLER_EXTRA_SUBSTITUTERS（U 盘离线缓存）
+  仍排最前。`modules/system.nix` 的 substituters 顺序/上限同步。
+- preflight 网络探测（`backend_cmd.rs::network_check`）第二个镜像从 USTC
+  改为 NJU（USTC 429 时 `curl -f` 会误报无网）。
+- 回归：`cargo test` 69（新增 `nix_config_has_all_caches_and_keys` 断言
+  U 盘缓存最先、USTC 最后、三把公钥齐全）；`loom-static` 重建并提交。
+- 剩下的本地构建：自定义 override（`fcitx5-rime` 万象语法模型、
+  `glibc-locales` 3 个 locale、`tlp` 带 tlp-rdw、Neovim 包装、`winc`、
+  `rime-wanxiang-gram` FOD）以及 nixpkgs 快照太新 Hydra 未追平的 `nodejs`
+  （来自 `home/wzy/pi.nix` 的 npmCommand，不是 fnm）与 `mpv`。

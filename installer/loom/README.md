@@ -227,6 +227,15 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       旧 `usb_backed()` 只查 dm 设备自己的 sysfs 路径永远不含 `/usb`，已挂载的
       `/tmp/usb` 被过滤掉而报 “no USB mount found”；现沿
       `/sys/class/block/dm-N/slaves` 递归追到底层设备（单测覆盖）
+- [x] **0.8.1**（2027-01-02）：安装期二进制缓存补齐 + 镜像顺序调整：
+      `build_nix_config()` 的 substituters 加入 `cache.lantian.pub/lantian`
+      （CachyOS 内核）与 `noctalia.cachix.org`（Umbriel），并补全
+      `trusted-public-keys`（缓存公钥会覆盖默认值，必须带 cache.nixos.org-1）；
+      顺序改为 NJU → cache.nixos.org → lantian → noctalia → USTC（后者频繁
+      429 限流，降为兜底），`http-connections = 8`；新单测
+      `nix_config_has_all_caches_and_keys`。装好的系统镜像顺序同步
+      （modules/system.nix）。期待效果：不再在 live 环境从源码编 CachyOS 内核
+      与 xdg-desktop-portal-umbriel（592 个本地构建的大头）。
 
 ## 开发 / 验证
 

@@ -35,15 +35,18 @@
       stalled-download-timeout = 30;
       download-attempts = 3;
 
-      # 国内二进制缓存镜像（与 Arch 的 pacman 镜像一致，USTC 优先）。
-      # 镜像同步 cache.nixos.org，签名公钥相同；官方源保留作兜底。
+      # 国内二进制缓存镜像。NJU 优先，USTC 排最后：USTC 对并发 narinfo 查询
+      # 频繁 429 限流（2026-12 真机安装日志 164 次）。镜像同步 cache.nixos.org，
+      # 签名公钥相同；官方源保留；CachyOS 内核走缓存。
       substituters = lib.mkForce [
-        "https://mirrors.ustc.edu.cn/nix-channels/store"
         "https://mirror.nju.edu.cn/nix-channels/store"
         "https://cache.nixos.org"
         # CachyOS 内核缓存（nix-cachyos-kernel）
         "https://cache.lantian.pub/lantian"
+        "https://mirrors.ustc.edu.cn/nix-channels/store"
       ];
+      # 降低并发 narinfo 查询数，避免触发镜像按 IP 的 429 限流
+      http-connections = 8;
       trusted-public-keys = [
         "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
         # CachyOS 内核缓存（nix-cachyos-kernel）

@@ -813,9 +813,10 @@ pub(crate) fn normalize_proxy_env() {
 
 /// Two mirrors in parallel, 6s cap each (same as checks.sh).
 pub(crate) fn network_check() -> (bool, &'static str) {
+    // NJU 而不是 USTC：USTC 对并发 narinfo 查询频紧 429 限流，curl -f 会误报无网。
     let mirrors = [
         "https://cache.nixos.org/nix-cache-info",
-        "https://mirrors.ustc.edu.cn/nix-channels/store/nix-cache-info",
+        "https://mirror.nju.edu.cn/nix-channels/store/nix-cache-info",
     ];
     let handles: Vec<_> = mirrors
         .iter()
@@ -836,7 +837,7 @@ pub(crate) fn network_check() -> (bool, &'static str) {
     if ok1 {
         (true, "cache.nixos.org reachable")
     } else if ok2 {
-        (true, "mirrors.ustc.edu.cn reachable")
+        (true, "mirror.nju.edu.cn reachable")
     } else {
         (false, "no network; run nmtui to connect first")
     }
