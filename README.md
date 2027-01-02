@@ -224,9 +224,11 @@ Loom（Rust/ratatui，当前 0.7.5）是唯一的交互安装前端，前后端�
 详细配置见 [docs/user-environment.md](docs/user-environment.md)。要点
 （AI 工具与 gnome-keyring 只在 desktop profile 安装）：
 
-- **AI 密钥**：存 gnome-keyring，pi 通过 `!secret-tool lookup provider <name>`
-  动态读取（deepseek / minimax / mimo）；录入用
-  `secret-tool store --label='DeepSeek' provider deepseek`。
+- **AI 凭据**：存 gnome-keyring（deepseek / minimax / mimo 给 pi，`hindsight`
+  给 OpenCode → NAS 记忆 MCP）；录入用 `secret-tool store --label='DeepSeek' provider deepseek`，
+  详见 docs/install-real-hardware.md 安装后必做步骤。OpenCode Go 订阅用 `/connect`
+  登录（存 `~/.local/share/opencode/opencode.db`）；NAS Hindsight 部署在
+  `/vol1/1000/docker/hindsight/`，MCP 端点 `http://10.0.0.1:8888/mcp/wzy/`。
 - **pi / herdr / mmx-cli**：pi 自动装 pi-hermes-memory 扩展（`pi.nix` 管版本）；
   mmx-cli 走 fnm/npm；Node 工具链由 fnm 管理，Rust 不装全局也不用 rustup
   （编译器由项目 flake devShell 提供，见 `.#loom`）。

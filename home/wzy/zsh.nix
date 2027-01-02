@@ -109,6 +109,13 @@ in
         source ${starshipInit}
       fi
       source ${direnvInit}
+
+      # Hindsight（NAS 记忆服务）MCP token：从 gnome-keyring 取，供 OpenCode 的
+      # mcp 配置通过 {env:HINDSIGHT_API_KEY} 引用（录入见 pi.nix / secret-tool）。
+      if [[ -z "$HINDSIGHT_API_KEY" ]]; then
+        HINDSIGHT_API_KEY="$(secret-tool lookup provider hindsight 2>/dev/null)"
+        [[ -n "$HINDSIGHT_API_KEY" ]] && export HINDSIGHT_API_KEY
+      fi
     '';
     envExtra = builtins.readFile ./files/zsh/.zshenv;
   };

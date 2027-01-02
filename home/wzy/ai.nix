@@ -6,6 +6,7 @@
   imports = [
     ./pi.nix
     ./herdr.nix
+    ./opencode.nix
   ];
 
   # herdr 由 programs.herdr 模块（herdr.nix）负责装包，这里不重复列。

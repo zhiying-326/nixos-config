@@ -3,25 +3,42 @@
 用户环境配置与 wujie 真机记录，从 README 迁出。快速上手见 [README](../README.md)。
 
 
-> AI 工具（pi / herdr）与 gnome-keyring 只在 desktop profile 安装；headless
-> 不加载 `home/wzy/ai.nix`，也不启用 keyring。claude-code 已移除。
+> AI 工具（pi / herdr / OpenCode）与 gnome-keyring 只在 desktop profile 安装；
+> headless 不加载 `home/wzy/ai.nix`，也不启用 keyring。claude-code 已移除。
 
-## AI 密钥（gnome-keyring，仅 desktop profile）
+## AI 密钥与凭据（gnome-keyring，仅 desktop profile）
 
 - Claude Code 已从配置中移除（`home/wzy/claude.nix`、`claude-code` 包与
-  unfree 白名单均已删除）；当前 AI 工具为 pi / herdr。
+  unfree 白名单均已删除）；当前 AI 工具为 pi / herdr / OpenCode
+  （`home/wzy/opencode.nix`，含 mmx 搜索 provider 插件与 Hindsight MCP 配置）。
 - API key 存 **gnome-keyring**，pi 在 `~/.pi/agent/auth.json` 里用
   `!secret-tool lookup provider <name>` 动态读取；不进 Nix store、仓库、
-  shell 环境。provider：`deepseek`、`minimax`、`mimo`。
+  shell 环境。provider：
+  - `deepseek`、`minimax`、`mimo`：Pi 的三个 provider key。
+  - `hindsight`：NAS 上 Hindsight 的 MCP token；`home/wzy/zsh.nix` 在交互式
+    shell 启动时从 keyring 读出并导出为 `HINDSIGHT_API_KEY`，供 OpenCode 的
+    `mcp.servers.hindsight`（`http://10.0.0.1:8888/mcp/wzy/`）使用。
+    token 存在 NAS `/vol1/1000/docker/hindsight/.env` 的
+    `HINDSIGHT_API_TENANT_API_KEY`；从 NAS 取并写入 keyring：
+
+    ```bash
+    ssh wzy@10.0.0.1 'grep ^HINDSIGHT_API_TENANT_API_KEY= /vol1/1000/docker/hindsight/.env' \
+      | cut -d= -f2 | tr -d '\r\n' | secret-tool store --label='Hindsight MCP' provider hindsight
+    ```
 - 新机器录入（桌面终端，交互式输入，不留 shell 历史）：
 
   ```bash
   secret-tool store --label='DeepSeek' provider deepseek
   secret-tool store --label='MiniMax'  provider minimax
   secret-tool store --label='MiMo'     provider mimo
+  secret-tool store --label='Hindsight MCP' provider hindsight
   ```
 
-- 验证：`secret-tool lookup provider deepseek >/dev/null && echo KEY-OK`。
+- 验证（不打印明文）：
+  `for p in deepseek minimax mimo hindsight; do secret-tool lookup provider "$p" >/dev/null 2>&1 && echo "$p OK" || echo "$p MISSING"; done`
+- 不走 keyring 的凭据：OpenCode Go 订阅用 TUI 里的 `/connect` 登录（存
+  `~/.local/share/opencode/opencode.db`）；mmx-cli 用自己的 `~/.mmx`（见
+  [install-real-hardware.md](install-real-hardware.md) 第 5 节）。
 
 > keyring 只在图形登录（login PAM；greetd 通过 `include login` 继承）时自动解锁；纯 SSH 场景需要指向
 > 用户会话的 DBus，例如先

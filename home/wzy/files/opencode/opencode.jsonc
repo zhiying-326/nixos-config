@@ -1,0 +1,39 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // 权限：宽规则在前，例外在后，最后匹配生效。
+  // 默认基线是 * allow（仅 .env 读取会 ask），且 external_directory 在 v2 默认 allow；
+  // 这里把项目外访问和 shell 拉回 ask，只放行常见的只读命令。
+  "permissions": [
+    { "action": "external_directory", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" },
+    { "action": "shell", "resource": "git show *", "effect": "allow" },
+    { "action": "shell", "resource": "nix flake check *", "effect": "allow" },
+    // websearch 由本地插件注册的 mmx provider 执行（走 mmx 自身认证），放行
+    { "action": "websearch", "resource": "*", "effect": "allow" }
+  ],
+
+  // 内置 websearch 后端：本地插件通过 ctx.websearch.transform 注册的 mmx
+  // （Exa/Firecrawl/Parallel/Tavily/TinyFish 都不需要，也不走 Anomaly 的搜索）
+  "websearch": {
+    "provider": "mmx"
+  },
+
+  // NixOS 下由 nixpkgs 管版本，禁用自更新检查
+  "update": "disable",
+
+  // Hindsight 记忆服务在 NAS（EasyTier 10.0.0.1）；token 存 gnome-keyring，
+  // 由 zsh.nix 注入到 HINDSIGHT_API_KEY。bank = wzy。
+  "mcp": {
+    "servers": {
+      "hindsight": {
+        "type": "remote",
+        "url": "http://10.0.0.1:8888/mcp/wzy/",
+        "headers": { "Authorization": "Bearer {env:HINDSIGHT_API_KEY}" }
+      }
+    }
+  }
+}

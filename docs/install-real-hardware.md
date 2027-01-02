@@ -246,15 +246,47 @@ generation 回滚（Limine 菜单里选择旧 generation；默认保留 4 代）
    sudo "$(command -v agenix)" -e easytier-network.env.age -i /var/lib/age/mesh-keys.txt
    ```
 
-2. **AI 密钥录入 keyring**（桌面终端，交互式输入；keyring 只在图形登录时
+2. **AI 凭据录入 keyring**（桌面终端，交互式输入；keyring 只在图形登录时
    自动解锁，纯 SSH 场景见 docs/user-environment.md 的 AI 密钥一节；claude-code
-   已移除，目前是 pi 使用的 provider）：
+   已移除，目前 pi / OpenCode 使用的凭据如下）：
+
+   | provider key（`provider <name>`） | 用途 | 从哪里取 |
+   |---|---|---|
+   | `deepseek` / `minimax` / `mimo` | pi 的 `auth.json`（`!secret-tool lookup` 动态读取） | 各平台控制台的 API key（或 NAS 上的 Vaultwarden） |
+   | `hindsight` | OpenCode 连 NAS Hindsight 的 MCP token（`zsh.nix` 启动时读出并导出为 `HINDSIGHT_API_KEY`） | NAS 上 `/vol1/1000/docker/hindsight/.env` 的 `HINDSIGHT_API_TENANT_API_KEY`；见下方命令 |
+
+   录入（交互式输入，不进 shell 历史）：
 
    ```bash
-   secret-tool store --label='DeepSeek' provider deepseek
-   secret-tool store --label='MiniMax'  provider minimax
-   secret-tool store --label='MiMo'     provider mimo
+   secret-tool store --label='DeepSeek'   provider deepseek   # Pi
+   secret-tool store --label='MiniMax'    provider minimax    # Pi（也是 mmx-cli 背后的 key，mmx 登录见第 5 节）
+   secret-tool store --label='MiMo'       provider mimo       # Pi
+   secret-tool store --label='Hindsight MCP' provider hindsight # OpenCode → NAS 记忆
    ```
+
+   从 NAS 取 Hindsight token 并直接写入 keyring（重装机器后 mesh 已通
+   `10.0.0.1`；不把明文留在 shell 历史/输出里）：
+
+   ```bash
+   ssh wzy@10.0.0.1 'grep ^HINDSIGHT_API_TENANT_API_KEY= /vol1/1000/docker/hindsight/.env' \
+     | cut -d= -f2 | tr -d '\r\n' | secret-tool store --label='Hindsight MCP' provider hindsight
+   ```
+
+   验证（不打印明文）：
+
+   ```bash
+   for p in deepseek minimax mimo hindsight; do
+     secret-tool lookup provider "$p" >/dev/null 2>&1 && echo "$p OK" || echo "$p MISSING"
+   done
+   ```
+
+   其他凭据不走 keyring：
+   - **OpenCode Go 订阅**：在 OpenCode 里 `/connect` 选 OpenCode 登录，凭据存
+     `~/.local/share/opencode/opencode.db`（运行时状态，HM 不碰）。
+   - **mmx-cli**：`mmx auth login --api-key ...` 存 `~/.mmx/config.json`（见第 5 节）。
+   - **NAS 本身**：Hindsight 部署/备份在 NAS 的 `/vol1/1000/docker/hindsight/`
+     （compose、`.env`、`backup.sh` + `wzy` crontab 每日 03:30），MCP 端点
+     `http://10.0.0.1:8888/mcp/wzy/`（bank `wzy`）。
 
 3. mihomo geodata（`geoip.dat`、`geosite.dat`、`country.mmdb`、
    `GeoLite2-ASN.mmdb`）已配置为首次启动自动从 jsDelivr 的
