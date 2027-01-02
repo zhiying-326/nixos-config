@@ -72,7 +72,9 @@
   （profile-sync-daemon + fuse-overlayfs）放进 `/run/user` tmpfs，每小时及
   注销/关机时 rsync 回磁盘；`services.logind.settings.Login.RuntimeDirectorySize
   = "4G"` 避免 profile overlay 在默认 10% RAM（1.5 GiB）下 ENOSPC；
-  `~/.cache/chromium` 整目录挂 1 GiB tmpfs 缓存（重启自动清空）。浏览器清单在
+  `~/.cache` 整目录挂 2 GiB tmpfs（uid/gid=wzy；含 Chromium 缓存、kitty/mesa
+  着色器缓存，重启自动清空；不要改回只挂 `~/.cache/chromium`，否则 root 建出的
+  `~/.cache` 会让 HM 激活和 kitty 失败）。浏览器清单在
   `home/wzy/chromium.nix`。
 
 ## 网络

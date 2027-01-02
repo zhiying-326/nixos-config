@@ -307,6 +307,9 @@
 
   users.users.wzy = {
     isNormalUser = true;
+    # 显式固定 uid：~/.cache 的 tmpfs 挂载选项需要 uid=/gid=（见 desktop.nix），
+    # 不再依赖 activation 的动态分配（实际一直就是 1000，不会改变已有文件属主）。
+    uid = 1000;
     description = "wzy";
     extraGroups = [
       "wheel"

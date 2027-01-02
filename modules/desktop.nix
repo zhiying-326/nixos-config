@@ -94,16 +94,24 @@ in
   systemd.user.services.psd.path = lib.mkBefore [ "/run/wrappers" ];
   systemd.user.services.psd-resync.path = lib.mkBefore [ "/run/wrappers" ];
 
-  # Chromium 的磁盘缓存（~/.cache/chromium，约 450 MB）是纯临时数据，整目录
-  # 挂 1 GiB tmpfs，重启自动清空；profile 本体由 psd 管理并回写。
-  # wzy 的 uid 由 NixOS 运行时分配（option 为 null），挂载选项不写死 uid/gid，
-  # 由下面的 tmpfiles 规则在挂载后 chown 给 wzy:users。
-  fileSystems."/home/${u.name}/.cache/chromium" = {
+  # ~/.cache 整目录挂 2 GiB tmpfs（Chromium 缓存 ~450 MB、kitty、mesa 等着色器
+  # 缓存都是纯临时数据），重启自动清空；profile 本体由 psd 管理并回写。
+  #
+  # 注意挂载点必须是 ~/.cache 本身而不是 ~/.cache/chromium：systemd 的 mount
+  # unit 会以 root 身份创建缺失的挂载点及父目录，之前挂在 ~/.cache/chromium
+  # 时它把 ~/.cache 建成了 root:root，导致 tmpfiles 报 "unsafe path transition"、
+  # home-manager 激活在 `ln ~/.cache/.keep` 处失败（XDG 目录全没建）、kitty 在
+  # `cache_dir()` 创建 ~/.cache/kitty 时 PermissionError 打不开。挂 ~/.cache
+  # 本身 + tmpfs 的 uid=/gid= 选项（wzy 已在 system.nix 固定 uid=1000）就
+  # 不会有 root 属主的父目录。
+  fileSystems."/home/${u.name}/.cache" = {
     device = "tmpfs";
     fsType = "tmpfs";
     options = [
-      "size=1G"
-      "mode=0700"
+      "size=2G"
+      "mode=0755"
+      "uid=${toString u.uid}"
+      "gid=${toString config.users.groups.users.gid}"
       "noatime"
       "nodev"
       "nosuid"
