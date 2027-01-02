@@ -314,6 +314,11 @@ in
           action = "spawn noctalia msg panel-toggle clipboard";
           repeat = false;
         };
+        # rbw-fzf：fzf 选条目复制密码/用户名/TOTP 到剪贴板
+        "Mod+P" = {
+          action = "spawn kitty --single-instance rbw-fzf";
+          repeat = false;
+        };
         "Mod+M" = {
           action = "spawn noctalia msg panel-toggle control-center media";
           repeat = false;

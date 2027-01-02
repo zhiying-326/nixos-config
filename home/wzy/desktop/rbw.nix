@@ -1,0 +1,76 @@
+{ pkgs, ... }:
+let
+  # rbw 的 fzf 前端：选择条目并复制密码 / 用户名 / TOTP 到剪贴板。
+  # 只依赖终端与 wl-clipboard，不引入 rofi（X11，且 Noctalia 已有启动器）。
+  rbw-fzf = pkgs.writeShellApplication {
+    name = "rbw-fzf";
+    runtimeInputs = with pkgs; [
+      rbw
+      fzf
+      wl-clipboard
+      libnotify
+      coreutils
+    ];
+    text = ''
+      set -o pipefail
+
+      # UUID 放第一列供取值，仅展示「名称 · 用户名 · [文件夹]」。
+      # 空字段必须保留，不能用 IFS 直接 read（tab 属于空白会吞掉空列）。
+      selection="$({
+        rbw list --fields id,name,user,folder |
+          awk -F '\t' -v OFS='\t' '{
+            label = $2
+            if ($3 != "") label = label " · " $3
+            if ($4 != "") label = label " · [" $4 "]"
+            print $1, label
+          }' |
+          fzf \
+            --delimiter=$'\t' \
+            --with-nth=2 \
+            --height=60% \
+            --layout=reverse \
+            --border=rounded \
+            --prompt='rbw> ' \
+            --header='Enter: 密码  Ctrl-U: 用户名  Ctrl-T: TOTP' \
+            --expect=ctrl-u,ctrl-t
+      })" || exit 0
+
+      key=$(printf '%s\n' "$selection" | sed -n '1p')
+      line=$(printf '%s\n' "$selection" | sed -n '2p')
+      [ -n "$line" ] || exit 0
+
+      id=$(printf '%s\n' "$line" | cut -f1)
+
+      case "$key" in
+        ctrl-u) value=$(rbw get --field username "$id") ;;
+        ctrl-t) value=$(rbw code "$id") ;;
+        *) value=$(rbw get "$id") ;;
+      esac
+
+      [ -n "$value" ] || exit 1
+
+      # 通过 stdin 写入剪贴板，避免密码出现在进程参数里。
+      printf '%s' "$value" | wl-copy --type text/plain
+
+      # 45 秒后若剪贴板内容未被替换则清空，避免密码长期残留。
+      (
+        sleep 45
+        if [ "$(wl-paste --no-newline 2>/dev/null || true)" = "$value" ]; then
+          wl-copy --clear
+        fi
+      ) >/dev/null 2>&1 &
+
+      notify-send -a rbw "rbw" "已复制到剪贴板，45 秒后自动清除"
+    '';
+  };
+in
+{
+  # 账号（email / base_url）首次用 `rbw config set` 写入，不放进 Nix store。
+  programs.rbw.enable = true;
+
+  home.packages = [
+    # Wayland 下的图形 pinentry（rbw 默认从 PATH 找 `pinentry`）
+    pkgs.pinentry-qt
+    rbw-fzf
+  ];
+}

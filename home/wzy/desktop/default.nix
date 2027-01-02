@@ -15,6 +15,7 @@ in
     ./udiskie.nix
     ./fcitx5.nix
     ./winc.nix
+    ./rbw.nix
   ];
 
   # Wayland 用户服务（Noctalia、udiskie 等）挂到 Umbriel 的会话 target，

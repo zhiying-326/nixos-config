@@ -13,6 +13,8 @@
       { id = "bgnkhhnnamicmpeenaelnjfhikgbkllg"; }
       # 陪读蛙 - AI 双语翻译、视频字幕与背单词（Read Frog）
       { id = "modkelfkcfjpgbfmnbnllalkiogfofhb"; }
+      # Bitwarden 密码管理器（登录时选自托管，填 Vaultwarden 地址）
+      { id = "nngceckbapebfimnlniiiahkandclblb"; }
     ];
   };
 
