@@ -762,7 +762,7 @@ fn render_install(frame: &mut Frame, area: Rect, app: &App) {
                 Span::styled(format!("{tag:<5} "), theme::hint()),
                 Span::styled(a.name.clone(), theme::accent()),
             ];
-            // Downloads (FODs: VSCode, claude-code, …) are slow and know
+            // Downloads (FODs: VSCode, etc.) are slow and know
             // their byte size: nom-style 1/8-cell glyph bar + exact MB
             // numbers. Copies/builds flash by — elapsed time only (nom
             // likewise only times builds >1s).

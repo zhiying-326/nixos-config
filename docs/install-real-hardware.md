@@ -103,32 +103,11 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    高分屏（帧缓冲像素高 ≥1200，如 2560×1600）自动加载原生 16×32 控制台字体
    （圆弧平滑，非像素翻倍）；`LOOM_FONT_SCALE=1/2` 可强制指定。
 
-   > **claude-code 已从配置移除**，但 Loom 0.7.5 的桌面预检里仍保留
-   > `downloads.claude.ai` 探测；国内无代理时可能被拦，可加
-   > `INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过（不会安装 claude-code）。以下代理
-   > 配置保留作为历史排查参考：`downloads.claude.ai` 直连 403，HK 出口也被
-   > Anthropic 封锁（JP/US/SG 实测 200）。
+   > 如果国内直连 Nix cache 不稳定，可用显式代理或 U 盘离线缓存：
    >
-   > 本环境的旁路由（OpenWrt/OpenClash）已配好 Hysteria2 分组与钉节点逻辑，
-   > 全部在 `/etc/openclash/custom/openclash_custom_overwrite.sh` 钩子里动态生成
-   > （每次配置生成/订阅更新后执行，按协议类型收集，节点改名不失效）：
-   >
-   > - `⚡ Hysteria2`：全部 hy2 节点，url-test 自动选最快，已加入主选择组
-   > - `🇺🇸 Hysteria2`：仅 US 的 hy2（无则回退全部 US 节点），
-   >   `DOMAIN-SUFFIX,claude.ai` / `anthropic.com` 规则钉在这个组上
-   >
-   > 注意：claude 规则必须在钩子里注入，不能写在 openclash_custom_rules.list——
-   > OpenClash 先校验注入自定义规则、后跑钩子，引用尚不存在的组会被丢弃。
-   > 默认自动选择组会选延迟最低的 HK 节点（被 Anthropic 封锁），所以必须钉住。
-   >
-   > 备选：显式代理 `sudo HTTPS_PROXY=http://<局域网主机>:7890 bash`（自动
-   > 注入 nix-daemon；旁路由混合端口通常要认证，建议用开了 allow-lan 的
-   > 机器）；U 盘离线缓存 `INSTALLER_EXTRA_SUBSTITUTERS=file:///tmp/usb/nix-cache`
-   > （先在能下载的机器上 `nix copy --to file://... .#nixosConfigurations.wujie14.pkgs.claude-code`）。
-   > 配置里去掉 claude-code 时可 `INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过探测。
-   >
-   > **headless profile 不安装 AI 工具**（pi/herdr，也不启用 gnome-keyring），
-   > 安装器会自动跳过 claude CDN 探测，不需要 `INSTALLER_SKIP_CLAUDE_CHECK`。
+   > - 代理：`sudo HTTPS_PROXY=http://<局域网主机>:7890 bash`（会自动注入
+   >   nix-daemon；旁路由混合端口通常要认证，建议用开了 allow-lan 的机器）
+   > - U 盘缓存：`INSTALLER_EXTRA_SUBSTITUTERS=file:///tmp/usb/nix-cache`
 
 3. TUI 依次选择：目标盘（按型号/容量确认，如 wujie 的 YMTC PC300 1T；会显示现有分区）→ LUKS（默认开）
    → 是否桌面（desktop 默认；headless 不装图形会话和 AI 工具，也不启用

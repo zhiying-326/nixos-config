@@ -1706,13 +1706,13 @@ mod tests {
         app.apply_install_msg(InstallMsg::Event(ProgressEvent::Activity {
             id: 7,
             kind: "download".into(),
-            name: "claude.zst".into(),
+            name: "archive.zst".into(),
             state: "progress".into(),
             done: 29_391_585,
             total: 150_680_371,
         }));
         assert_eq!(app.activities[0].kind, "download");
-        assert_eq!(app.activities[0].name, "claude.zst");
+        assert_eq!(app.activities[0].name, "archive.zst");
         assert_eq!(app.activities[0].total, 150_680_371);
         app.apply_install_msg(ev("stop", 0, 0));
         assert!(app.activities.is_empty());

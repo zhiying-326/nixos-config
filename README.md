@@ -41,11 +41,6 @@ mesh age key / EasyTier 静态 IPv4 → 密码 → 汇总确认。安装器会�
 `/home/wzy/nixos-config`（`INSTALLER_EXPORT_HOME=0` 可关闭）。生成的 host 默认
 把 `NH_FLAKE` 指向 `~/nixos-config#<hostname>`，首启后直接在该目录 `nh os switch`。
 
-> claude-code 已从配置中移除。安装器（Loom 0.7.5）的桌面预检里仍保留
-> `downloads.claude.ai` 探测逻辑，国内安装若被拦可加
-> `INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过；详见
-> [docs/install-real-hardware.md](docs/install-real-hardware.md)。
-
 所有主机都需要 U 盘上的 **base age key**（解密 GitHub token）：只读挂载到
 `/tmp/usb`（不要挂 `/mnt`），在 TUI 的 “base age key” 填 `/tmp/usb/keys.txt`。
 mesh 主机还需要 **mesh age key**（`/tmp/usb/mesh-keys.txt`），用于

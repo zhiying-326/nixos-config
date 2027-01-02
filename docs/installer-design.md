@@ -532,14 +532,12 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 |---|---|---|
 | `list-disks --json` | `[{path,size,model,serial,tran}]` | 复用 `list_disks`（排除 live 启动盘，by-id/by-path 稳定路径）；`tran` 是接口（nvme/sata/usb/...），可为 `""` |
 | `validate --config FILE` | `{ok, errors:[{field,msg}]}` | 复用安装期校验器，一次收集多个字段错误 |
-| `preflight --json [--profile P]` | `{checks:[{id,label,ok,detail,fatal}]}` | 查询版 preflight：镜像安装期判断，但只报告、绝不 die；headless 跳过 claude CDN 检查 |
+| `preflight --json [--profile P]` | `{checks:[{id,label,ok,detail,fatal}]}` | 查询版 preflight：镜像安装期判断，但只报告、绝不 die；`--profile` 仅保留 CLI 兼容 |
 | `plan --config FILE [--dry-run] --json` | `{protocol:"1.4", steps:[{id,label,weight}], phases:{fetch,build}}` | v1.4：步骤顺序/标签/权重与 fetch/build 阶段权重由后端下发；前端校验协议 major，旧后端无 `plan` 时回退内置清单 |
 
-`preflight` 在 desktop 下固定输出 9 项：`root` / `arch` / `uefi` / `live` /
-`mnt` / `network` / `claude` / `memory` / `tools`；headless 不安装
-claude-code，跳过 `claude`（8 项）。`fatal=true` 表示该项会阻塞真实安装；
-`claude` 探测 downloads.claude.ai（claude-code 的 CDN），403/451 识别为区域封锁
-并给出代理出口建议，`INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过；
+`preflight` 固定输出 8 项：`root` / `arch` / `uefi` / `live` /
+`mnt` / `network` / `memory` / `tools`（desktop/headless 相同；claude-code
+已从配置移除，原 CDN 预检也已删除）。`fatal=true` 表示该项会阻塞真实安装；
 `memory` 仅警告（`fatal=false`，低内存 live /nix tmpfs OOM 风险）；
 `tools` 只查基础命令集（mesh 的 age/age-keygen 由 `validate`/安装路径校验）。
 `INSTALLER_ALLOW_INSTALLED=1` 会让 `live` 项通过（detail 注明 override）。
@@ -905,7 +903,7 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   否则 FOD 下载在 daemon 侧拿不到客户端代理。
 - **preflight 第 9 项 `claude`**（fatal）：HEAD downloads.claude.ai，403/451
   判定区域封锁并提示 JP/US/SG 出口（HK 被 Anthropic 封锁）；
-  `INSTALLER_SKIP_CLAUDE_CHECK=1` 逃生门。
+  `INSTALLER_SKIP_CLAUDE_CHECK=1` 逃生门。（claude-code 移除后该项已删除）
 - **mesh 校验收紧**：`meshIpv4` 严格 CIDR（拒绝前导零掩码 `/024`、`/33`、
   缺掩码/双斜杠等）；mesh=true 必须提供 age key 与
   mihomo/easytier 两个 secrets。mesh=true 已在 2026-12 wujie14 真机重装中

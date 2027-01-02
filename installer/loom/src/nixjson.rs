@@ -156,7 +156,7 @@ impl NixJson {
                 101 | 107 => {
                     if let Some(line) = e["fields"][0].as_str() {
                         self.log_line(line, out, log)?;
-                        // pkgs.fetchurl FODs (VSCode, claude-code, …) download
+                        // pkgs.fetchurl FODs (VSCode, etc.) download
                         // via a curl builder: byte progress arrives as curl's
                         // progress-meter lines, not actFileTransfer. Turn them
                         // into download activity on the owning build row.

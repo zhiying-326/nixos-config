@@ -67,17 +67,16 @@ fails "list-disks unknown argument" "$LOOM" list-disks --bogus
 # ---- preflight 形状：固定顺序、字段齐全；失败不改变退出码 ----
 pre=$("$LOOM" preflight --json)
 check "preflight ids" \
-  "root,arch,uefi,live,mnt,network,claude,memory,tools" \
+  "root,arch,uefi,live,mnt,network,memory,tools" \
   "$(printf '%s' "$pre" | jq -r '[.checks[].id] | join(",")')"
 check "preflight fields" "true" "$(printf '%s' "$pre" \
   | jq 'all(.checks[]; has("label") and has("ok") and has("detail") and has("fatal"))')"
 check "preflight memory non-fatal" "false" \
   "$(printf '%s' "$pre" | jq -r '.checks[] | select(.id=="memory") | .fatal')"
-check "preflight claude fatal" "true" \
-  "$(printf '%s' "$pre" | jq -r '.checks[] | select(.id=="claude") | .fatal')"
 pre_headless=$("$LOOM" preflight --json --profile headless)
-check "headless preflight skips claude" "false" \
-  "$(printf '%s' "$pre_headless" | jq 'any(.checks[]; .id=="claude")')"
+check "headless preflight ids" \
+  "root,arch,uefi,live,mnt,network,memory,tools" \
+  "$(printf '%s' "$pre_headless" | jq -r '[.checks[].id] | join(",")')"
 check "headless preflight fields" "true" "$(printf '%s' "$pre_headless" \
   | jq 'all(.checks[]; has("label") and has("ok") and has("detail") and has("fatal"))')"
 fails "preflight invalid profile" "$LOOM" preflight --profile toaster

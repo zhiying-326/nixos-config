@@ -18,8 +18,8 @@ use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use crate::backend_cmd::{
-    check_age_key, claude_cdn_check, command_exists, hostname_valid, ipv4_valid, network_check,
-    normalize_proxy_env, read_mem_total_kib, run_stdout, src_dir, validate_disk,
+    check_age_key, command_exists, hostname_valid, ipv4_valid, network_check, normalize_proxy_env,
+    read_mem_total_kib, run_stdout, src_dir, validate_disk,
 };
 use crate::mesh;
 use crate::relay::{Relay, timestamp};
@@ -765,16 +765,6 @@ impl Installer {
             bail!("no network; run nmtui to connect first");
         }
         self.inherit_proxy_to_nix_daemon()?;
-        // claude-code（nixpkgs 原版）只能从该 CDN 下载，且只在 desktop
-        // profile 安装；headless 不装 AI 工具，无需探测。在 disko 清盘前
-        // 探测，避免装到一半才失败。dry-run 不下载，跳过。
-        if !self.answers.dry_run && self.answers.profile == "desktop" {
-            let (claude_ok, claude_detail) = claude_cdn_check();
-            if !claude_ok {
-                bail!("{claude_detail}");
-            }
-            self.ui.log(&format!("claude-code CDN: {claude_detail}"))?;
-        }
         self.ui.log(&format!(
             "preflight passed (live={fstype}, UEFI, x86_64, network OK)"
         ))
@@ -1652,7 +1642,7 @@ fn usb_backed(source: &str) -> bool {
 fn build_nix_config() -> String {
     let existing = std::env::var("NIX_CONFIG").unwrap_or_default();
     // INSTALLER_EXTRA_SUBSTITUTERS 排在最前：如 U 盘离线缓存
-    // file:///tmp/usb/nix-cache（提供 claude.zst 等被墙 FOD）。
+    // file:///tmp/usb/nix-cache（离线提供被墙的 FOD 下载）。
     let extra = std::env::var("INSTALLER_EXTRA_SUBSTITUTERS").unwrap_or_default();
     let extra = extra.trim();
     let substituters = format!(
@@ -1717,8 +1707,7 @@ fn print_help() {
     println!("  --dry-run       evaluate only; no disk changes");
     println!("  --progress      emit JSONL events on stdout");
     println!("  -V, --version   print version");
-    println!("env: HTTPS_PROXY / INSTALLER_PROXY  optional proxy for region-blocked");
-    println!("     downloads (claude-code CDN needs a non-HK exit; see docs)");
+    println!("env: HTTPS_PROXY / INSTALLER_PROXY  optional proxy for downloads");
     println!("     INSTALLER_EXTRA_SUBSTITUTERS  extra binary caches, e.g. a USB");
     println!("     file:///tmp/usb/nix-cache seeding downloads offline");
 }

@@ -40,7 +40,7 @@ nixos-config/installer/bin/loom（NixOS 后端，Rust；Loom 前端也调用它�
 | 命令 | 输出 |
 |---|---|
 | `loom list-disks --json` | `[{path,size,model,serial,tran}]`（tran 为 v1.1 新增，缺省 `""` 兼容旧后端） |
-| `loom preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}`；id = root/arch/uefi/live/mnt/network/claude/memory/tools，除 memory（仅警告）外均 fatal；claude 探测 downloads.claude.ai（403/451 判区域封锁，`INSTALLER_SKIP_CLAUDE_CHECK=1` 跳过） |
+| `loom preflight --json` | `{checks:[{id,label,ok,detail,fatal}]}`；id = root/arch/uefi/live/mnt/network/memory/tools，除 memory（仅警告）外均 fatal |
 | `loom validate --config FILE` | `{ok, errors:[{field,msg}]}` |
 | `loom plan --config FILE [--dry-run] --json` | `{protocol:"1.5", steps:[{id,label,weight}], phases:{fetch,build}}`；前端据此渲染清单/加权 gauge，旧后端无 `plan` 时回退内置清单 |
 | `loom --config FILE --yes-erase --progress` | 执行安装，stdout 流式 JSONL：`{type:step,id,label,state}` / `{type:log,line}` / `{type:progress,id,phase,done,total}`（v1.3；v1.2 无 phase 仍兼容）/ `{type:activity,id,kind,name,state,done,total}`（v1.5）/ `{type:done,ok,msg}`；step state = start/done/skip/fail |

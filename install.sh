@@ -6,9 +6,8 @@
 #   https://raw.githubusercontent.com/zhiying-326/nixos-config/main/install.sh
 # 可选环境变量：INSTALLER_REF（tag/分支/commit SHA，默认 main）、INSTALLER_REPO、
 # INSTALLER_SRC（仅限 /tmp、/var/tmp 或 /run/nixos-installer-*）。
-# HTTPS_PROXY / INSTALLER_PROXY：可选下载代理。claude-code 从 downloads.claude.ai
-# 下载（大陆直连 403，HK 出口也被封；旁路由需让 anthropic 走 JP/US/SG，
-# OpenClash 规则见 docs）。安装器擦盘前探测；设了代理会自动注入 nix-daemon。
+# HTTPS_PROXY / INSTALLER_PROXY：可选下载代理；设了会自动注入 nix-daemon，
+# 用于加速或绕过被墙的 Nix/FOD 下载。
 # INSTALLER_EXTRA_SUBSTITUTERS：额外二进制缓存（如 U 盘 file:///tmp/usb/nix-cache，
 # 离线提供被墙下载，见 docs/install-real-hardware.md）。
 # LOOM_FONT_SCALE=1/2：强制控制台字体大小（默认按帧缓冲分辨率自动，>=1200px 高用 16x32）。
@@ -40,7 +39,7 @@ Usage: curl -fsSL https://zhiying-326.github.io/nix | sudo bash [-s -- FLAGS]
   -h, --help     show this help
 The legacy gum TUI (--gum) has been removed.
 Env: INSTALLER_REF / INSTALLER_REPO / INSTALLER_SRC (see script header)
-     HTTPS_PROXY / INSTALLER_PROXY  optional proxy (claude-code CDN needs a non-HK exit)
+     HTTPS_PROXY / INSTALLER_PROXY  optional proxy for downloads
      INSTALLER_EXTRA_SUBSTITUTERS  extra binary caches (e.g. file:///tmp/usb/nix-cache)
      LOOM_FONT_SCALE=1/2  force console font size (default: auto by resolution)
 EOF

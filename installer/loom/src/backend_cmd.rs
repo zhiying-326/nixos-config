@@ -59,8 +59,8 @@ fn list_disks_cmd<I: Iterator<Item = String>>(args: I) -> Result<()> {
 }
 
 /// `preflight --json [--profile desktop|headless]`: environment report; never
-/// fails because a check failed. Headless skips the claude-code CDN check
-/// because the headless profile does not install AI tools.
+/// fails because a check failed. `--profile` is accepted for CLI compatibility;
+/// all environments share the same checks now that claude-code is removed.
 fn preflight_cmd<I: Iterator<Item = String>>(mut args: I) -> Result<()> {
     let mut profile = "desktop".to_string();
     while let Some(arg) = args.next() {
@@ -79,7 +79,7 @@ fn preflight_cmd<I: Iterator<Item = String>>(mut args: I) -> Result<()> {
     if !matches!(profile.as_str(), "desktop" | "headless") {
         bail!("invalid profile: {profile} (expected desktop or headless)");
     }
-    let checks = preflight_checks(&profile);
+    let checks = preflight_checks();
     println!("{}", serde_json::to_string(&json!({"checks": checks}))?);
     Ok(())
 }
@@ -592,7 +592,7 @@ fn parent_disk(dev: &str) -> Option<String> {
 }
 
 /// Environment checks, mirroring installer/lib/checks.sh preflight_report().
-fn preflight_checks(profile: &str) -> Vec<Value> {
+fn preflight_checks() -> Vec<Value> {
     let mut checks = Vec::new();
 
     let euid = unsafe { libc::geteuid() };
@@ -704,17 +704,6 @@ fn preflight_checks(profile: &str) -> Vec<Value> {
         net_detail,
     ));
 
-    if profile == "desktop" {
-        let (claude_ok, claude_detail) = claude_cdn_check();
-        checks.push(check(
-            "claude",
-            "Claude Code CDN reachable",
-            claude_ok,
-            true,
-            &claude_detail,
-        ));
-    }
-
     let mem_kib = read_mem_total_kib();
     match mem_kib {
         Some(kib) if kib < 8 * 1024 * 1024 => checks.push(check(
@@ -787,74 +776,6 @@ fn check(id: &str, label: &str, ok: bool, fatal: bool, detail: &str) -> Value {
 
 fn default_unknown(s: &str) -> &str {
     if s.is_empty() { "unknown" } else { s }
-}
-
-/// claude-code（nixpkgs 原版）只能从 downloads.claude.ai 下载，无国内镜像：
-/// 中国大陆直连 403，且 Anthropic 封锁 HK 出口节点（JP/US/SG 实测 200）。
-/// 旁路由需放行 anthropic 域名并走非 HK 出口（OpenClash 自定义规则见
-/// docs/install-real-hardware.md）。必须在擦盘前探测，否则 nixos-install
-/// 会在 disko 清盘之后才失败。INSTALLER_SKIP_CLAUDE_CHECK=1 可跳过。
-/// 诊断信息带 remote_ip 与 curl 错误：可区分出口被封（403）、DNS/IPv6
-/// 绕过（连接失败）与 fake-ip（198.18.x.x）。
-pub(crate) fn claude_cdn_check() -> (bool, String) {
-    if std::env::var("INSTALLER_SKIP_CLAUDE_CHECK").as_deref() == Ok("1") {
-        return (true, "skipped (INSTALLER_SKIP_CLAUDE_CHECK=1)".into());
-    }
-    let out = Command::new("curl")
-        .args([
-            "-sS",
-            "-o",
-            "/dev/null",
-            "-w",
-            "%{http_code} %{remote_ip}",
-            "--max-time",
-            "8",
-            "-I",
-            "https://downloads.claude.ai/claude-code-releases/stable",
-        ])
-        .output();
-    let (code, ip, err) = match out {
-        Ok(o) => {
-            let text = String::from_utf8_lossy(&o.stdout).trim().to_string();
-            let (code, ip) = text.split_once(' ').unwrap_or((text.as_str(), ""));
-            let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
-            (code.to_string(), ip.to_string(), err)
-        }
-        Err(e) => (String::new(), String::new(), format!("curl: {e}")),
-    };
-    let ip_note = if ip.is_empty() {
-        String::new()
-    } else {
-        format!(" (remote_ip={ip})")
-    };
-    match code.as_str() {
-        "200" => (true, format!("downloads.claude.ai reachable{ip_note}")),
-        "403" | "451" => (
-            false,
-            format!(
-                "downloads.claude.ai returned {code}{ip_note} (region-blocked). claude-code needs this CDN: route claude.ai/anthropic.com through a JP/US/SG proxy exit (HK exits are blocked by Anthropic), or set HTTPS_PROXY; see docs/install-real-hardware.md. INSTALLER_SKIP_CLAUDE_CHECK=1 to override"
-            ),
-        ),
-        "" | "000" => {
-            let detail = if err.is_empty() {
-                "timeout".to_string()
-            } else {
-                err
-            };
-            (
-                false,
-                format!(
-                    "downloads.claude.ai unreachable{ip_note}: {detail}. claude-code needs this CDN — check the proxy/side-router (IPv6 may bypass it), or set HTTPS_PROXY; see docs/install-real-hardware.md"
-                ),
-            )
-        }
-        other => (
-            false,
-            format!(
-                "downloads.claude.ai returned HTTP {other}{ip_note}; claude-code download may fail"
-            ),
-        ),
-    }
 }
 
 /// 代理环境变量规范化：INSTALLER_PROXY（安装器别名）→ http(s)_proxy，并补齐
