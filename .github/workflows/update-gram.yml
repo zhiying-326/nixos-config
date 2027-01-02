@@ -28,10 +28,10 @@ jobs:
       # GITHUB_TOKEN 推送不会触发 check.yml；改动仅一行哈希，可接受。
       - name: Commit if changed
         run: |
-          if ! git diff --exit-code -- home/wzy/fcitx5.nix; then
+          if ! git diff --exit-code -- home/wzy/desktop/fcitx5.nix; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add home/wzy/fcitx5.nix
+            git add home/wzy/desktop/fcitx5.nix
             git commit -m 'desktop: 自动刷新万象 LTS 语法模型哈希'
             git push
           fi

@@ -17,22 +17,22 @@
   ];
 
   home.file.".config/opencode/opencode.jsonc" = {
-    source = ./files/opencode/opencode.jsonc;
+    source = ../files/opencode/opencode.jsonc;
     force = true;
   };
 
   home.file.".config/opencode/cli.json" = {
-    source = ./files/opencode/cli.json;
+    source = ../files/opencode/cli.json;
     force = true;
   };
 
   home.file.".config/opencode/AGENTS.md" = {
-    source = ./files/opencode/AGENTS.md;
+    source = ../files/opencode/AGENTS.md;
     force = true;
   };
 
   home.file.".config/opencode/plugins/mmx-websearch.ts" = {
-    source = ./files/opencode/mmx-websearch.ts;
+    source = ../files/opencode/mmx-websearch.ts;
     force = true;
   };
 }

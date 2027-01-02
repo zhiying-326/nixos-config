@@ -127,14 +127,24 @@ secrets/
   mihomo-config.yaml.age       # 加密后的 mihomo 配置（mesh key）
   easytier-network.env.age     # 加密后的 EasyTier 网络名/密码（mesh key）
   github-token.age             # 加密后的 GitHub token（base key）
-home/wzy/                      # home-manager 用户配置
-  default.nix                  # core 层：CLI/开发工具
-  ai.nix                       # AI 工具层：pi/herdr（仅 desktop profile）
-  desktop.nix                  # 桌面层：Umbriel/kitty/Noctalia/输入法/GTK/mime
-  packages.nix                 # core 包
-  desktop-packages.nix         # 桌面 GUI/媒体包
-  umbriel.nix                  # Umbriel 配置（HM 模块生成 ~/.config/umbriel/config.toml）
-  files/                       # nvim/Noctalia/fcitx5 主题模板/zsh 等静态配置或种子
+home/wzy/                      # home-manager 用户配置（按层分目录）
+  default.nix                  # HM 入口：core 层 + 用户基础设置
+  core/                        # core 层（所有主机加载）
+    default.nix                # CLI/终端/编辑器入口
+    packages.nix               # core 包
+    zsh.nix / nvim.nix / git.nix / direnv.nix
+  desktop/                     # 桌面层（仅 desktop profile）
+    default.nix                # 入口：GTK/Qt/光标/mime/会话环境
+    packages.nix               # 桌面 GUI/媒体包
+    umbriel.nix                # Umbriel（HM 模块生成 ~/.config/umbriel/config.toml）
+    noctalia.nix / kitty.nix / fcitx5.nix / btop.nix / ...
+  ai/                          # AI 工具层（仅 desktop profile）
+    default.nix
+    pi.nix / herdr.nix / opencode.nix
+  files/                       # 各应用静态配置、模板或种子（nvim/noctalia/opencode/pi/winc/zsh）
+lib/
+  desktop.nix                  # 图形会话共享值（locale/Qt/光标；系统与 HM 共用）
+  seed.nix                     # 首次激活种子文件辅助（auth.json / Winc AppImage）
 docs/install-real-hardware.md  # 真机安装步骤（Loom）与安装后指南
 docs/installer-design.md       # 安装器设计 + 历史实现记录
 docs/system-design.md          # 系统设计详解（磁盘/内存/网络/桌面/监控/密钥/Noctalia/SSH）
@@ -197,10 +207,10 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 - **密钥**：agenix 两把身份 key（base 解 GitHub token / mesh 解
   mihomo、EasyTier），明文不进 Nix store；AI key 统一放 gnome-keyring。
 - **SSH**：只在 `easytier0` 放行 22，仅 `wzy` 密钥登录，root 禁止 SSH。
-- **Nix 与 Noctalia 分工**：`home/wzy/noctalia.nix` 声明式生成只读的
+- **Nix 与 Noctalia 分工**：`home/wzy/desktop/noctalia.nix` 声明式生成只读的
   `~/.config/noctalia/config.toml`（构建时校验），Noctalia 设置页改动写到
   `~/.local/state/noctalia/settings.toml`（优先级更高，不覆盖声明式文件）；
-  Umbriel 按键/布局/输入/窗口规则由 `home/wzy/umbriel.nix` 经 HM 模块声明。
+  Umbriel 按键/布局/输入/窗口规则由 `home/wzy/desktop/umbriel.nix` 经 HM 模块声明。
   Noctalia 模板只把当前 palette 渲染成可写片段（kitty/GTK/Qt/Umbriel/btop/fcitx5），
   主配置仍由 HM 模块声明并 include/import，不用模板自带的 post_hook 改写
   只读的 Nix 管理文件；单独片段可用 `noctalia msg templates-apply` 重渲染。
@@ -284,4 +294,4 @@ CachyOS BORE + zen4，Limine generation 子菜单可切 LTS。硬件支持明细
   `*.userdb`、`sync/` 等可复制到新系统同一路径。
 - 检查 Noctalia 的天气位置、主题、顶栏组件是否符合预期；可在 Noctalia 设置
   里修改（写入 `~/.local/state/noctalia/settings.toml`，需要固化时抄回
-  `home/wzy/noctalia.nix`）。
+  `home/wzy/desktop/noctalia.nix`）。

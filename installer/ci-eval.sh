@@ -140,7 +140,7 @@ EOF
         exit 1
       fi
 
-      # HM 桌面层同样按 profile 切换：ELECTRON_* 只由 home/wzy/desktop.nix 设置。
+      # HM 桌面层同样按 profile 切换：ELECTRON_* 只由 home/wzy/desktop/default.nix 设置。
       hm_vars=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.home-manager.users.wzy.home.sessionVariables")
       if [ "$profile" = desktop ]; then
         if ! printf '%s' "$hm_vars" | grep -q 'ELECTRON_OZONE_PLATFORM_HINT'; then

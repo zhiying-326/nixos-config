@@ -6,6 +6,7 @@
 }:
 let
   u = config.users.users.wzy;
+  desktop = import ../lib/desktop.nix { inherit pkgs; };
 in
 {
   # ---------------------------------------------------------------------------
@@ -37,15 +38,12 @@ in
     "zh_CN.UTF-8/UTF-8"
   ];
 
-  systemd.services.greetd.environment = {
-    LANG = "zh_CN.UTF-8";
-    LC_MESSAGES = "zh_CN.UTF-8";
-  };
+  systemd.services.greetd.environment = desktop.locale;
 
   # ---------------------------------------------------------------------------
   # Umbriel（Noctalia 官方 Wayland 合成器，系统级会话注册）
   # 模块注册 display-manager 会话、portal 后端，并安装 Umbriel；
-  # 用户配置由 Home Manager 的 programs.umbriel 生成（home/wzy/umbriel.nix）。
+  # 用户配置由 Home Manager 的 programs.umbriel 生成（home/wzy/desktop/umbriel.nix）。
   # ---------------------------------------------------------------------------
   programs.umbriel.enable = true;
 
@@ -62,17 +60,16 @@ in
   # Noctalia v5 桌面 shell（状态栏、启动器、控制中心、通知、锁屏、剪贴板、
   # 截图、壁纸与主题）
   # 包由 Home Manager 的 programs.noctalia 安装并声明配置
-  # （home/wzy/noctalia.nix），这里只负责图形登录界面。
+  # （home/wzy/desktop/noctalia.nix），这里只负责图形登录界面。
   # ---------------------------------------------------------------------------
   # 图形化登录界面：Noctalia Greeter（greetd + 自带 wlroots 会话）。
   services.displayManager.noctalia-greeter = {
     enable = true;
     cursorTheme = {
-      package = pkgs.adwaita-icon-theme;
-      name = "Adwaita";
+      inherit (desktop.cursor) package name;
     };
     settings = {
-      cursor.size = 24;
+      inherit (desktop.cursor) size;
       keyboard.layout = "us";
       # 默认会话固定为 Umbriel（选择器里仍可选其他已安装会话）。
       session.default = "Umbriel";
@@ -85,7 +82,7 @@ in
   # Chromium：profile / 缓存放内存（类似 CachyOS 的 profile-sync-daemon）
   # ---------------------------------------------------------------------------
   # psd 通过 fuse-overlayfs 把 ~/.config/chromium 叠在 /run/user 的 tmpfs 上，
-  # 定时/退出时 rsync 回磁盘（接管哪些浏览器见 home/wzy/chromium.nix）。
+  # 定时/退出时 rsync 回磁盘（接管哪些浏览器见 home/wzy/desktop/chromium.nix）。
   services.psd.enable = true;
 
   # psd 卸载 fuse-overlayfs 调用 fusermount3；NixOS 只有 /run/wrappers/bin 里

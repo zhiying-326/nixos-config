@@ -1,6 +1,6 @@
 # nvim 配置
 
-极简 Neovim 配置，插件由 Home Manager 的 `programs.neovim.plugins` 钉版本管理（见 `home/wzy/nvim.nix`），不装 lazy.nvim、packer 之类的插件管理器。6 个插件，暖机启动 ~17 ms（`--headless --startuptime`）。
+极简 Neovim 配置，插件由 Home Manager 的 `programs.neovim.plugins` 钉版本管理（见 `home/wzy/core/nvim.nix`），不装 lazy.nvim、packer 之类的插件管理器。6 个插件，暖机启动 ~17 ms（`--headless --startuptime`）。
 
 需要 **Neovim ≥ 0.12**（用到 `vim.hl.on_yank` 等 0.11/0.12 才稳定的接口）。
 
@@ -13,7 +13,7 @@
 | `lua/config/keymaps.lua` | 全部按键映射与两个 autocmd（复制高亮） |
 | `lua/config/plugins.lua` | Catppuccin 配色、lualine、treesitter、which-key 的 setup |
 
-插件本身和版本（commit + hash）声明在 `home/wzy/nvim.nix` 的 `programs.neovim.plugins` 里，不在本目录。
+插件本身和版本（commit + hash）声明在 `home/wzy/core/nvim.nix` 的 `programs.neovim.plugins` 里，不在本目录。
 
 ## 插件
 
@@ -37,7 +37,7 @@ treesitter parser 由 Nix 提供，不再需要 `tree-sitter-cli` 或本地编�
 ## 部署
 
 本目录只放 Lua 配置；Neovim 本体、插件和 `init.lua` 都由 Home Manager 的
-`programs.neovim` 模块部署（见 `home/wzy/nvim.nix`）：
+`programs.neovim` 模块部署（见 `home/wzy/core/nvim.nix`）：
 
 - `init.lua` → 模块的 `initLua` 生成到 `~/.config/nvim/init.lua`
 - `lua/config/*.lua` → `xdg.configFile` 只读链接
@@ -48,7 +48,7 @@ treesitter parser 由 Nix 提供，不再需要 `tree-sitter-cli` 或本地编�
 
 ### parser / queries
 
-全部由 Nix 提供（`home/wzy/nvim.nix` 的 `nvimTreesitterParsers`）：
+全部由 Nix 提供（`home/wzy/core/nvim.nix` 的 `nvimTreesitterParsers`）：
 
 - parser ← nixpkgs `tree-sitter-grammars.*`（Hydra 二进制缓存预编译）
 - queries ← 钉版 nvim-treesitter 的 `runtime/queries/<lang>`
@@ -98,10 +98,10 @@ lualine 用 `theme = 'auto'`（匹配 catppuccin-mocha 自带主题）。不跟 
 
 ## 日常维护
 
-- **更新插件**：改 `home/wzy/nvim.nix` 里对应插件的 `rev` 和 `hash`
+- **更新插件**：改 `home/wzy/core/nvim.nix` 里对应插件的 `rev` 和 `hash`
   （`nix flake prefetch --json github:owner/repo/<rev>` 取 hash）→ `nh os switch`。
-- **加插件**：在 `home/wzy/nvim.nix` 的 `plugins` 里加一个 `mkPlugin { ... }`。
-- **删插件**：从 `home/wzy/nvim.nix` 的 `plugins` 列表删掉。
+- **加插件**：在 `home/wzy/core/nvim.nix` 的 `plugins` 里加一个 `mkPlugin { ... }`。
+- **删插件**：从 `home/wzy/core/nvim.nix` 的 `plugins` 列表删掉。
 - **加 treesitter 语言**：改 `nvim.nix` 的 `tsParsers` / `tsQueryDirs`。
 - `:checkhealth` 是排错第一步。
 

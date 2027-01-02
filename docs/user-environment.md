@@ -4,18 +4,18 @@
 
 
 > AI 工具（pi / herdr / OpenCode）与 gnome-keyring 只在 desktop profile 安装；
-> headless 不加载 `home/wzy/ai.nix`，也不启用 keyring。claude-code 已移除。
+> headless 不加载 `home/wzy/ai/default.nix`，也不启用 keyring。claude-code 已移除。
 
 ## AI 密钥与凭据（gnome-keyring，仅 desktop profile）
 
 - Claude Code 已从配置中移除（`home/wzy/claude.nix`、`claude-code` 包与
   unfree 白名单均已删除）；当前 AI 工具为 pi / herdr / OpenCode
-  （`home/wzy/opencode.nix`，含 mmx 搜索 provider 插件与 Hindsight MCP 配置）。
+  （`home/wzy/ai/opencode.nix`，含 mmx 搜索 provider 插件与 Hindsight MCP 配置）。
 - API key 存 **gnome-keyring**，pi 在 `~/.pi/agent/auth.json` 里用
   `!secret-tool lookup provider <name>` 动态读取；不进 Nix store、仓库、
   shell 环境。provider：
   - `deepseek`、`minimax`、`mimo`：Pi 的三个 provider key。
-  - `hindsight`：NAS 上 Hindsight 的 MCP token；`home/wzy/zsh.nix` 在交互式
+  - `hindsight`：NAS 上 Hindsight 的 MCP token；`home/wzy/core/zsh.nix` 在交互式
     shell 启动时从 keyring 读出并导出为 `HINDSIGHT_API_KEY`，供 OpenCode 的
     `mcp.servers.hindsight`（`http://10.0.0.1:8888/mcp/wzy/`）使用。
     token 存在 NAS `/vol1/1000/docker/hindsight/.env` 的
@@ -51,7 +51,7 @@
 - 已删除 `vscode`（及 `home/wzy/vscode.nix` 的 argv.json 激活脚本、
   `allowUnfreePackages` 里的 `vscode`），改用 **Winc**
   （<https://github.com/DEEIX-AI/Winc>，GPL-3.0-or-later，Rust + CPUI）。
-- Winc 官方无 Nix 支持，也没有 nixpkgs 包；`home/wzy/winc.nix` 改用官方
+- Winc 官方无 Nix 支持，也没有 nixpkgs 包；`home/wzy/desktop/winc.nix` 改用官方
   AppImage（`~/.local/share/winc/Winc.AppImage`，0.4.0 作为首次播种版本），
   经 NixOS `programs.appimage`（appimage-run + binfmt）解包运行，不依赖
   FUSE；.desktop / 图标 / MIME 由 Home Manager 声明式安装。
@@ -67,7 +67,7 @@
   当前未启用额外插件。
 - **pi / herdr**：nixpkgs 的 `pi-coding-agent` / `herdr`，随 `nix flake update`
   更新（Nix 版不支持 `pi update` 自更新）。herdr 的 `config.toml` 由
-  Home Manager 的 `programs.herdr` 声明（`home/wzy/herdr.nix`，
+  Home Manager 的 `programs.herdr` 声明（`home/wzy/ai/herdr.nix`，
   `mutableSettings = true`：切换时合并声明值并 `reload-config`，保留 herdr
   运行时写入的其他键；改配置改 `herdr.nix` 后 `nh os switch`，日常调参也可
   直接改 `~/.config/herdr/config.toml` 再 `herdr server reload-config`，
@@ -138,9 +138,9 @@
 
 - **Neovim**：由 Home Manager 的 `programs.neovim` 模块启用/包装（不再放
   系统 `environment.systemPackages`；`defaultEditor` 设 EDITOR/VISUAL，
-  `viAlias`/`vimAlias` 提供 `vi`/`vim`）。`home/wzy/nvim.nix` 通过模块的
+  `viAlias`/`vimAlias` 提供 `vi`/`vim`）。`home/wzy/core/nvim.nix` 通过模块的
   `initLua` 生成 `init.lua`，`lua/config/*.lua` 由 `xdg.configFile` 只读链接；
-  插件全部由 `programs.neovim.plugins` 管理：大部分在 `home/wzy/nvim.nix` 里用
+  插件全部由 `programs.neovim.plugins` 管理：大部分在 `home/wzy/core/nvim.nix` 里用
   `fetchFromGitHub` 按 commit 钉死，主题插件 `catppuccin-nvim` 直接用 nixpkgs
   的包；Nix 打包后链接到 `~/.local/share/nvim/site/pack/hm/start/`。
   更新插件改 `rev`/`hash` 后 `nh os switch`；不再有 `vim.pack` 运行时拉取和
@@ -173,17 +173,17 @@
 - **图标/GTK**：Nix 安装 `adw-gtk3`、`papirus-icon-theme`、`glib`、
   `gsettings-desktop-schemas`，并把 schema 路径加入 `XDG_DATA_DIRS`；
   Home Manager 声明 GTK 主题 `adw-gtk3-dark`、图标 `Papirus-Dark`。
-- **Noctalia**：`home/wzy/noctalia.nix` 声明式生成只读
+- **Noctalia**：`home/wzy/desktop/noctalia.nix` 声明式生成只读
   `~/.config/noctalia/config.toml`；设置页改动写入
   `~/.local/state/noctalia/settings.toml`（优先级更高），需要固化时抄回
-  `home/wzy/noctalia.nix` 并 `nh os switch`。模板用 `theme.templates.user.*`
+  `home/wzy/desktop/noctalia.nix` 并 `nh os switch`。模板用 `theme.templates.user.*`
   把 palette 写入各应用可写的片段文件（kitty/GTK/Qt/Umbriel/btop/fcitx5），主配置由
   HM 模块 include/import，不用模板自带 post_hook；改完可用
   `noctalia msg templates-apply` 重渲染。
-- **Umbriel**：`home/wzy/umbriel.nix` 经 Home Manager 的 `programs.umbriel`
+- **Umbriel**：`home/wzy/desktop/umbriel.nix` 经 Home Manager 的 `programs.umbriel`
   生成只读 `~/.config/umbriel/config.toml`；配置支持热重载，改完
   `nh os switch` 后在会话里 `umbriel config validate` 检查。
-- **fcitx5**：输入法由 `home/wzy/fcitx5.nix` 经 Home Manager 的
+- **fcitx5**：输入法由 `home/wzy/desktop/fcitx5.nix` 经 Home Manager 的
   `i18n.inputMethod` 模块声明（只读 `~/.config/fcitx5/`；GUI 不能保存，改配置改
   Nix 文件）；classicui 主题为 Noctalia 模板渲染的圆角 `noctalia`（DMS 风格
   9-slice SVG 面板/高亮），配色跟随当前 palette。

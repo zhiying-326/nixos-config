@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 万象拼音语法模型（wanxiang-lts-zh-hans.gram）：上游反复覆盖同一个 LTS
 # 发布资产，仓库里的固定输出哈希会过期。本脚本预取最新文件并就地更新
-# home/wzy/fcitx5.nix 中的哈希；哈希未变时不做任何修改。
+# home/wzy/desktop/fcitx5.nix 中的哈希；哈希未变时不做任何修改。
 #
 # 调用方：
 #   - .github/workflows/update-gram.yml（每日定时刷新并提交）
@@ -10,8 +10,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-file='home/wzy/fcitx5.nix'
-# 与 home/wzy/fcitx5.nix 的 urls 保持一致：GitHub 直连优先，ghfast.top 兜底。
+file='home/wzy/desktop/fcitx5.nix'
+# 与 home/wzy/desktop/fcitx5.nix 的 urls 保持一致：GitHub 直连优先，ghfast.top 兜底。
 urls=(
   'https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'
   'https://ghfast.top/https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram'

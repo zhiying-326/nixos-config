@@ -75,7 +75,7 @@
   nix.optimise.automatic = true;
 
   # 桌面会话相关的 TERMINAL/BROWSER/Qt/XDG_DATA_DIRS 在 modules/desktop.nix；
-  # EDITOR/VISUAL 由 home/wzy/nvim.nix 的 programs.neovim.defaultEditor 设。
+  # EDITOR/VISUAL 由 home/wzy/core/nvim.nix 的 programs.neovim.defaultEditor 设。
 
   # ---------------------------------------------------------------------------
   # 本地化

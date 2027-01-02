@@ -4,7 +4,7 @@
  * 注册全局 `web_search` 工具，底层调用 mmx-cli：
  *   mmx search query --q <query> --output json --quiet --non-interactive
  *
- * 由 nixos-config 管理（home/wzy/pi.nix 链接到 ~/.pi/agent/extensions/），
+ * 由 nixos-config 管理（home/wzy/ai/pi.nix 链接到 ~/.pi/agent/extensions/），
  * 自动发现、所有项目生效；改动后 nh os switch，再在 pi 里 /reload。
  * 认证沿用 mmx 自己的配置（~/.mmx/config.json 或 OAuth），无需在此配置 key。
  */

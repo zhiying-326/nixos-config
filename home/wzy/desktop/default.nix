@@ -1,8 +1,11 @@
 { pkgs, config, ... }:
+let
+  desktop = import ../../../lib/desktop.nix { inherit pkgs; };
+in
 {
-  # Home Manager 桌面层：由 profiles/desktop.nix 导入；headless 主机不加载。
+  # Home Manager 桌面层入口：由 profiles/desktop.nix 导入；headless 主机不加载。
   imports = [
-    ./desktop-packages.nix
+    ./packages.nix
     ./chromium.nix
     ./btop.nix
     ./kitty.nix
@@ -23,18 +26,16 @@
   home.sessionVariables = {
     ELECTRON_OZONE_PLATFORM_HINT = "auto";
     # Qt6 走 qt6ct 平台主题，读取 Noctalia 模板写入的 colors/noctalia.conf。
-    QT_QPA_PLATFORMTHEME = "qt6ct";
+    QT_QPA_PLATFORMTHEME = desktop.qtPlatformTheme;
   };
 
   home.pointerCursor = {
     enable = true;
-    name = "Adwaita";
-    package = pkgs.adwaita-icon-theme;
-    size = 24;
+    inherit (desktop.cursor) name package size;
     gtk.enable = true;
   };
 
-  # 启用万象拼音方案（nixpkgs rime-wanxiang；语法模型见 home/wzy/fcitx5.nix）
+  # 启用万象拼音方案（nixpkgs rime-wanxiang；语法模型见 home/wzy/desktop/fcitx5.nix）
   home.file.".local/share/fcitx5/rime/default.custom.yaml".text = ''
     patch:
       __include: wanxiang_suggested_default:/

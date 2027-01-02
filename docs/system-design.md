@@ -74,7 +74,7 @@
   `~/.cache` 整目录挂 2 GiB tmpfs（uid/gid=wzy；含 Chromium 缓存、kitty/mesa
   着色器缓存，重启自动清空；不要改回只挂 `~/.cache/chromium`，否则 root 建出的
   `~/.cache` 会让 HM 激活和 kitty 失败）。浏览器清单在
-  `home/wzy/chromium.nix`。
+  `home/wzy/desktop/chromium.nix`。
 
 ## 网络
 
@@ -123,7 +123,7 @@
   GNOME Keyring 由 login PAM 自动解锁（greetd 的 PAM 栈 `include login`
   继承 login 的 keyring 规则，Noctalia 锁屏也使用 login PAM 服务）。
 - 输入法：fcitx5 + rime-wanxiang（万象拼音），由 Home Manager 的
-  `i18n.inputMethod` 模块声明（`home/wzy/fcitx5.nix`）；语法模型
+  `i18n.inputMethod` 模块声明（`home/wzy/desktop/fcitx5.nix`）；语法模型
   `wanxiang-lts-zh-hans.gram` 在同文件固定哈希下载；上游更新 LTS 后构建会报
   hash 不匹配，用 `nix store prefetch-file --json <url>` 重新取哈希更新即可。
 - 字体：Maple Mono NF CN + Noto CJK；GTK 用 adw-gtk3-dark + Papirus-Dark，
@@ -163,19 +163,19 @@ git 历史（提交 `38f84ea` 之前）恢复：
 
 **Nix 声明（只读，进 store）：**
 
-- `home/wzy/noctalia.nix` → `~/.config/noctalia/config.toml`
+- `home/wzy/desktop/noctalia.nix` → `~/.config/noctalia/config.toml`
   （主题 Catppuccin 深色、顶栏布局、壁纸 backdrop、锁屏、空闲策略等）；
   Home Manager 构建时调用 `noctalia config validate` 校验。
-- `home/wzy/umbriel.nix`：经 Home Manager 的 `programs.umbriel.settings`
+- `home/wzy/desktop/umbriel.nix`：经 Home Manager 的 `programs.umbriel.settings`
   生成只读 `~/.config/umbriel/config.toml`（输入设备、scrolling 布局/配色、
   动画、窗口/Layer 规则、全部按键，shell 操作调用 `noctalia msg ...` IPC）。
-- `home/wzy/kitty.nix`：全部配置由 Home Manager 的 `programs.kitty` 声明
+- `home/wzy/desktop/kitty.nix`：全部配置由 Home Manager 的 `programs.kitty` 声明
   （字体/按键/静态 Catppuccin fallback），仅末尾 include Noctalia 模板写入的
   `themes/noctalia.conf` 运行时配色片段。
 - `home/wzy/files/nvim/`：Neovim Lua 配置（插件由 `programs.neovim.plugins`
   钉版本管理，treesitter parser 由 nixpkgs `tree-sitter-grammars` 预构建）；
   配色是静态 Catppuccin Mocha（`catppuccin-nvim`），不跟 Noctalia 同步。
-- `home/wzy/fcitx5.nix`：fcitx5 由 Home Manager 的 `i18n.inputMethod`
+- `home/wzy/desktop/fcitx5.nix`：fcitx5 由 Home Manager 的 `i18n.inputMethod`
   模块声明（profile/config/classicui 只读）；classicui 主题选择 `noctalia`，
   主题为 DMS 风格的圆角 9-slice 主题：`theme.conf` 与 `panel.svg`、
   `highlight.svg` 由 Noctalia 用户模板渲染（输入文件位于
@@ -187,7 +187,7 @@ git 历史（提交 `38f84ea` 之前）恢复：
 
 - `~/.local/state/noctalia/settings.toml`：Noctalia 设置界面/IPC 写入的
   覆盖层，优先级高于 Nix 声明的 `config.toml`；想固化就抄回
-  `home/wzy/noctalia.nix`，或删除该键恢复声明值。
+  `home/wzy/desktop/noctalia.nix`，或删除该键恢复声明值。
 - `~/.local/state/noctalia/state.toml`、剪贴板/日历缓存、壁纸收藏等运行时
   数据。
 - `~/.local/state/dms/`、`~/.config/dms/`、`~/.config/niri/dms/`（DMS/niri 时代）、
@@ -201,7 +201,7 @@ git 历史（提交 `38f84ea` 之前）恢复：
   `BrowserThemeColor` 托管策略，锁死 Chromium 主题）也属遗留；它在 `/etc`
   下不归 NixOS 管理，由 `modules/desktop.nix` 的 activation 幂等删除。
 
-**首次种子规则（仍由 `home/wzy/lib/seed.nix` 管理）：**
+**首次种子规则（仍由 `lib/seed.nix` 管理）：**
 
 - pi auth.json、Neovim pack lock、winc AppImage 等只有目标文件不存在或为空时
   才写入种子；已有内容（包括 GUI/应用修改）不会被覆盖。fcitx5 配置与 herdr

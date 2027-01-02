@@ -1,8 +1,14 @@
-{ config, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   # 内置模板资产随 Noctalia 包发布；user 模板只负责把当前 palette 渲染成可写
   # 片段，主配置仍由 Home Manager 模块生成并 include 这些片段。
   templateDir = "${config.programs.noctalia.package}/share/noctalia/assets/templates";
+  desktop = import ../../../lib/desktop.nix { inherit pkgs; };
 in
 {
   # Noctalia v5：Umbriel / niri 的原生 Wayland 桌面 shell（状态栏、启动器、
@@ -15,7 +21,7 @@ in
   #      ~/.local/state/noctalia/settings.toml，优先级高于本文件；
   #      想固化到仓库时把对应值抄回这里即可，两边不会互相覆盖文件。
   #
-  # 由 home/wzy/desktop.nix 导入（仅 desktop profile）。
+  # 由 home/wzy/desktop/default.nix 导入（仅 desktop profile）。
   programs.noctalia = {
     enable = true;
     # 由 systemd 用户服务管理，绑定 graphical-session.target（Umbriel 会话启动）。
@@ -180,7 +186,7 @@ in
               output_path = "$XDG_CONFIG_HOME/gtk-3.0/noctalia.css";
             };
             gtk3_extensions = {
-              input_path = "${./files/noctalia/noctalia-extensions.css}";
+              input_path = "${../files/noctalia/noctalia-extensions.css}";
               output_path = "$XDG_CONFIG_HOME/gtk-3.0/noctalia-extensions.css";
             };
             gtk4 = {
@@ -188,7 +194,7 @@ in
               output_path = "$XDG_CONFIG_HOME/gtk-4.0/noctalia.css";
             };
             gtk4_extensions = {
-              input_path = "${./files/noctalia/noctalia-extensions.css}";
+              input_path = "${../files/noctalia/noctalia-extensions.css}";
               output_path = "$XDG_CONFIG_HOME/gtk-4.0/noctalia-extensions.css";
             };
 
@@ -219,17 +225,17 @@ in
             # 先用 index 保证两个 SVG 先写入，再写 theme.conf 并热重载。
             fcitx5_panel = {
               index = 0;
-              input_path = "${./files/noctalia/fcitx5-panel.svg}";
+              input_path = "${../files/noctalia/fcitx5-panel.svg}";
               output_path = "$XDG_DATA_HOME/fcitx5/themes/noctalia/panel.svg";
             };
             fcitx5_highlight = {
               index = 1;
-              input_path = "${./files/noctalia/fcitx5-highlight.svg}";
+              input_path = "${../files/noctalia/fcitx5-highlight.svg}";
               output_path = "$XDG_DATA_HOME/fcitx5/themes/noctalia/highlight.svg";
             };
             fcitx5 = {
               index = 2;
-              input_path = "${./files/noctalia/fcitx5-theme.conf}";
+              input_path = "${../files/noctalia/fcitx5-theme.conf}";
               output_path = "$XDG_DATA_HOME/fcitx5/themes/noctalia/theme.conf";
               post_hook = "busctl --user call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 ReloadAddonConfig s classicui >/dev/null 2>&1 || true";
             };
@@ -271,11 +277,9 @@ in
     };
   };
 
-  # 中文界面/通知（与 modules/desktop.nix 的图形会话 locale 一致）；
-  # launcher 拉起的 Qt6 应用也需要 qt6ct 环境变量。
-  systemd.user.services.noctalia.Service.Environment = [
-    "LANG=zh_CN.UTF-8"
-    "LC_MESSAGES=zh_CN.UTF-8"
-    "QT_QPA_PLATFORMTHEME=qt6ct"
-  ];
+  # 中文界面/通知（与图形会话 locale 一致）；launcher 拉起的 Qt6 应用也
+  # 需要 qt6ct 环境变量，统一由 lib/desktop.nix 提供。
+  systemd.user.services.noctalia.Service.Environment = lib.mapAttrsToList (
+    k: v: "${k}=${v}"
+  ) desktop.graphicalEnv;
 }

@@ -1,4 +1,7 @@
-{ ... }:
+{ lib, pkgs, ... }:
+let
+  desktop = import ../../../lib/desktop.nix { inherit pkgs; };
+in
 {
   # U 盘管理（Windows 式体验）：插入自动挂载 + 通知，Noctalia 状态栏托盘里
   # 提供卸载/弹出（弹出 = 同步缓存并断电，即「安全移除」）。
@@ -14,8 +17,7 @@
   # udiskie 是 systemd user service，由 systemd --user 启动，不继承
   # Umbriel 配置里的 environment 块（那个只作用于合成器启动的子进程）。
   # 给它单独设置中文 locale，避免状态栏/通知回退到 user manager 的 en_US.UTF-8。
-  systemd.user.services.udiskie.Service.Environment = [
-    "LANG=zh_CN.UTF-8"
-    "LC_MESSAGES=zh_CN.UTF-8"
-  ];
+  systemd.user.services.udiskie.Service.Environment = lib.mapAttrsToList (
+    k: v: "${k}=${v}"
+  ) desktop.locale;
 }

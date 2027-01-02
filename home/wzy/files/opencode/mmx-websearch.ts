@@ -5,7 +5,7 @@
  *   mmx search query --q <query> --output json --quiet --non-interactive
  *
  * 认证沿用 mmx 自己的 ~/.mmx（与 Pi 的 web_search 扩展一致），无需额外 key。
- * 由 nixos-config 管理（home/wzy/opencode.nix 链接到 ~/.config/opencode/plugins/）。
+ * 由 nixos-config 管理（home/wzy/ai/opencode.nix 链接到 ~/.config/opencode/plugins/）。
  * 依赖 OpenCode v2 的 ctx.websearch.transform；改完 `opencode service restart`
  * / `/reload` 生效。若 mmx 不在 server PATH 上，设置 MMX_BIN。
  */

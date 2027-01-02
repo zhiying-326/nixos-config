@@ -325,15 +325,15 @@ generation 回滚（Limine 菜单里选择旧 generation；默认保留 4 代）
    手动放的文件需要 `chmod 666`：服务以 DynamicUser 运行，root 属主的只读文件
    会让 `geo-auto-update` 报 `permission denied`。
 
-4. **Noctalia 设置**：默认配置由 `home/wzy/noctalia.nix` 声明；
+4. **Noctalia 设置**：默认配置由 `home/wzy/desktop/noctalia.nix` 声明；
    登录后可在 Noctalia 设置页调整顶栏、主题、壁纸和键盘快捷键（改动写入
    `~/.local/state/noctalia/settings.toml`）。需要固化时把对应值抄回
-   `home/wzy/noctalia.nix` 再 `nh os switch`。
+   `home/wzy/desktop/noctalia.nix` 再 `nh os switch`。
 
 ## 5. 开发工具链与 mmx-cli（安装后）
 
 `fnm` / `uv` / `deno` 等**二进制已由 home-manager 装好**（见
-`home/wzy/packages.nix`），Node 镜像已在 `home/wzy/files/zsh/.zshenv` 配好
+`home/wzy/core/packages.nix`），Node 镜像已在 `home/wzy/files/zsh/.zshenv` 配好
 （npmmirror）。新机器只需装具体工具链/版本：
 
 1. **Node.js（fnm）**——mmx-cli 等需要 Node ≥18：

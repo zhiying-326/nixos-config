@@ -4,7 +4,7 @@
   # 有 Home Manager 模块的应用优先用模块（如 kitty/btop 在各自 nix 文件里）。
   home.packages = with pkgs; [
     cava
-    # chromium 由 home/wzy/chromium.nix 的 programs.chromium 提供（含扩展声明）
+    # chromium 由 home/wzy/desktop/chromium.nix 的 programs.chromium 提供（含扩展声明）
     qt6Packages.qt6ct # Qt6 平台主题工具，读取 Noctalia 模板的配色
     luciole # 原生 Wayland 文件管理器（同时是归档管理器和 XDG portal FileChooser 后端）
     amberol # GNOME Circle 音乐播放器

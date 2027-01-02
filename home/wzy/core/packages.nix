@@ -1,6 +1,6 @@
 { pkgs, ... }:
 {
-  # core 层包：终端、CLI、开发工具。GUI/媒体包在 desktop-packages.nix，
+  # core 层包：终端、CLI、开发工具。GUI/媒体包在 ../desktop/packages.nix，
   # AI 工具在 ai.nix（仅 desktop profile 导入）。
   home.packages = with pkgs; [
     # 终端与 CLI

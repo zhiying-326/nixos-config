@@ -20,7 +20,7 @@ let
     hash = "sha256-12wHO65jUA0CWRkJkirTF68ZK5zTic9gFH6bNIcFq3s=";
   };
 
-  seed = import ./lib/seed.nix { inherit pkgs; };
+  seed = import ../../../lib/seed.nix { inherit pkgs; };
 
   appimagePath = "${config.home.homeDirectory}/.local/share/winc/Winc.AppImage";
 
@@ -111,10 +111,10 @@ in
   };
 
   xdg.dataFile = {
-    "mime/packages/winc.xml".source = ./files/winc/winc.xml;
-    "icons/hicolor/256x256/apps/winc.png".source = ./files/winc/winc.png;
+    "mime/packages/winc.xml".source = ../files/winc/winc.xml;
+    "icons/hicolor/256x256/apps/winc.png".source = ../files/winc/winc.png;
     "icons/hicolor/scalable/mimetypes/application-x-winc-project.svg".source =
-      ./files/winc/application-x-winc-project.svg;
+      ../files/winc/application-x-winc-project.svg;
   };
 
   # 刷新用户 MIME / desktop 数据库，文件管理器才能识别 .winc-project 和入口。

@@ -1,4 +1,7 @@
-{ config, ... }:
+{ config, pkgs, ... }:
+let
+  desktop = import ../../../lib/desktop.nix { inherit pkgs; };
+in
 {
   # Umbriel（Noctalia 官方 Wayland 合成器）：配置由 Home Manager 的
   # programs.umbriel.settings 序列化为只读的 ~/.config/umbriel/config.toml。
@@ -30,12 +33,7 @@
         honor_restored_maximize = true;
       };
 
-      environment = {
-        LANG = "zh_CN.UTF-8";
-        LC_MESSAGES = "zh_CN.UTF-8";
-        # Qt6 走 qt6ct，读取 Noctalia 模板写出的 colors/noctalia.conf。
-        QT_QPA_PLATFORMTHEME = "qt6ct";
-      };
+      environment = desktop.graphicalEnv;
 
       # ---------------------------------------------------------------------------
       # 输入设备
@@ -61,8 +59,8 @@
         };
 
         cursor = {
-          theme = "Adwaita";
-          size = 24;
+          theme = desktop.cursor.name;
+          inherit (desktop.cursor) size;
         };
       };
 

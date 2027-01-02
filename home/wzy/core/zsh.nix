@@ -95,7 +95,7 @@ in
     };
 
     initContent = ''
-      ${builtins.readFile ./files/zsh/.zshrc}
+      ${builtins.readFile ../files/zsh/.zshrc}
 
       # fzf 的键位脚本需要真正的 tty；避免 `zsh -ic` 报 "can't change option: zle"
       if [[ -o interactive && -t 1 ]]; then
@@ -117,7 +117,7 @@ in
         [[ -n "$HINDSIGHT_API_KEY" ]] && export HINDSIGHT_API_KEY
       fi
     '';
-    envExtra = builtins.readFile ./files/zsh/.zshenv;
+    envExtra = builtins.readFile ../files/zsh/.zshenv;
   };
 
   programs.starship = {

@@ -104,7 +104,7 @@ in
     defaultEditor = true;
     viAlias = true;
     vimAlias = true;
-    initLua = builtins.readFile ./files/nvim/init.lua;
+    initLua = builtins.readFile ../files/nvim/init.lua;
     plugins = [
       pkgs.vimPlugins.catppuccin-nvim
       nvimTreesitter
@@ -154,8 +154,8 @@ in
   # Neovim Lua 配置；配色用静态 Catppuccin Mocha（catppuccin-nvim，
   # 见 files/nvim/lua/config/plugins.lua），不跟 Noctalia 同步。
   xdg.configFile = {
-    "nvim/lua/config/options.lua".source = ./files/nvim/lua/config/options.lua;
-    "nvim/lua/config/keymaps.lua".source = ./files/nvim/lua/config/keymaps.lua;
-    "nvim/lua/config/plugins.lua".source = ./files/nvim/lua/config/plugins.lua;
+    "nvim/lua/config/options.lua".source = ../files/nvim/lua/config/options.lua;
+    "nvim/lua/config/keymaps.lua".source = ../files/nvim/lua/config/keymaps.lua;
+    "nvim/lua/config/plugins.lua".source = ../files/nvim/lua/config/plugins.lua;
   };
 }

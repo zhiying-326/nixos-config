@@ -1024,7 +1024,7 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   答案生成静态 `hosts/<name>/profile.nix`（desktop → `profiles/desktop.nix`，
   headless → `profiles/headless.nix`）；`profiles/desktop.nix` 同时导入
   `modules/desktop.nix` 与 HM 桌面层，并断言 profile 一致；HM 拆为
-  `home/wzy/default.nix`（core）+ `desktop.nix` / `desktop-packages.nix`；
+  `home/wzy/core/` + `home/wzy/desktop/`（后进一步分出 `home/wzy/ai/`）；
   系统桌面服务（pipewire/bluetooth/Qt/dconf/scx 等）移入 `modules/desktop.nix`，
   gnome-keyring 当时留在 core（claude/pi 的 secret-tool 依赖；同日随后移入
   desktop，见下）。
@@ -1042,7 +1042,7 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
 
 - 背景：headless 没有输入法和 CJK 控制台字形，也没有图形登录自动解锁
   gnome-keyring；claude/pi/herdr 实际不可用，却仍随 core 层安装。
-- 实现：HM 新增 `home/wzy/ai.nix`（claude.nix / pi.nix / herdr.nix +
+- 实现：HM 新增 `home/wzy/ai/default.nix`（claude.nix / pi.nix / herdr.nix +
   claude-code/pi-coding-agent/herdr/libsecret），只由 `profiles/desktop.nix`
   导入；`gnome-keyring` 从 `modules/system.nix` 移到 `modules/desktop.nix`。
 - 安装器：`preflight --json` 增加 `--profile`（默认 desktop）；headless
@@ -1163,7 +1163,7 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
 - 剩下的本地构建：自定义 override（`fcitx5-rime` 万象语法模型、
   `glibc-locales` 3 个 locale、`tlp` 带 tlp-rdw、Neovim 包装、`winc`、
   `rime-wanxiang-gram` FOD）以及 nixpkgs 快照太新 Hydra 未追平的 `nodejs`
-  （来自 `home/wzy/pi.nix` 的 npmCommand，不是 fnm）与 `mpv`。
+  （来自 `home/wzy/ai/pi.nix` 的 npmCommand，不是 fnm）与 `mpv`。
 
 ### 0.8.2（2027-01-02）：lantian 公钥拼写修复 + install.sh NIX_CONFIG 同步
 

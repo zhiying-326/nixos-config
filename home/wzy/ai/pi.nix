@@ -28,7 +28,7 @@ let
     }
   );
 
-  seed = import ./lib/seed.nix { inherit pkgs; };
+  seed = import ../../../lib/seed.nix { inherit pkgs; };
 in
 {
   # 不能用只读 store 链接：pi 的凭据锁加在符号链接解析后的真实路径上
@@ -49,7 +49,7 @@ in
   # jiti 的 fsCache 回退到 tmpdir，不写扩展目录。
   # force：替换早期手动放置的同名副本。改动后 nh os switch，pi 里 /reload 生效。
   home.file.".pi/agent/extensions/mmx-web-search.ts" = {
-    source = ./files/pi/mmx-web-search.ts;
+    source = ../files/pi/mmx-web-search.ts;
     force = true;
   };
 }
