@@ -53,7 +53,10 @@ let
       [ -n "$value" ] || exit 1
 
       # 通过 stdin 写入剪贴板，避免密码出现在进程参数里。
-      printf '%s' "$value" | wl-copy --type text/plain
+      # wl-copy 会 fork 常驻进程；它默认继承 stderr（指向 kitty 的 pty），
+      # 而 kitty 的 close_on_child_death 默认是 no，会因此拖住窗口，
+      # 所以必须把 stderr 也重定向掉。
+      printf '%s' "$value" | wl-copy --type text/plain 2>/dev/null
 
       # 45 秒后若剪贴板内容未被替换则清空，避免密码长期残留。
       # 忽略 SIGHUP 并关闭标准输入/输出，避免后台计时器拖住 kitty 窗口不关闭。
