@@ -1,8 +1,8 @@
 //! Wizard state machine: a linear, conditional question flow that mirrors
 //! the gum `tui.sh`, then hands the terminal to the backend for the install.
 //!
-//! Screens: Disk -> Encrypt -> Profile -> Virtualisation -> Hostname -> Mesh ->
-//! AgeKey -> [MeshAgeKey -> MeshIpv4] -> [LuksPass] -> WzyPass -> RootPass ->
+//! Screens: Disk -> Profile -> Virtualisation -> Hostname -> Mesh ->
+//! AgeKey -> [MeshAgeKey -> MeshIpv4] -> WzyPass -> RootPass ->
 //! Summary -> (install) -> Done.
 //!
 //! The frontend does format-level validation (hostname/CIDR shape, non-empty,
@@ -31,7 +31,6 @@ use crate::mesh;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Disk,
-    Encrypt,
     Profile,
     Virtualisation,
     Hostname,
@@ -39,7 +38,6 @@ pub enum Screen {
     AgeKey,
     MeshAgeKey,
     MeshIpv4,
-    LuksPass,
     WzyPass,
     RootPass,
     Summary,
@@ -91,13 +89,11 @@ impl Stage {
 pub fn stage_of(screen: Screen) -> Option<Stage> {
     match screen {
         Screen::Disk => Some(Stage::Disk),
-        Screen::Encrypt | Screen::Profile | Screen::Virtualisation | Screen::Mesh => {
-            Some(Stage::Options)
-        }
+        Screen::Profile | Screen::Virtualisation | Screen::Mesh => Some(Stage::Options),
         Screen::Hostname | Screen::AgeKey | Screen::MeshAgeKey | Screen::MeshIpv4 => {
             Some(Stage::Identity)
         }
-        Screen::LuksPass | Screen::WzyPass | Screen::RootPass => Some(Stage::Security),
+        Screen::WzyPass | Screen::RootPass => Some(Stage::Security),
         Screen::Summary => Some(Stage::Review),
         Screen::Installing | Screen::Done => None,
     }
@@ -164,7 +160,6 @@ pub const DEFAULT_MESH_AGE_KEY: &str = "/tmp/usb/mesh-keys.txt";
 #[derive(Debug)]
 pub struct Answers {
     pub disk: String,
-    pub encrypt: bool,
     /// true = desktop profile, false = headless.
     pub desktop: bool,
     /// Optional host capability: libvirt + virt-manager (installer.virtualisation).
@@ -176,7 +171,6 @@ pub struct Answers {
     pub age_key: String,
     /// Mesh-only age identity (mihomo/EasyTier secrets).
     pub mesh_age_key: String,
-    pub luks_pass: Zeroizing<String>,
     pub wzy_pass: Zeroizing<String>,
     pub root_pass: Zeroizing<String>,
 }
@@ -185,7 +179,6 @@ impl Default for Answers {
     fn default() -> Self {
         Self {
             disk: String::new(),
-            encrypt: true,
             desktop: true,
             virtualisation: false,
             hostname: "wujie".into(),
@@ -193,7 +186,6 @@ impl Default for Answers {
             mesh_ipv4: String::new(),
             age_key: DEFAULT_AGE_KEY.into(),
             mesh_age_key: DEFAULT_MESH_AGE_KEY.into(),
-            luks_pass: Zeroizing::new(String::new()),
             wzy_pass: Zeroizing::new(String::new()),
             root_pass: Zeroizing::new(String::new()),
         }
@@ -451,21 +443,10 @@ impl App {
     /// Visible screens given the current answers (conditional steps included).
     fn visible_screens(&self) -> Vec<Screen> {
         use Screen::*;
-        let mut v = vec![
-            Disk,
-            Encrypt,
-            Profile,
-            Virtualisation,
-            Hostname,
-            Mesh,
-            AgeKey,
-        ];
+        let mut v = vec![Disk, Profile, Virtualisation, Hostname, Mesh, AgeKey];
         if self.answers.mesh {
             v.push(MeshAgeKey);
             v.push(MeshIpv4);
-        }
-        if self.answers.encrypt {
-            v.push(LuksPass);
         }
         v.push(WzyPass);
         v.push(RootPass);
@@ -516,7 +497,7 @@ impl App {
                 }
                 self.ipv4_input = Input::new(self.answers.mesh_ipv4.clone());
             }
-            Screen::LuksPass | Screen::WzyPass | Screen::RootPass => {
+            Screen::WzyPass | Screen::RootPass => {
                 self.pass_first.reset();
                 self.pass_repeat.reset();
                 self.pass_phase = PassPhase::First;
@@ -686,7 +667,6 @@ impl App {
         let a = &self.answers;
         InstallConfig {
             disk: a.disk.clone(),
-            encrypt: a.encrypt,
             hostname: a.hostname.clone(),
             profile: if a.desktop {
                 "desktop".into()
@@ -917,14 +897,13 @@ impl App {
         self.notice = None;
         match self.screen {
             Screen::Disk => self.on_disk(key.code),
-            Screen::Encrypt => self.on_toggle(key.code, ToggleTarget::Encrypt),
             Screen::Profile => self.on_toggle(key.code, ToggleTarget::Profile),
             Screen::Virtualisation => self.on_toggle(key.code, ToggleTarget::Virtualisation),
             Screen::Mesh => self.on_toggle(key.code, ToggleTarget::Mesh),
             Screen::Hostname | Screen::AgeKey | Screen::MeshAgeKey | Screen::MeshIpv4 => {
                 self.on_text(key)
             }
-            Screen::LuksPass | Screen::WzyPass | Screen::RootPass => self.on_password(key),
+            Screen::WzyPass | Screen::RootPass => self.on_password(key),
             Screen::Summary => self.on_summary(key),
             Screen::Installing => {
                 // Ignore keys while the backend runs; once finished (failed),
@@ -986,7 +965,6 @@ impl App {
 
     fn on_toggle(&mut self, code: KeyCode, target: ToggleTarget) {
         let val = match target {
-            ToggleTarget::Encrypt => &mut self.answers.encrypt,
             ToggleTarget::Profile => &mut self.answers.desktop,
             ToggleTarget::Virtualisation => &mut self.answers.virtualisation,
             ToggleTarget::Mesh => &mut self.answers.mesh,
@@ -1117,7 +1095,6 @@ impl App {
                 }
                 let secret = Zeroizing::new(first);
                 match self.screen {
-                    Screen::LuksPass => self.answers.luks_pass = secret,
                     Screen::WzyPass => self.answers.wzy_pass = secret,
                     Screen::RootPass => self.answers.root_pass = secret,
                     _ => {}
@@ -1210,7 +1187,6 @@ impl App {
                     return;
                 }
                 let passwords = Passwords {
-                    luks: self.answers.luks_pass.clone(),
                     wzy: self.answers.wzy_pass.clone(),
                     root: self.answers.root_pass.clone(),
                 };
@@ -1265,7 +1241,6 @@ impl App {
 }
 
 enum ToggleTarget {
-    Encrypt,
     Profile,
     Virtualisation,
     Mesh,
@@ -1356,7 +1331,6 @@ mod tests {
     #[test]
     fn stage_mapping() {
         assert_eq!(stage_of(Screen::Disk), Some(Stage::Disk));
-        assert_eq!(stage_of(Screen::Encrypt), Some(Stage::Options));
         assert_eq!(stage_of(Screen::Profile), Some(Stage::Options));
         assert_eq!(stage_of(Screen::Virtualisation), Some(Stage::Options));
         assert_eq!(stage_of(Screen::Mesh), Some(Stage::Options));
@@ -1364,7 +1338,6 @@ mod tests {
         assert_eq!(stage_of(Screen::AgeKey), Some(Stage::Identity));
         assert_eq!(stage_of(Screen::MeshAgeKey), Some(Stage::Identity));
         assert_eq!(stage_of(Screen::MeshIpv4), Some(Stage::Identity));
-        assert_eq!(stage_of(Screen::LuksPass), Some(Stage::Security));
         assert_eq!(stage_of(Screen::WzyPass), Some(Stage::Security));
         assert_eq!(stage_of(Screen::RootPass), Some(Stage::Security));
         assert_eq!(stage_of(Screen::Summary), Some(Stage::Review));
@@ -1715,12 +1688,10 @@ mod tests {
         let mut app = gauge_app();
         app.answers.disk = "/dev/disk/by-id/nvme-TEST".into();
         app.answers.hostname = "vm".into();
-        app.answers.encrypt = true;
         app.answers.mesh = true;
         app.answers.mesh_ipv4 = "10.0.0.9/24".into();
         app.answers.age_key = "/tmp/usb/keys.txt".into();
         app.answers.mesh_age_key = "/tmp/usb/mesh-keys.txt".into();
-        app.answers.luks_pass = Zeroizing::new("secret-luks".into());
         app.answers.wzy_pass = Zeroizing::new("secret-wzy".into());
         app.answers.root_pass = Zeroizing::new("secret-root".into());
         let path = app.export_answers_to(&dir).unwrap();

@@ -128,16 +128,6 @@ fn render_header(frame: &mut Frame, area: Rect, app: &App) {
 fn render_body(frame: &mut Frame, area: Rect, app: &App) {
     match app.screen {
         Screen::Disk => render_disk(frame, area, app),
-        Screen::Encrypt => render_toggle(
-            frame,
-            area,
-            "Enable LUKS full-disk encryption? (recommended)",
-            app.answers.encrypt,
-            [
-                "A passphrase is typed at every boot to unlock the disk.",
-                "Recommended — protects your data if the machine is lost.",
-            ],
-        ),
         Screen::Profile => render_toggle(
             frame,
             area,
@@ -196,9 +186,6 @@ fn render_body(frame: &mut Frame, area: Rect, app: &App) {
             &format!("e.g. 10.0.0.2/24 — {}", mesh::convention_hint()),
             &app.ipv4_input,
         ),
-        Screen::LuksPass => {
-            render_password(frame, area, "LUKS passphrase (typed at every boot)", app)
-        }
         Screen::WzyPass => render_password(
             frame,
             area,
@@ -524,10 +511,7 @@ fn render_summary(frame: &mut Frame, area: Rect, app: &App) {
         ])
     };
     let mut lines = vec![
-        section(
-            "Target",
-            format!("{} · LUKS {}", a.disk, if a.encrypt { "on" } else { "off" }),
-        ),
+        section("Target", a.disk.clone()),
         section("System", format!("{} · {}", a.hostname, profile)),
         section("Age key", a.age_key.clone()),
         section(
@@ -1115,7 +1099,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
     } else {
         let tokens: Vec<(&str, &str)> = match app.screen {
             Screen::Disk => vec![("↑/↓", "select"), ("Enter", "confirm"), ("r", "refresh")],
-            Screen::Encrypt | Screen::Profile | Screen::Virtualisation | Screen::Mesh => {
+            Screen::Profile | Screen::Virtualisation | Screen::Mesh => {
                 vec![
                     ("←/→", "toggle"),
                     ("y/n", "set"),
@@ -1127,7 +1111,6 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
             | Screen::AgeKey
             | Screen::MeshAgeKey
             | Screen::MeshIpv4
-            | Screen::LuksPass
             | Screen::WzyPass
             | Screen::RootPass => vec![("Enter", "next"), ("Esc", "back")],
             Screen::Summary => {

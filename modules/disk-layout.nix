@@ -62,28 +62,11 @@ let
     };
   };
 
-  # LUKS 密码经 installer.luksKeyFile 传给 disko（仅安装副本设置该选项）。
-  # disko 的 passwordFile 只用于安装阶段的 luksFormat / cryptsetup open，
-  # 不会合并进 boot.initrd.luks.devices；settings 则会原样合并进 initrd，
-  # 所以绝对不能把 keyFile 写进 settings（否则最终系统会引用一个不存在的
-  # 安装期路径）。安装完成后 Loom 仍会把 luksKeyFile 从最终 settings.nix 移除，
-  # 让目标系统的配置保持干净。
-  rootContent =
-    if cfg.encrypt then
-      {
-        type = "luks";
-        name = "cryptroot";
-        passwordFile = cfg.luksKeyFile;
-        settings.allowDiscards = true;
-        content = btrfsContent;
-      }
-    else
-      btrfsContent;
 in
 {
   # 与已提交的真机 host 相同布局，但整盘参数化：
   #   p1  4 GiB  vfat  -> /boot（ESP；对齐 CachyOS 的 Limine 要求）
-  #   p2  剩余   LUKS（可选）-> btrfs @root @nix @home @log @cache @tmp @swap
+  #   p2  剩余   btrfs @root @nix @home @log @cache @tmp @swap
   #              （启用 virtualisation 时再加 @libvirt）
   disko.devices.disk.main = {
     type = "disk";
@@ -106,8 +89,8 @@ in
         };
         root = {
           size = "100%";
-          type = if cfg.encrypt then "8309" else "8300";
-          content = rootContent;
+          type = "8300";
+          content = btrfsContent;
         };
       };
     };

@@ -6,7 +6,6 @@
 
   installer = {
     disk = "/dev/disk/by-id/nvme-YMTC_PC300-1TB-B_YMA21T0KA234420789";
-    encrypt = true;
     profile = "desktop";
     virtualisation = true;
     mesh = true;

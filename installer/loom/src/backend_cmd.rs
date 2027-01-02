@@ -142,10 +142,6 @@ fn read_config_object(path: &Path) -> Option<Value> {
 fn validate_config(config: &Value) -> Result<Value> {
     let disk = jq_field(config, "disk");
     let hostname = jq_field(config, "hostname").unwrap_or_else(|| "wujie".to_string());
-    let encrypt = match config.get("encrypt") {
-        Some(value) => jq_string(value),
-        None => "true".to_string(),
-    };
     let mesh = match config.get("mesh") {
         Some(value) => jq_string(value),
         None => "false".to_string(),
@@ -165,9 +161,6 @@ fn validate_config(config: &Value) -> Result<Value> {
             "hostname",
             "invalid hostname (start with a letter; letters, digits, hyphen)",
         ));
-    }
-    if !matches!(encrypt.as_str(), "true" | "false") {
-        errors.push(validation_error("encrypt", "must be true/false"));
     }
     if !matches!(mesh.as_str(), "true" | "false") {
         errors.push(validation_error("mesh", "must be true/false"));
@@ -762,7 +755,6 @@ fn preflight_checks() -> Vec<Value> {
         "disko",
         "nixos-install",
         "nixos-enter",
-        "cryptsetup",
         "tar",
     ];
     let missing: Vec<&str> = required
@@ -1137,8 +1129,8 @@ mod tests {
     fn validate_config_reports_fields_in_bash_order() {
         let report = validate_config(&json!({
             "hostname": "1bad",
-            "encrypt": "yes",
             "mesh": "maybe",
+            "virtualisation": "maybe",
         }))
         .unwrap();
         let errors = report["errors"].as_array().unwrap();
@@ -1146,7 +1138,10 @@ mod tests {
             .iter()
             .map(|e| e["field"].as_str().unwrap())
             .collect();
-        assert_eq!(fields, ["hostname", "encrypt", "mesh", "disk", "ageKey"]);
+        assert_eq!(
+            fields,
+            ["hostname", "mesh", "virtualisation", "disk", "ageKey"]
+        );
         assert_eq!(
             errors[0]["msg"],
             "invalid hostname (start with a letter; letters, digits, hyphen)"

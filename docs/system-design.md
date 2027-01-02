@@ -5,15 +5,14 @@
 
 ## 磁盘与引导
 
-- GPT：4 GiB ESP（vfat）→ `/boot`，其余全部 LUKS2（默认 `cryptroot`）→
-  btrfs 子卷 `@root`、`@nix`、`@home`、`@log`、`@cache`（/var/cache）、
-  `@tmp`（/var/tmp）、`@swap`（/swap）；启用 virtualisation profile 时再加
-  `@libvirt`（/var/lib/libvirt）。统一 `compress=zstd:3,noatime,commit=120`
-  （commit=120 减少事务提交/写放大；笔记本基本不断电，代价是硬断电最多丢
-  120s 未 fsync 数据）。
+- GPT：4 GiB ESP（vfat）→ `/boot`，其余直接 btrfs（**无全盘加密**；2027-01
+  起移除 LUKS）→ btrfs 子卷 `@root`、`@nix`、`@home`、`@log`、`@cache`
+  （/var/cache）、`@tmp`（/var/tmp）、`@swap`（/swap）；启用 virtualisation
+  profile 时再加 `@libvirt`（/var/lib/libvirt）。统一
+  `compress=zstd:3,noatime,commit=120`（commit=120 减少事务提交/写放大；
+  笔记本基本不断电，代价是硬断电最多丢 120s 未 fsync 数据）。
 - Limine 引导（`enableEditor = false`，`maxGenerations = 4`），Catppuccin
-  官方 Macchiato（pink accent）主题原样使用；`allowDiscards = true` 把 TRIM
-  传给 LUKS（隐私与性能的取舍，已知）。
+  官方 Macchiato（pink accent）主题原样使用。
 - **ESP 容量**：4 GiB（对齐 CachyOS 对 Limine 的 4096 MiB 要求），同时放
   latest/LTS 双内核的 generation（每代约 171 MB）。`modules/disk-layout.nix`
   （由 `hosts/<name>/disk.nix` 导入）的改动只影响重装，不会调整已安装的分区；
@@ -225,6 +224,6 @@ git 历史（提交 `38f84ea` 之前）恢复：
 - SSH 公钥在 `modules/ssh-keys.nix`：`keys.wujie`（`wzy@wujie14`）与
   `keys.t14`（开发机 CachyOS 的 key）；`peers.wujie = [ "t14" ]`，即 wujie
   接受开发机经 mesh（`10.0.0.2`）的密钥登录；samsung、wujie14 等旧主机已删除。
-- 密码不保存在仓库：LUKS/wzy/root 密码由安装器掩码输入设置；之后用本机
+- 密码不保存在仓库：wzy/root 密码由安装器掩码输入设置；之后用本机
   `passwd` 修改。密码同时用于图形登录、sudo 和 keyring 解锁。
 

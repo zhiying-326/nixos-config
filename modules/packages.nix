@@ -16,7 +16,6 @@
     nvme-cli
 
     btrfs-progs
-    cryptsetup
     dosfstools
     e2fsprogs
     gptfdisk

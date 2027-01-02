@@ -2,7 +2,12 @@
 
 > 状态：v1 已实现（`install.sh` + `installer/` + `hosts/0_template/`）；VM 端到端
 > （Rust `loom --config`，desktop + LUKS）与真机端到端（2026-12 wujie14 重装，
-> mesh=true）均已跑通。当前 Loom **0.8.7**，后端协议 **v1.5**。
+> mesh=true）均已跑通。当前 Loom **0.8.8**，后端协议 **v1.5**。
+>
+> **全盘加密已移除（0.8.8，2027-01-02）**：模板/安装器不再支持 LUKS；问卷
+> 不再询问加密，`settings.nix` 无 `encrypt`/`luksKeyFile`，preflight 与
+> installer devShell 不再依赖 `cryptsetup`。下文 §2–§13 中与 LUKS 相关的 v1
+> 设计描述和 §15 的历史验证记录仅作存档，现行行为以最新代码与 §15 末条为准。
 > 日期：2026-11-28；2026-12-02 后端迁移到 Rust（v0.5.0）；2026-12-03→06 0.6.x
 > 真机调试轮（见 §15 末条）
 > 目标：为这份 flake 提供一个类似发行版安装器的交互式安装体验
@@ -1250,3 +1255,28 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
 - 日志高亮识别 nix 小写 `error:`。
 - 回归：`cargo fmt`、`cargo clippy`、`cargo test`、smoke-drive
   （success/dry-run/fail）；`loom-static` 重建并提交。
+
+### 0.8.8（2027-01-02）：移除全盘加密（LUKS），降低维护成本
+
+- 决定：个人机没有需要防窃取的重要资料，Secure Boot 也未开启，关闭全盘
+  加密减少启动/安装/维护负担。
+- 配置：`modules/installer.nix` 删除 `encrypt`/`luksKeyFile` 选项；
+  `modules/disk-layout.nix` 根分区固定为普通 btrfs（PARTTYPE 8300，不再
+  包 LUKS，也去掉 `allowDiscards`/cryptroot）；`hosts/wujie/settings.nix`
+  移除 `encrypt = true`；`modules/packages.nix` 与 `flake.nix` 的 installer
+  devShell 移除 `cryptsetup`。
+- Loom：删掉 Encrypt / LuksPass 问卷屏与 Answers 的 encrypt/luks_pass；
+  InstallConfig 与用法示例去掉 `encrypt`；安装编排去掉
+  `INSTALLER_LUKS_PASSWORD`、`/run/nixos-installer/luks.key`、disko 前后
+  的 keyfile 读写和 `cryptsetup close cryptroot`，preflight 不再检查
+  cryptsetup；settings.nix 不再写 encrypt/luksKeyFile。旧 config/导出答案中
+  多余的 `encrypt` 字段由 serde/解析器忽略，保持兼容。版本升到 0.8.8。
+- 测试/文档：`ci-eval.sh` 改成 profile × mesh 4 组并断言根 content.type 为
+  btrfs、`boot.initrd.luks.devices` 为空；`test-backend.sh` 更新字段顺序；
+  smoke/vm-drive 脚本减少一屏与一次密码输入（LuksPass 删除）；README /
+  install-real-hardware / system-design / user-environment 同步。当前已装
+  `wujie` 仍是旧 LUKS2 盘，必须经 Loom 重装后才会变成无加密 btrfs 布局；
+  改配置后不要直接 `nh os switch`（fstab/initrd 将不再映射 cryptroot）。
+- 回归：`cargo fmt`、`cargo clippy --all-targets -- -D warnings`、`cargo test`
+  （77）、smoke-drive 三模式、`test-backend.sh`、`ci-eval.sh`、
+  `nix flake check --no-build`；`loom-static` 重建并提交。

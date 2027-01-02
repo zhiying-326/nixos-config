@@ -84,8 +84,8 @@ fails "preflight unknown argument" "$LOOM" preflight --bogus
 
 # ---- validate：字段级错误和顺序 ----
 echo '{}' >"$TMP/empty.json"
-echo '{"hostname":"1bad","encrypt":"yes","mesh":"maybe"}' >"$TMP/fields.json"
-echo '{"hostname":"1bad","encrypt":"yes","mesh":"maybe","virtualisation":"maybe"}' \
+echo '{"hostname":"1bad","mesh":"maybe"}' >"$TMP/fields.json"
+echo '{"hostname":"1bad","mesh":"maybe","virtualisation":"maybe"}' \
   >"$TMP/fields-virt.json"
 echo '{"disk":"/dev/null"}' >"$TMP/path.json"
 echo '{"disk":"/dev/disk/by-id/nonexistent"}' >"$TMP/missing.json"
@@ -99,17 +99,15 @@ check "validate empty" \
 check "validate non-mesh still needs base age key" \
   "every host needs the base age key (GitHub token)" \
   "$(validate "$TMP/empty.json" | jq -r '.errors[] | select(.field=="ageKey") | .msg')"
-check "validate field order" "hostname,encrypt,mesh,disk,ageKey" \
+check "validate field order" "hostname,mesh,disk,ageKey" \
   "$(validate "$TMP/fields.json" | jq -r '[.errors[].field] | join(",")')"
 check "validate hostname message" \
   "invalid hostname (start with a letter; letters, digits, hyphen)" \
   "$(validate "$TMP/fields.json" | jq -r '.errors[0].msg')"
-check "validate encrypt message" "must be true/false" \
-  "$(validate "$TMP/fields.json" | jq -r '.errors[1].msg')"
 check "validate mesh message" "must be true/false" \
-  "$(validate "$TMP/fields.json" | jq -r '.errors[2].msg')"
+  "$(validate "$TMP/fields.json" | jq -r '.errors[1].msg')"
 check "validate virtualisation field order" \
-  "hostname,encrypt,mesh,virtualisation,disk,ageKey" \
+  "hostname,mesh,virtualisation,disk,ageKey" \
   "$(validate "$TMP/fields-virt.json" | jq -r '[.errors[].field] | join(",")')"
 check "validate virtualisation message" "must be true/false" \
   "$(validate "$TMP/fields-virt.json" | jq -r '.errors[] | select(.field=="virtualisation") | .msg')"
@@ -132,7 +130,7 @@ fails "validate needs config" "$LOOM" validate
 fails "validate unknown argument" "$LOOM" validate --bogus
 
 # ---- install CLI：没有 --yes-erase / confirm=ERASE 时拒绝清盘 ----
-echo '{"disk":"/dev/disk/by-id/x","encrypt":false,"hostname":"vm","mesh":false}' \
+echo '{"disk":"/dev/disk/by-id/x","hostname":"vm","mesh":false}' \
   >"$TMP/no-confirm.json"
 fails "install needs erase confirmation" "$LOOM" --config "$TMP/no-confirm.json"
 fails "virtualisation rejects non-bool" "$LOOM" --virtualisation maybe

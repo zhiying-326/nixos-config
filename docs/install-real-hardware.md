@@ -5,6 +5,9 @@
 > `@libvirt` 子卷与 8 GiB 应急 swapfile）。另一块 2.05T Topmore Aquarius 当前未使用，
 > 但重装前仍请按实际 `lsblk` 确认目标盘。设备编号在不同启动环境会互换，
 > **不要按 `nvme0n1`/`nvme1n1` 写死**，安装器用 by-id 选盘。
+> 模板已移除全盘加密（2027-01 起不再使用 LUKS）；当前 `wujie` 还是旧版
+> LUKS2 加密盘，**重装后才会变成明文 btrfs 直挂**。重装前仍按旧加密盘正常使用。
+>
 > 执行前先备份当前 NixOS 上的数据：`/home/wzy` 个人文件、git 推送 SSH 私钥
 > （`~/.ssh/id_ed25519`）、`~/.mmx` 认证、keyring、`~/nixos-config` 未提交改动等
 > （AI 密钥/mmx/gh 装完可按 §4/§5 重新录入/登录）。
@@ -110,16 +113,16 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    >   nix-daemon；旁路由混合端口通常要认证，建议用开了 allow-lan 的机器）
    > - U 盘缓存：`INSTALLER_EXTRA_SUBSTITUTERS=file:///tmp/usb/nix-cache`
 
-3. TUI 依次选择：目标盘（按型号/容量确认，如 wujie 的 YMTC PC300 1T；会显示现有分区）→ LUKS（默认开）
+3. TUI 依次选择：目标盘（按型号/容量确认，如 wujie 的 YMTC PC300 1T；会显示现有分区）
    → 是否桌面（desktop 默认；headless 不装图形会话和 AI 工具，也不启用
-   gnome-keyring）→ 是否虚拟化（libvirt + virt-manager，默认关）→ 是否 mesh
-   → hostname → base age key →（mesh）mesh age key / EasyTier IP →
-   LUKS/wzy/root 密码 → 汇总 → 输入 `ERASE` 确认清盘。
+   gnome-keyring）→ 是否虚拟化（libvirt + virt-manager，默认关）→ hostname
+   → 是否 mesh → base age key →（mesh）mesh age key / EasyTier IP →
+   wzy/root 密码 → 汇总 → 输入 `ERASE` 确认清盘。
    **hostname 同时也是 flake host 名**；安装器生成 `hosts/<hostname>/` 并安装
    `#<hostname>`。当前仓库只有 `wujie`，重装本机填 `wujie`（Loom 默认值也是 `wujie`）。
-4. 后端自动：facter 报告 → **清盘前 eval** → disko 分区/LUKS/btrfs → 复制配置到
+4. 后端自动：facter 报告 → **清盘前 eval** → disko 分区/格式化 btrfs → 复制配置到
    `/mnt/etc/nixos` → 复制 age key(s) → `nixos-install` → `chpasswd` → umount。
-5. 重启，UEFI 启动菜单选 `Limine`，输 LUKS 密码，登录 `wzy`。
+5. 重启，UEFI 启动菜单选 `Limine`，登录 `wzy`（不再需要 LUKS 密码）。
 
 > **重装本机（hostname 填 `wujie`）**：安装器会用 `hosts/0_template` 覆盖
 > `hosts/wujie/` 的 `default.nix`/`hardware.nix`/`disk.nix`（含注释；其中
@@ -130,7 +133,7 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 > 自动创建 8 GiB 低优先级 swapfile）。模板默认把 `NH_FLAKE` 指向
 > `~/nixos-config#<hostname>`（安装器同时把 repo 复制到 `/home/wzy/nixos-config`），
 > `/etc/nixos` 仅作安装期副本/兜底；
-> 审查 `git diff` 后 commit/push。若曾 enroll TPM2 自动解锁，重装后需重新 enroll（§2）。
+> 审查 `git diff` 后 commit/push。
 > EasyTier IP 填 `10.0.0.2/24`（NAS 为 `10.0.0.1/24`）；mesh=true 已在
 > 2026-12 重装中真机端到端验证；求稳可先跑 dry-run（Loom 汇总屏按 `d`）。
 
@@ -140,7 +143,7 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 （例如 `/tmp/usb/keys.txt`、`/tmp/usb/mesh-keys.txt`）。安装器会校验每把 key
 能解密自己的 secrets，通过后先缓存到 `/run`（0600）再复制到目标
 `/var/lib/age/{keys,mesh-keys}.txt`（0600 root）；即使源 U 盘中途拔掉也不会
-影响安装。mesh + 不启用 LUKS 会警告（key 将明文落盘）。
+影响安装。无全盘加密，密钥与个人数据均以明文落盘（按 2027-01 的决定）。
 
 **内存不足会 OOM**：minimal ISO 的可写 store 是 ~50%RAM 的 tmpfs 且无 swap，
 而 nix 默认按核数并行构建。自 0.8.0 起安装器在真实安装时**无条件缓解**（不再只
@@ -208,7 +211,6 @@ sudo nixos-rebuild switch --flake /home/wzy/nixos-config#<hostname>
 
 ```bash
 umount -R /mnt
-cryptsetup close cryptroot
 reboot
 ```
 
@@ -220,8 +222,8 @@ Limine 的 Catppuccin 官方主题 + Plymouth 的 Swiss 主题（Macchiato 配�
 
 首次启动会要求：
 
-1. 输入 LUKS 密码
-2. 在 Noctalia Greeter 登录：`wzy` + 安装器 TUI 里设置的密码
+- 在 Noctalia Greeter 登录：`wzy` + 安装器 TUI 里设置的密码（无全盘加密，
+  不再有开机 LUKS 解锁步骤）。
 
 安装器已自动把 repo 复制到 `~/nixos-config`（含生成的 `hosts/<hostname>`），
 首启后审查并提交：
@@ -236,27 +238,12 @@ git add -A && git commit -m "hosts: regenerate <hostname> via installer" && git 
 等价 `sudo nixos-rebuild switch --flake /home/wzy/nixos-config#<hostname>`；
 不再需要先同步 `/etc/nixos`）。
 
-## 2.（可选）TPM2 自动解锁
+## 2. 全盘加密（已移除）
 
-确认系统稳定后再做。先注册密钥：
-
-```bash
-sudo systemd-cryptenroll \
-  --tpm2-device=auto \
-  --tpm2-pcrs=0+7 \
-  /dev/disk/by-partlabel/disk-main-root
-```
-
-然后在 `hosts/<hostname>/disk.nix` 的 LUKS 配置里加：
-
-```nix
-boot.initrd.luks.devices."cryptroot".crypttabExtraOpts = [ "tpm2-device=auto" ];
-```
-
-再 `nh os switch`。
-
-> PCR 7 与 Secure Boot 状态绑定；以后开启/关闭 Secure Boot 会导致 TPM 解锁失效，
-> 仍可用密码解锁，然后重新 enroll。
+2027-01 起模板与 Loom 不再支持 LUKS，根分区直接是 btrfs（安装盘需重装才能
+从旧的 LUKS2 布局转为明文布局）。因此不再有 TPM2 自动解锁配置；原先的
+`systemd-cryptenroll` 与 `boot.initrd.luks.devices."cryptroot"` 说明已删除，
+需要时查 git 历史。
 
 ## 3.（可选）btrfs 快照
 

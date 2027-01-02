@@ -61,14 +61,13 @@ elif MODE == "--quit":
 else:
     if not wait_for(r"LOOMTEST01", 180, "disk card"):
         sys.exit(1)
-    send("\r", 1.0)          # select vda -> Encrypt
-    send("\r", 0.5)          # keep encrypt=true -> Profile
+    send("\r", 1.0)          # select vda -> Profile
     send("\r", 0.5)          # keep desktop=true -> Virtualisation
     send("\r", 0.5)          # keep virtualisation=false -> Hostname
     send("\r", 0.5)          # accept wujie -> Mesh
     send("\r", 0.5)          # keep mesh=false -> AgeKey
-    send("\x15/root/keys.txt\r", 0.5)  # Ctrl-U 清掉默认路径，改填 VM 内的 key -> LuksPass
-    for _ in range(3):
+    send("\x15/root/keys.txt\r", 0.5)  # Ctrl-U 清掉默认路径，改填 VM 内的 key -> WzyPass
+    for _ in range(2):
         send("testpw\r", 0.3)
         send("testpw\r", 0.4)
     drain(3.0)               # Summary: preflight + validation land

@@ -71,7 +71,6 @@ fn is_install_flag(arg: &str) -> bool {
             | "--yes-erase"
             | "--disk"
             | "--hostname"
-            | "--encrypt"
             | "--profile"
             | "--virtualisation"
             | "--mesh"

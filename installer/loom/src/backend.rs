@@ -46,7 +46,6 @@ use zeroize::Zeroizing;
 #[serde(rename_all = "camelCase")]
 pub struct InstallConfig {
     pub disk: String,
-    pub encrypt: bool,
     pub hostname: String,
     /// "desktop" or "headless"; old configs default to desktop.
     #[serde(default = "default_profile")]
@@ -218,7 +217,6 @@ impl Plan {
 /// Secrets handed to the install child via environment only. Zeroized on drop.
 #[derive(Debug, Default)]
 pub struct Passwords {
-    pub luks: Zeroizing<String>,
     pub wzy: Zeroizing<String>,
     pub root: Zeroizing<String>,
 }
@@ -364,7 +362,7 @@ pub fn spawn_install_progress(
 ) -> Result<Receiver<InstallMsg>> {
     let path = write_temp_config(config)?;
     let backend = backend.to_path_buf();
-    let (luks, wzy, root) = (pw.luks.clone(), pw.wzy.clone(), pw.root.clone());
+    let (wzy, root) = (pw.wzy.clone(), pw.root.clone());
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let mut cmd = Command::new(&backend);
@@ -375,8 +373,7 @@ pub fn spawn_install_progress(
         if dry_run {
             cmd.arg("--dry-run");
         }
-        cmd.env("INSTALLER_LUKS_PASSWORD", luks.as_str())
-            .env("INSTALLER_WZY_PASSWORD", wzy.as_str())
+        cmd.env("INSTALLER_WZY_PASSWORD", wzy.as_str())
             .env("INSTALLER_ROOT_PASSWORD", root.as_str())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -446,10 +443,9 @@ mod tests {
 
     #[test]
     fn config_roundtrip_matches_backend_example() {
-        let json = r#"{"disk":"/dev/disk/by-id/nvme-EXAMPLE","encrypt":true,"hostname":"wujie","profile":"desktop","virtualisation":false,"mesh":false,"meshIpv4":null,"ageKey":null,"meshAgeKey":null,"confirm":"ERASE"}"#;
+        let json = r#"{"disk":"/dev/disk/by-id/nvme-EXAMPLE","hostname":"wujie","profile":"desktop","virtualisation":false,"mesh":false,"meshIpv4":null,"ageKey":null,"meshAgeKey":null,"confirm":"ERASE"}"#;
         let cfg: InstallConfig = serde_json::from_str(json).unwrap();
         assert_eq!(cfg.hostname, "wujie");
-        assert!(cfg.encrypt);
         let back = serde_json::to_value(&cfg).unwrap();
         assert_eq!(
             back,
@@ -457,11 +453,17 @@ mod tests {
         );
 
         // Pre-profile configs keep working and default to desktop.
-        let legacy = r#"{"disk":"/dev/vda","encrypt":false,"hostname":"old","mesh":false,"confirm":"ERASE"}"#;
+        let legacy = r#"{"disk":"/dev/vda","hostname":"old","mesh":false,"confirm":"ERASE"}"#;
         let cfg: InstallConfig = serde_json::from_str(legacy).unwrap();
         assert_eq!(cfg.profile, "desktop");
         assert!(!cfg.virtualisation);
         assert!(cfg.mesh_age_key.is_none());
+
+        // 旧配置里的 encrypt 字段被忽略，避免旧导出答案失效。
+        let old =
+            r#"{"disk":"/dev/vda","encrypt":true,"hostname":"old","mesh":false,"confirm":"ERASE"}"#;
+        let cfg: InstallConfig = serde_json::from_str(old).unwrap();
+        assert_eq!(cfg.hostname, "old");
     }
 
     #[test]
@@ -601,7 +603,6 @@ mod tests {
 
         let cfg = InstallConfig {
             disk: "/dev/vda".into(),
-            encrypt: false,
             hostname: "test".into(),
             profile: "desktop".into(),
             virtualisation: false,

@@ -200,7 +200,6 @@
               pkgs.jq
               pkgs.curl
               pkgs.util-linux
-              pkgs.cryptsetup
               pkgs.btrfs-progs
               pkgs.parted
               pkgs.gptfdisk

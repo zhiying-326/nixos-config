@@ -202,7 +202,7 @@
 | CPU | AMD Ryzen 7 8845HS | CachyOS 内核 zen4 优化 + amd-ucode |
 | GPU | Radeon 780M（HawkPoint） | `amdgpu` + Mesa |
 | 内存 | 16 GiB | zram 100% RAM（约 15.6 GiB）+ `@swap` 8 GiB 低优先级应急 swap |
-| 存储 | YMTC PC300 1T（NixOS，LUKS2 + btrfs；旧装 ESP 1 GiB，重装后 4 GiB）；Topmore Aquarius 1.9T 当前未使用 | LUKS2 + btrfs |
+| 存储 | YMTC PC300 1T（NixOS，btrfs，无全盘加密；旧装 ESP 1 GiB，重装后 4 GiB）；Topmore Aquarius 1.9T 当前未使用 | btrfs |
 | 有线网卡 | Motorcomm YT6801 | 内核 `dwmac-motorcomm`（真机 `lspci` 当前未枚举到，可能随配置变体） |
 | 无线/蓝牙 | Intel AX200 | `iwlwifi` + 固件 |
 | 声卡 | AMD ACP / HD Audio（Conexant SN6140） | SOF 固件 + PipeWire |

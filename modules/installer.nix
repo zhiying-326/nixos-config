@@ -19,12 +19,6 @@ in
       description = "目标整盘（/dev/disk/by-id/... 或 by-path/...），安装会清空整盘。";
     };
 
-    encrypt = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-      description = "是否用 LUKS 加密根分区。";
-    };
-
     profile = lib.mkOption {
       type = lib.types.enum [
         "desktop"
@@ -50,18 +44,6 @@ in
       type = lib.types.nullOr lib.types.str;
       default = null;
       description = "EasyTier 虚拟网静态 IPv4（CIDR）。mesh=true 时必填。";
-    };
-
-    luksKeyFile = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
-      default = null;
-      description = ''
-        仅安装阶段使用的 LUKS 密码文件路径（live 环境 /run tmpfs，0600）。
-        disko 会把 luks.settings 原样合并进 boot.initrd.luks.devices，
-        因此最终系统的 settings.nix 绝不能保留该选项，否则 initrd 启动时
-        会引用一个不存在的密码文件路径。安装器在把配置复制到 /mnt/etc/nixos
-        前会重新生成不含它的版本。
-      '';
     };
   };
 

@@ -33,9 +33,10 @@ nh os switch            # 或 sudo nixos-rebuild switch --flake .#wujie
 curl -fsSL https://zhiying-326.github.io/nix | sudo bash
 ```
 
-TUI 依次选择目标整盘 → LUKS → 是否桌面（desktop/headless）→ 是否虚拟化
-（libvirt + virt-manager）→ 是否 mesh → hostname → base age key →（mesh）
-mesh age key / EasyTier 静态 IPv4 → 密码 → 汇总确认。安装器会生成
+TUI 依次选择目标整盘 → 是否桌面（desktop/headless）→ 是否虚拟化
+（libvirt + virt-manager）→ hostname → 是否 mesh → base age key →（mesh）
+mesh age key / EasyTier 静态 IPv4 → wzy/root 密码 → 汇总确认。模板不使用
+全盘加密（2027-01 起移除 LUKS）。安装器会生成
 `hosts/<hostname>/`（模板副本 + `settings.nix` + `hardware-report.json`），安装 `#<hostname>`，并把 repo 复制到目标
 `/home/wzy/nixos-config`（`INSTALLER_EXPORT_HOME=0` 可关闭）。生成的 host 默认
 把 `NH_FLAKE` 指向 `~/nixos-config#<hostname>`，首启后直接在该目录 `nh os switch`。
@@ -57,7 +58,6 @@ mihomo/EasyTier secrets。完整步骤和公钥校验命令见
   ```bash
   sudo -i
   cd /path/to/nixos-config
-  export INSTALLER_LUKS_PASSWORD='...'
   export INSTALLER_WZY_PASSWORD='...'
   export INSTALLER_ROOT_PASSWORD='...'
   nix develop .#installer -c ./installer/bin/loom \
@@ -113,7 +113,7 @@ profiles/
 modules/
   installer.nix                # 安装器契约（options/断言/mesh 推导，mkHost 统一导入）
   system.nix                   # Nix、本地化、网络、用户、zram、系统服务
-  disk-layout.nix              # 通用磁盘布局：disko/LUKS/btrfs 子卷/Limine/swap/NOCOW
+  disk-layout.nix              # 通用磁盘布局：disko/btrfs 子卷/Limine/swap/NOCOW
   hardware.nix                 # 通用硬件调优：CachyOS 内核按 CPU 选档/firmware/KVM
   boot-theme.nix               # Limine 主题 + Plymouth Swiss（Macchiato 重着色）
   limine-catppuccin-macchiato-pink.conf  # Catppuccin 官方 Limine 主题（原样）
@@ -185,9 +185,9 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 
 设计要点摘要，完整内容见 [docs/system-design.md](docs/system-design.md)。
 
-- **磁盘与引导**：GPT → 4 GiB ESP（`/boot`）+ LUKS2 → btrfs 子卷
-  （`@root`/`@nix`/`@home`/`@log`/`@cache`/`@tmp`/`@swap`，启用
-  virtualisation profile 时再加 `@libvirt`；`@cache`/`@tmp`/`@swap`/
+- **磁盘与引导**：GPT → 4 GiB ESP（`/boot`）+ btrfs 子卷（无全盘加密，
+  2027-01 起移除 LUKS；`@root`/`@nix`/`@home`/`@log`/`@cache`/`@tmp`/`@swap`，
+  启用 virtualisation profile 时再加 `@libvirt`；`@cache`/`@tmp`/`@swap`/
   `@libvirt/images` 关 CoW），统一 `compress=zstd:3,noatime,commit=120`；
   Limine（`maxGenerations = 4`）；设备路径用 by-id/PARTLABEL，不写死盘符。
 - **启动体验**：Limine 用 Catppuccin 官方 Macchiato（pink accent）主题，
@@ -220,7 +220,7 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 
 ## 安装器（Loom）
 
-Loom（Rust/ratatui，当前 0.8.7）是唯一的交互安装前端，前后端是同一个静态二进制
+Loom（Rust/ratatui，当前 0.8.8）是唯一的交互安装前端，前后端是同一个静态二进制
 （`installer/bin/loom`，`./installer/update-loom.sh` 重建，CI 逐字节校验）：
 
 - live ISO 里 `curl -fsSL https://zhiying-326.github.io/nix | sudo bash`；
@@ -257,7 +257,8 @@ Loom（Rust/ratatui，当前 0.8.7）是唯一的交互安装前端，前后端�
 ## 真机
 
 `wujie`（MECHREVO 无界 14，Ryzen 7 8845HS）：NixOS 装在 YMTC PC300 1TB
-（LUKS2 + btrfs；已按新布局重装：ESP 4 GiB + `@cache`/`@tmp`/`@swap`/
+（btrfs，无全盘加密；仓库配置已移除 LUKS，当前已安装盘仍是旧版 LUKS2，
+需经 Loom 重装后才变为明文布局；ESP 4 GiB + `@cache`/`@tmp`/`@swap`/
 `@libvirt` 子卷与 8 GiB 应急 swapfile），EasyTier mesh 静态地址
 `10.0.0.2/24`（NAS 为 `10.0.0.1/24`）；默认内核
 CachyOS BORE + zen4，Limine generation 子菜单可切 LTS。硬件支持明细与验证
@@ -290,7 +291,6 @@ CachyOS BORE + zen4，Limine generation 子菜单可切 LTS。硬件支持明细
 
 ## 后续可做
 
-- 需要开机免输 LUKS 密码时，按安装文档配置 TPM2。
 - Limine 菜单目前只放 NixOS（latest/LTS + 回滚 generation）；如需从菜单
   链载 Windows，可用 `boot.loader.limine.extraEntries` 的 `efi_chainload`
   指向 Windows ESP 的 `bootmgfw.efi`。

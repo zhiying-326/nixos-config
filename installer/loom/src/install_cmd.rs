@@ -28,7 +28,6 @@ use crate::mesh;
 use crate::relay::{Relay, timestamp};
 
 const RUN_DIR: &str = "/run/nixos-installer";
-const LUKS_KEYFILE: &str = "/run/nixos-installer/luks.key";
 const AGE_KEYFILE: &str = "/run/nixos-installer/age.key";
 const MESH_AGE_KEYFILE: &str = "/run/nixos-installer/mesh-age.key";
 const LOCK_FILE: &str = "/run/nixos-installer.lock";
@@ -53,7 +52,7 @@ pub fn main<I: Iterator<Item = String>>(args: I) -> Result<()> {
         Err(e) => {
             installer.on_error(&e);
             // Run destructors explicitly: process::exit skips them, and the
-            // LUKS/age key files and password buffers must not outlive us.
+            // age key files and password buffers must not outlive us.
             drop(installer);
             std::process::exit(1);
         }
@@ -78,7 +77,6 @@ fn startup_failure(progress: bool, err: &anyhow::Error) -> ! {
 #[derive(Debug, Clone)]
 struct Answers {
     disk: String,
-    encrypt: bool,
     hostname: String,
     profile: String,
     virtualisation: bool,
@@ -100,7 +98,6 @@ impl Answers {
         let mut config = None;
         let mut disk = None;
         let mut hostname = None;
-        let mut encrypt = None;
         let mut profile = None;
         let mut virtualisation = None;
         let mut mesh = None;
@@ -120,10 +117,6 @@ impl Answers {
                 "--yes-erase" => yes_erase = true,
                 "--disk" => disk = Some(next_value(&mut it, "--disk")?),
                 "--hostname" => hostname = Some(next_value(&mut it, "--hostname")?),
-                "--encrypt" => {
-                    let value = next_value(&mut it, "--encrypt")?;
-                    encrypt = Some(norm_bool(value)?);
-                }
                 "--profile" => profile = Some(next_value(&mut it, "--profile")?),
                 "--virtualisation" => {
                     let value = next_value(&mut it, "--virtualisation")?;
@@ -146,7 +139,6 @@ impl Answers {
 
         let mut answers = Self {
             disk: String::new(),
-            encrypt: true,
             hostname: "wujie".to_string(),
             profile: "desktop".to_string(),
             virtualisation: false,
@@ -175,10 +167,6 @@ impl Answers {
             }
             answers.disk = field(&value, "disk").unwrap_or_default();
             answers.hostname = field(&value, "hostname").unwrap_or_else(|| "wujie".to_string());
-            answers.encrypt = match value.get("encrypt") {
-                Some(v) => norm_bool(&jq_string(v))?,
-                None => true,
-            };
             answers.profile = field(&value, "profile").unwrap_or_else(|| "desktop".to_string());
             answers.virtualisation = match value.get("virtualisation") {
                 Some(v) => norm_bool(&jq_string(v))?,
@@ -199,9 +187,6 @@ impl Answers {
         }
         if let Some(v) = hostname {
             answers.hostname = v.to_string();
-        }
-        if let Some(v) = encrypt {
-            answers.encrypt = v;
         }
         if let Some(v) = profile {
             answers.profile = v.to_string();
@@ -250,14 +235,9 @@ fn nix_string(value: &str) -> String {
     out
 }
 
-fn settings_content(a: &Answers, with_keyfile: bool) -> String {
+fn settings_content(a: &Answers) -> String {
     let mesh_ipv4 = if a.mesh {
         format!("\n    meshIpv4 = \"{}\";", nix_string(&a.mesh_ipv4))
-    } else {
-        String::new()
-    };
-    let keyfile = if with_keyfile && a.encrypt {
-        format!("\n    luksKeyFile = \"{}\";", nix_string(LUKS_KEYFILE))
     } else {
         String::new()
     };
@@ -270,17 +250,15 @@ fn settings_content(a: &Answers, with_keyfile: bool) -> String {
 
   installer = {{
     disk = \"{}\";
-    encrypt = {};
     profile = \"{}\";
     virtualisation = {};
-    mesh = {};{mesh_ipv4}{keyfile}
+    mesh = {};{mesh_ipv4}
   }};
 }}
 ",
         rfc3339_now(),
         nix_string(&a.hostname),
         nix_string(&a.disk),
-        a.encrypt,
         nix_string(&a.profile),
         a.virtualisation,
         a.mesh
@@ -319,12 +297,11 @@ fn field(config: &Value, key: &str) -> Option<String> {
 
 #[derive(Debug, Default)]
 struct Passwords {
-    luks: Zeroizing<String>,
     wzy: Zeroizing<String>,
     root: Zeroizing<String>,
 }
 
-/// Reject secrets that break chpasswd line input or the LUKS keyfile.
+/// Reject secrets that break chpasswd line input.
 fn validate_password(label: &str, value: &str) -> Result<()> {
     if value.is_empty() {
         bail!("{label} must not be empty");
@@ -337,19 +314,16 @@ fn validate_password(label: &str, value: &str) -> Result<()> {
 
 impl Passwords {
     fn new(answers: &Answers) -> Result<Self> {
-        let luks = std::env::var("INSTALLER_LUKS_PASSWORD").ok();
         let wzy = std::env::var("INSTALLER_WZY_PASSWORD").ok();
         let root = std::env::var("INSTALLER_ROOT_PASSWORD").ok();
         // SAFETY: no other threads exist yet, and the secrets must not leak
         // into any child process environment.
         unsafe {
-            std::env::remove_var("INSTALLER_LUKS_PASSWORD");
             std::env::remove_var("INSTALLER_WZY_PASSWORD");
             std::env::remove_var("INSTALLER_ROOT_PASSWORD");
         }
 
         for (label, value) in [
-            ("LUKS passphrase", luks.as_deref()),
             ("wzy user password", wzy.as_deref()),
             ("root password", root.as_deref()),
         ] {
@@ -360,7 +334,6 @@ impl Passwords {
 
         if answers.dry_run {
             return Ok(Self {
-                luks: Zeroizing::new(luks.unwrap_or_else(|| "dry-run".into())),
                 wzy: Zeroizing::new(wzy.unwrap_or_else(|| "dry-run".into())),
                 root: Zeroizing::new(root.unwrap_or_else(|| "dry-run".into())),
             });
@@ -379,14 +352,6 @@ impl Passwords {
                 prompt_secret_twice(label)
             };
 
-        let luks = match (answers.encrypt, luks) {
-            (true, None) => need(
-                None,
-                "missing LUKS password: set INSTALLER_LUKS_PASSWORD or run in a TTY",
-                "LUKS passphrase",
-            )?,
-            (_, value) => Zeroizing::new(value.unwrap_or_default()),
-        };
         let wzy = need(
             wzy,
             "missing wzy password: set INSTALLER_WZY_PASSWORD or run in a TTY",
@@ -397,7 +362,7 @@ impl Passwords {
             "missing root password: set INSTALLER_ROOT_PASSWORD or run in a TTY",
             "root password",
         )?;
-        Ok(Self { luks, wzy, root })
+        Ok(Self { wzy, root })
     }
 }
 
@@ -537,7 +502,7 @@ impl Installer {
         self.copy_src()?;
         let host_dir = workdir.join("hosts").join(&self.answers.hostname);
         self.make_host_dir(&host_dir)?;
-        self.write_settings(&host_dir.join("settings.nix"), true)?;
+        self.write_settings(&host_dir.join("settings.nix"))?;
         self.step_done("prepare")?;
 
         self.step_start("facter", "Detect hardware (nixos-facter)")?;
@@ -597,7 +562,6 @@ impl Installer {
         }
 
         self.step_start("disko", "Partition & format (disko)")?;
-        self.write_luks_keyfile()?;
         self.run_cmd(
             "disko",
             &[
@@ -608,9 +572,6 @@ impl Installer {
                 "--yes-wipe-all-disks".into(),
             ],
         )?;
-        // disko 只在格式化/打开 LUKS 时需要 keyfile；完成后立即删除，
-        // 不再保留到 nixos-install/chpasswd/export 全程。
-        let _ = fs::remove_file(LUKS_KEYFILE);
         self.step_done("disko")?;
 
         self.step_start("target", "Copy config to target")?;
@@ -631,13 +592,10 @@ impl Installer {
                 "/mnt/etc/nixos/".into(),
             ],
         )?;
-        self.write_settings(
-            Path::new(&format!(
-                "/mnt/etc/nixos/hosts/{}/settings.nix",
-                self.answers.hostname
-            )),
-            false,
-        )?;
+        self.write_settings(Path::new(&format!(
+            "/mnt/etc/nixos/hosts/{}/settings.nix",
+            self.answers.hostname
+        )))?;
         self.step_done("target")?;
 
         self.step_start(
@@ -712,15 +670,11 @@ impl Installer {
         self.step_start("cleanup", "Unmount & finish")?;
         self.run_cmd("sync", &[])?;
         self.run_cmd("umount", &["-R".into(), "/mnt".into()])?;
-        if self.answers.encrypt && !self.close_cryptroot() {
-            self.ui
-                .warn("failed to close cryptroot (may still be in use); reboot will clean up");
-        }
         self.step_done("cleanup")?;
 
         self.ui.log(&format!(
-            "installation complete: hostname={}, LUKS={}, mesh={}",
-            self.answers.hostname, self.answers.encrypt, self.answers.mesh
+            "installation complete: hostname={}, mesh={}",
+            self.answers.hostname, self.answers.mesh
         ))?;
         self.ui.log(&format!(
             "install-time config kept in /etc/nixos/hosts/{}; repo exported to /home/wzy/nixos-config (flake attr: {})",
@@ -810,7 +764,6 @@ impl Installer {
             "disko",
             "nixos-install",
             "nixos-enter",
-            "cryptsetup",
             "tar",
         ] {
             require_cmd(cmd)?;
@@ -1146,7 +1099,6 @@ impl Installer {
         let profile = self.answers.profile.clone();
         let mesh = self.answers.mesh;
         let mesh_ipv4 = self.answers.mesh_ipv4.clone();
-        let encrypt = self.answers.encrypt;
         if !hostname_valid(&hostname) {
             bail!("invalid hostname: {hostname}");
         }
@@ -1187,11 +1139,6 @@ impl Installer {
                 "mesh age key",
                 &["mihomo-config.yaml.age", "easytier-network.env.age"],
             )?;
-        }
-        if mesh && !encrypt {
-            self.ui.warn(
-                "mesh=true with LUKS disabled: the age keys and mesh secrets will be stored unencrypted on disk",
-            );
         }
         Ok(())
     }
@@ -1311,34 +1258,12 @@ impl Installer {
         Ok(())
     }
 
-    fn write_settings(&self, dest: &Path, with_keyfile: bool) -> Result<()> {
-        let content = settings_content(&self.answers, with_keyfile);
+    fn write_settings(&self, dest: &Path) -> Result<()> {
+        let content = settings_content(&self.answers);
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent)?;
         }
         fs::write(dest, content).with_context(|| format!("write {}", dest.display()))
-    }
-
-    fn write_luks_keyfile(&mut self) -> Result<()> {
-        if !self.answers.encrypt {
-            return Ok(());
-        }
-        fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(RUN_DIR)?;
-        fs::set_permissions(RUN_DIR, PermissionsExt::from_mode(0o700))?;
-        self._cleanup.track(LUKS_KEYFILE);
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(LUKS_KEYFILE)?;
-        // mode() only applies at creation; enforce 0600 for a pre-existing file.
-        file.set_permissions(fs::Permissions::from_mode(0o600))?;
-        file.write_all(self.passwords.luks.as_bytes())?;
-        Ok(())
     }
 
     fn copy_age_keys(&mut self) -> Result<()> {
@@ -1478,18 +1403,6 @@ impl Installer {
         ))
     }
 
-    fn close_cryptroot(&mut self) -> bool {
-        let out = Command::new("cryptsetup")
-            .args(["close", "cryptroot"])
-            .output();
-        let ok = out.as_ref().map(|o| o.status.success()).unwrap_or(false);
-        if let Ok(out) = out {
-            let _ = self.ui.append_bytes(&out.stdout);
-            let _ = self.ui.append_bytes(&out.stderr);
-        }
-        ok
-    }
-
     fn run_cmd(&mut self, program: &str, args: &[String]) -> Result<()> {
         let result = self.run_cmd_inner(program, args);
         if result.is_err() {
@@ -1589,7 +1502,7 @@ impl Installer {
             );
             let _ = writeln!(
                 io::stderr(),
-                "After investigating, clean up manually: umount -R /mnt; cryptsetup close cryptroot"
+                "After investigating, clean up manually: umount -R /mnt"
             );
             let _ = writeln!(
                 io::stderr(),
@@ -2076,7 +1989,6 @@ mod tests {
     fn generated_settings_track_profile_and_features() {
         let a = Answers {
             disk: "/dev/disk/by-id/nvme-TEST".into(),
-            encrypt: true,
             hostname: "host".into(),
             profile: "headless".into(),
             virtualisation: false,
@@ -2092,7 +2004,7 @@ mod tests {
             src: PathBuf::from("/tmp/src"),
             export_home: false,
         };
-        let settings = settings_content(&a, true);
+        let settings = settings_content(&a);
         assert!(settings.contains("profile = \"headless\";"), "{settings}");
         assert!(settings.contains("virtualisation = false;"), "{settings}");
         assert!(settings.contains("mesh = true;"), "{settings}");
@@ -2101,15 +2013,14 @@ mod tests {
             "{settings}"
         );
         assert!(!settings.contains("imports = ["), "{settings}");
-        assert!(settings.contains("luksKeyFile ="), "{settings}");
-        let clean = settings_content(&a, false);
-        assert!(!clean.contains("luksKeyFile"), "{clean}");
+        assert!(!settings.contains("encrypt"), "{settings}");
+        assert!(!settings.contains("luksKeyFile"), "{settings}");
 
         let mut virt = a.clone();
         virt.profile = "desktop".into();
         virt.virtualisation = true;
         virt.mesh = false;
-        let settings = settings_content(&virt, false);
+        let settings = settings_content(&virt);
         assert!(
             settings.contains("profile = \"desktop\";")
                 && settings.contains("virtualisation = true;")

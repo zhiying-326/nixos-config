@@ -2,7 +2,7 @@
 # CI fixture: evaluate generated hosts/<hostname> configurations without
 # real hardware or disks. Creates a temporary path flake, writes a synthetic
 # nixos-facter report and generated-style settings, then evaluates all
-# profile × encrypt × mesh combinations. Run from the repo root or any cwd.
+# profile × mesh combinations. Run from the repo root or any cwd.
 set -Eeuo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -50,141 +50,128 @@ expect_bool() {
 for profile in desktop headless; do
   # profile 不再生成静态 profile.nix：settings.nix 的 installer.profile 直接
   # 通过 mkIf 控制 profiles/*.nix 是否生效。
-  for encrypt in true false; do
-    for mesh in true false; do
-      mesh_line=""
-      if [ "$mesh" = "true" ]; then
-        mesh_line=$'\n''    meshIpv4 = "10.0.0.250/24";'
-      fi
-      # 模拟安装期 workdir 的 settings.nix（含 luksKeyFile）；最终复制到
-      # /mnt/etc/nixos 的版本会由 Loom 重新生成去掉该行。
-      keyfile_line=""
-      if [ "$encrypt" = "true" ]; then
-        keyfile_line=$'\n    luksKeyFile = "/run/nixos-installer/luks.key";'
-      fi
+  for mesh in true false; do
+    mesh_line=""
+    if [ "$mesh" = "true" ]; then
+      mesh_line=$'\n''    meshIpv4 = "10.0.0.250/24";'
+    fi
 
-      cat >"$REPO/hosts/$HOST/settings.nix" <<EOF
+    cat >"$REPO/hosts/$HOST/settings.nix" <<EOF
 { ... }:
 {
   networking.hostName = "$HOST";
 
   installer = {
     disk = "/dev/disk/by-id/nvme-CI_FIXTURE";
-    encrypt = $encrypt;
     profile = "$profile";
     virtualisation = false;
-    mesh = $mesh;$mesh_line$keyfile_line
+    mesh = $mesh;$mesh_line
   };
 }
 EOF
 
-      printf '==> profile=%s encrypt=%s mesh=%s\n' "$profile" "$encrypt" "$mesh"
-      nix eval --raw "$REPO#nixosConfigurations.$HOST.config.system.build.toplevel.drvPath" >/dev/null
+    printf '==> profile=%s mesh=%s\n' "$profile" "$mesh"
+    nix eval --raw "$REPO#nixosConfigurations.$HOST.config.system.build.toplevel.drvPath" >/dev/null
 
-      # luksKeyFile 只能走 disko passwordFile（安装期开锁）；绝不能经 settings
-      # 漏进 boot.initrd.luks.devices（最终系统里没有那个安装期路径）。
-      if [ "$encrypt" = "true" ]; then
-        got_pw=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.disko.devices.disk.main.content.partitions.root.content.passwordFile")
-        want_pw='"/run/nixos-installer/luks.key"'
-        if [ "$got_pw" != "$want_pw" ]; then
-          printf 'error: expected disko passwordFile=%s, got %s\n' "$want_pw" "$got_pw" >&2
-          exit 1
-        fi
-        got_kf=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.boot.initrd.luks.devices.cryptroot" \
-          --apply 'd: d.keyFile or null')
-        if [ "$got_kf" != "null" ]; then
-          printf 'error: installer luksKeyFile leaked into boot.initrd.luks.devices.cryptroot\n' >&2
-          exit 1
-        fi
-      fi
+    # 根分区直接是 btrfs（无 LUKS）：content.type 必须是 btrfs，
+    # boot.initrd.luks.devices 不应再声明 cryptroot。
+    got_root_type=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.disko.devices.disk.main.content.partitions.root.content.type")
+    if [ "$got_root_type" != '"btrfs"' ]; then
+      printf 'error: expected root content type btrfs, got %s\n' "$got_root_type" >&2
+      exit 1
+    fi
+    got_luks=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.boot.initrd.luks.devices" --apply 'd: builtins.length (builtins.attrNames d)')
+    if [ "$got_luks" != "0" ]; then
+      printf 'error: unexpected boot.initrd.luks.devices entries: %s\n' "$got_luks" >&2
+      exit 1
+    fi
 
-      # profile 必须真正控制系统层：desktop 启用桌面服务，headless 全部关闭。
-      if [ "$profile" = desktop ]; then
-        expect_bool config.programs.umbriel.enable true
-        expect_bool config.services.displayManager.noctalia-greeter.enable true
-        expect_bool config.services.pipewire.enable true
-        expect_bool config.qt.enable true
-        expect_bool config.services.gnome.gnome-keyring.enable true
-      else
-        expect_bool config.programs.umbriel.enable false
-        expect_bool config.services.displayManager.noctalia-greeter.enable false
-        expect_bool config.services.pipewire.enable false
-        expect_bool config.qt.enable false
-        expect_bool config.services.gnome.gnome-keyring.enable false
-      fi
+    # profile 必须真正控制系统层：desktop 启用桌面服务，headless 全部关闭。
+    if [ "$profile" = desktop ]; then
+      expect_bool config.programs.umbriel.enable true
+      expect_bool config.services.displayManager.noctalia-greeter.enable true
+      expect_bool config.services.pipewire.enable true
+      expect_bool config.qt.enable true
+      expect_bool config.services.gnome.gnome-keyring.enable true
+    else
+      expect_bool config.programs.umbriel.enable false
+      expect_bool config.services.displayManager.noctalia-greeter.enable false
+      expect_bool config.services.pipewire.enable false
+      expect_bool config.qt.enable false
+      expect_bool config.services.gnome.gnome-keyring.enable false
+    fi
 
-      # 虚拟化是可选能力（installer.virtualisation），不属于 desktop /
-      # headless 默认组合；生成式 host 想跑 VM 需在 settings.nix 设置
-      # virtualisation = true。
-      expect_bool config.virtualisation.libvirtd.enable false
-      expect_bool config.programs.virt-manager.enable false
+    # 虚拟化是可选能力（installer.virtualisation），不属于 desktop /
+    # headless 默认组合；生成式 host 想跑 VM 需在 settings.nix 设置
+    # virtualisation = true。
+    expect_bool config.virtualisation.libvirtd.enable false
+    expect_bool config.programs.virt-manager.enable false
 
-      # 监控（Lantel）已暂时停用：模板不再导入 profiles/lantel*.nix，
-      # 生成的 host 也不应有 lantel 相关 systemd 服务。
-      if nix eval --json "$REPO#nixosConfigurations.$HOST.config.systemd.services" \
-        --apply 's: builtins.attrNames s' | grep -q 'lantel'; then
-        printf 'error: lantel services should not be declared anymore\n' >&2
+    # 监控（Lantel）已暂时停用：模板不再导入 profiles/lantel*.nix，
+    # 生成的 host 也不应有 lantel 相关 systemd 服务。
+    if nix eval --json "$REPO#nixosConfigurations.$HOST.config.systemd.services" \
+      --apply 's: builtins.attrNames s' | grep -q 'lantel'; then
+      printf 'error: lantel services should not be declared anymore\n' >&2
+      exit 1
+    fi
+
+    # secrets 分层：通用 GitHub token 所有 host 都有；mihomo/EasyTier
+    # 只随 mesh profile 声明。
+    want_secrets='{"easytier-network":false,"github-token":true,"mihomo-config":false}'
+    if [ "$mesh" = true ]; then
+      want_secrets='{"easytier-network":true,"github-token":true,"mihomo-config":true}'
+    fi
+    got_secrets=$(nix eval --json --apply \
+      's: { "easytier-network" = s ? easytier-network; "github-token" = s ? github-token; "mihomo-config" = s ? mihomo-config; }' \
+      "$REPO#nixosConfigurations.$HOST.config.age.secrets")
+    if [ "$got_secrets" != "$want_secrets" ]; then
+      printf 'error: unexpected secrets for mesh=%s: %s (want %s)\n' "$mesh" "$got_secrets" "$want_secrets" >&2
+      exit 1
+    fi
+
+    # base key 所有 host 都有；mesh 主机额外追加 mesh key。
+    want_paths='["/var/lib/age/keys.txt"]'
+    if [ "$mesh" = true ]; then
+      want_paths='["/var/lib/age/mesh-keys.txt","/var/lib/age/keys.txt"]'
+    fi
+    got_paths=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.age.identityPaths")
+    if [ "$got_paths" != "$want_paths" ]; then
+      printf 'error: unexpected identityPaths for mesh=%s: %s (want %s)\n' "$mesh" "$got_paths" "$want_paths" >&2
+      exit 1
+    fi
+
+    # HM 桌面层同样按 profile 切换：ELECTRON_* 只由 home/wzy/desktop/default.nix 设置。
+    hm_vars=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.home-manager.users.wzy.home.sessionVariables")
+    if [ "$profile" = desktop ]; then
+      if ! printf '%s' "$hm_vars" | grep -q 'ELECTRON_OZONE_PLATFORM_HINT'; then
+        printf 'error: desktop HM layer not loaded\n' >&2
         exit 1
       fi
+    elif printf '%s' "$hm_vars" | grep -q 'ELECTRON_OZONE_PLATFORM_HINT'; then
+      printf 'error: headless HM layer unexpectedly loaded desktop config\n' >&2
+      exit 1
+    fi
 
-      # secrets 分层：通用 GitHub token 所有 host 都有；mihomo/EasyTier
-      # 只随 mesh profile 声明。
-      want_secrets='{"easytier-network":false,"github-token":true,"mihomo-config":false}'
-      if [ "$mesh" = true ]; then
-        want_secrets='{"easytier-network":true,"github-token":true,"mihomo-config":true}'
-      fi
-      got_secrets=$(nix eval --json --apply \
-        's: { "easytier-network" = s ? easytier-network; "github-token" = s ? github-token; "mihomo-config" = s ? mihomo-config; }' \
-        "$REPO#nixosConfigurations.$HOST.config.age.secrets")
-      if [ "$got_secrets" != "$want_secrets" ]; then
-        printf 'error: unexpected secrets for mesh=%s: %s (want %s)\n' "$mesh" "$got_secrets" "$want_secrets" >&2
-        exit 1
-      fi
+    # AI 层（programs.herdr 模块 / pi 种子脚本）只随 desktop profile
+    # 加载；headless 不安装这些工具，也不启用 gnome-keyring。
+    # claude-code 已从配置移除，不再有 seedClaudeSettings。
+    want_ai='{"herdr":false,"pi":false}'
+    if [ "$profile" = desktop ]; then
+      want_ai='{"herdr":true,"pi":true}'
+    fi
+    got_ai=$(nix eval --json --apply \
+      'u: { herdr = u.programs.herdr.enable; pi = u.home.activation ? seedPiAuth; }' \
+      "$REPO#nixosConfigurations.$HOST.config.home-manager.users.wzy")
+    if [ "$got_ai" != "$want_ai" ]; then
+      printf 'error: unexpected AI layer for %s: %s (want %s)\n' "$profile" "$got_ai" "$want_ai" >&2
+      exit 1
+    fi
 
-      # base key 所有 host 都有；mesh 主机额外追加 mesh key。
-      want_paths='["/var/lib/age/keys.txt"]'
-      if [ "$mesh" = true ]; then
-        want_paths='["/var/lib/age/mesh-keys.txt","/var/lib/age/keys.txt"]'
-      fi
-      got_paths=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.age.identityPaths")
-      if [ "$got_paths" != "$want_paths" ]; then
-        printf 'error: unexpected identityPaths for mesh=%s: %s (want %s)\n' "$mesh" "$got_paths" "$want_paths" >&2
-        exit 1
-      fi
-
-      # HM 桌面层同样按 profile 切换：ELECTRON_* 只由 home/wzy/desktop/default.nix 设置。
-      hm_vars=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.home-manager.users.wzy.home.sessionVariables")
-      if [ "$profile" = desktop ]; then
-        if ! printf '%s' "$hm_vars" | grep -q 'ELECTRON_OZONE_PLATFORM_HINT'; then
-          printf 'error: desktop HM layer not loaded\n' >&2
-          exit 1
-        fi
-      elif printf '%s' "$hm_vars" | grep -q 'ELECTRON_OZONE_PLATFORM_HINT'; then
-        printf 'error: headless HM layer unexpectedly loaded desktop config\n' >&2
-        exit 1
-      fi
-
-      # AI 层（programs.herdr 模块 / pi 种子脚本）只随 desktop profile
-      # 加载；headless 不安装这些工具，也不启用 gnome-keyring。
-      # claude-code 已从配置移除，不再有 seedClaudeSettings。
-      want_ai='{"herdr":false,"pi":false}'
-      if [ "$profile" = desktop ]; then
-        want_ai='{"herdr":true,"pi":true}'
-      fi
-      got_ai=$(nix eval --json --apply \
-        'u: { herdr = u.programs.herdr.enable; pi = u.home.activation ? seedPiAuth; }' \
-        "$REPO#nixosConfigurations.$HOST.config.home-manager.users.wzy")
-      if [ "$got_ai" != "$want_ai" ]; then
-        printf 'error: unexpected AI layer for %s: %s (want %s)\n' "$profile" "$got_ai" "$want_ai" >&2
-        exit 1
-      fi
-
-      flakeref=$(nix eval --raw "$REPO#nixosConfigurations.$HOST.config.home-manager.users.wzy.home.sessionVariables.NH_FLAKE")
-      if [ "$flakeref" != "/home/wzy/nixos-config#$HOST" ]; then
-        printf 'error: unexpected NH_FLAKE for %s: %s\n' "$HOST" "$flakeref" >&2
-        exit 1
-      fi
-    done
+    flakeref=$(nix eval --raw "$REPO#nixosConfigurations.$HOST.config.home-manager.users.wzy.home.sessionVariables.NH_FLAKE")
+    if [ "$flakeref" != "/home/wzy/nixos-config#$HOST" ]; then
+      printf 'error: unexpected NH_FLAKE for %s: %s\n' "$HOST" "$flakeref" >&2
+      exit 1
+    fi
   done
 done
 
@@ -199,7 +186,6 @@ cat >"$REPO/hosts/$HOST/settings.nix" <<EOF
 
   installer = {
     disk = "/dev/disk/by-id/nvme-CI_FIXTURE";
-    encrypt = true;
     profile = "desktop";
     virtualisation = true;
     mesh = false;

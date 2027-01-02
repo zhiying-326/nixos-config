@@ -54,14 +54,13 @@ def send(keys, wait=0.25):
     drain(wait)
 
 drain(0.8)                      # Disk screen (cards + transport badges)
-send("\r")                      # select /dev/vda -> Encrypt
-send("\r")                      # keep encrypt=true -> Profile
+send("\r")                      # select /dev/vda -> Profile
 send("\r")                      # keep desktop=true -> Virtualisation
 send("\r")                      # keep virtualisation=false -> Hostname
 send("\r")                      # accept wujie -> Mesh
 send("\r")                      # keep mesh=false -> AgeKey
-send("\r")                      # accept prefilled /tmp/usb/keys.txt -> LuksPass
-for _ in range(3):              # Luks / Wzy / Root passwords
+send("\r")                      # accept prefilled /tmp/usb/keys.txt -> WzyPass
+for _ in range(2):              # Wzy / Root passwords
     send("testpw\r", 0.15)
     send("testpw\r", 0.2)
 # Summary: env panel (preflight worker) + validation have landed by now.
@@ -189,6 +188,7 @@ if DRY:
         hit = (data.get("hostname") == "wujie"
                and data.get("confirm") == "ERASE"
                and data.get("ageKey") == "/tmp/usb/keys.txt"
+               and "encrypt" not in data
                and not any("pass" in k.lower() for k in data))
         os.remove(exported)
     print("OK  " if hit else "MISS", "answers JSON exported (no passwords)")
