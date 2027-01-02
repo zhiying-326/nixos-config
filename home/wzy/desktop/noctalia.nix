@@ -30,6 +30,7 @@ in
     settings = {
       shell = {
         font_family = "Maple Mono NF CN";
+        polkit_agent = true;
         # Umbriel 总览里直接打字打开启动器；从启动器打开应用后关闭总览。
         umbriel_overview_type_to_launch_enabled = true;
         umbriel_overview_close_on_launch_enabled = true;
@@ -53,9 +54,9 @@ in
         panel.open_near_click_session = true;
       };
 
-      # 顶栏沿用 DMS 的布局习惯：左侧启动器/工作区/当前窗口，中间时钟，
-      # 右侧媒体、托盘、通知、剪贴板、网络、蓝牙、音量、亮度、电池、
-      # 控制中心、电源菜单。
+      # 顶栏沿用 DMS 的布局习惯：左侧启动器/设置/工作区/当前窗口/媒体，
+      # 中间时钟，右侧托盘、剪贴板、网络、系统监控、内存、音量、亮度、
+      # 电池、电源菜单。
       bar = {
         order = [ "default" ];
         default = {
@@ -70,21 +71,18 @@ in
             "settings"
             "workspaces"
             "active_window"
+            "media"
           ];
           center = [ "clock" ];
           end = [
-            "media"
             "tray"
-            "notifications"
             "clipboard"
             "network"
             "sysmon"
             "ram"
-            "bluetooth"
             "volume"
             "brightness"
             "battery"
-            "control-center"
             "session"
           ];
         };
@@ -153,7 +151,14 @@ in
         };
       };
 
-      widget.active_window.icon_size = 18;
+      widget = {
+        active_window.icon_size = 18;
+        # 托盘默认收进抽屉，只固定显示输入法（fcitx5）。
+        tray = {
+          drawer = true;
+          pinned = [ "输入法" ];
+        };
+      };
 
       # 静态 Catppuccin 深色主题（默认状态）。模板渲染当前 palette 到各应用的
       # 可写片段文件；主配置由 Home Manager 模块生成并 include 这些片段，
