@@ -162,7 +162,7 @@ pub struct Answers {
     pub encrypt: bool,
     /// true = desktop profile, false = headless.
     pub desktop: bool,
-    /// Optional host capability: libvirt + virt-manager (profiles/virtualisation.nix).
+    /// Optional host capability: libvirt + virt-manager (installer.virtualisation).
     pub virtualisation: bool,
     pub hostname: String,
     pub mesh: bool,

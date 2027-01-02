@@ -1,7 +1,11 @@
-{ ... }:
 {
-  # mesh 专用 secret：只由 profiles/mesh.nix 导入。不使用 mesh 的主机
-  # 不声明、也不解密这两份文件。
+  config,
+  lib,
+  ...
+}:
+lib.mkIf config.installer.mesh {
+  # mesh 专用 secret：随 profiles/mesh.nix 导入并由 installer.mesh 控制。
+  # 不使用 mesh 的主机不声明、也不解密这两份文件。
   # mesh 身份与通用身份分离：基础 keys.txt 不再是这两份密文的接收者，
   # 只有本模块把 mesh-keys.txt 加入 identityPaths（agenix 合并列表）。
   age = {

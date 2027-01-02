@@ -31,13 +31,19 @@ in
         "headless"
       ];
       default = "desktop";
-      description = "安装配置档：desktop 加载 profiles/desktop.nix（Umbriel/Noctalia/输入法）；headless 只装 CLI/运维基础。";
+      description = "配置档：desktop 启用桌面系统模块与 Home Manager 桌面/AI 层；headless 只装 CLI/运维基础。";
+    };
+
+    virtualisation = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "是否启用虚拟化（libvirt / virt-manager / KVM）。";
     };
 
     mesh = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "是否导入 profiles/mesh.nix（mihomo + EasyTier，需要 age key）。";
+      description = "是否启用 mesh（mihomo + EasyTier，需要 age key）。";
     };
 
     meshIpv4 = lib.mkOption {

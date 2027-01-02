@@ -232,23 +232,6 @@ impl Answers {
     }
 }
 
-fn profile_content(profile: &str, virtualisation: bool) -> Result<String> {
-    let target = match profile {
-        "desktop" => "../../profiles/desktop.nix",
-        "headless" => "../../profiles/headless.nix",
-        other => bail!("invalid profile: {other} (expected desktop or headless)"),
-    };
-    let imports = if virtualisation {
-        format!("[\n    {target}\n    ../../profiles/virtualisation.nix\n  ]")
-    } else {
-        format!("[ {target} ]")
-    };
-    Ok(format!(
-        "# 由 NixOS 交互式安装器生成（{}）。\n# 静态导入配置档；与 settings.nix 的 installer.profile 保持一致。\n{{ ... }}:\n{{\n  imports = {imports};\n}}\n",
-        rfc3339_now(),
-    ))
-}
-
 /// Escape a Rust string for a Nix double-quoted string literal.
 fn nix_string(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
@@ -268,11 +251,6 @@ fn nix_string(value: &str) -> String {
 }
 
 fn settings_content(a: &Answers, with_keyfile: bool) -> String {
-    let mesh_import = if a.mesh {
-        "  imports = [ ../../profiles/mesh.nix ];\n\n"
-    } else {
-        ""
-    };
     let mesh_ipv4 = if a.mesh {
         format!("\n    meshIpv4 = \"{}\";", nix_string(&a.mesh_ipv4))
     } else {
@@ -288,12 +266,13 @@ fn settings_content(a: &Answers, with_keyfile: bool) -> String {
 # 重新安装会覆盖；日常修改请直接编辑本文件后 nixos-rebuild。
 {{ ... }}:
 {{
-{mesh_import}  networking.hostName = \"{}\";
+  networking.hostName = \"{}\";
 
   installer = {{
     disk = \"{}\";
     encrypt = {};
     profile = \"{}\";
+    virtualisation = {};
     mesh = {};{mesh_ipv4}{keyfile}
   }};
 }}
@@ -303,6 +282,7 @@ fn settings_content(a: &Answers, with_keyfile: bool) -> String {
         nix_string(&a.disk),
         a.encrypt,
         nix_string(&a.profile),
+        a.virtualisation,
         a.mesh
     )
 }
@@ -557,7 +537,6 @@ impl Installer {
         self.copy_src()?;
         let host_dir = workdir.join("hosts").join(&self.answers.hostname);
         self.make_host_dir(&host_dir)?;
-        self.write_profile(&host_dir.join("profile.nix"))?;
         self.write_settings(&host_dir.join("settings.nix"), true)?;
         self.step_done("prepare")?;
 
@@ -1319,7 +1298,7 @@ impl Installer {
         }
         let _ = fs::remove_dir_all(dest);
         fs::create_dir_all(dest)?;
-        for name in ["default.nix", "hardware.nix", "disk.nix", "profile.nix"] {
+        for name in ["default.nix", "hardware.nix", "disk.nix"] {
             let status = Command::new("cp")
                 .arg("-a")
                 .arg(template.join(name))
@@ -1330,15 +1309,6 @@ impl Installer {
             }
         }
         Ok(())
-    }
-
-    /// 生成静态 profile 导入（不做 config 依赖的条件 import，避免求值递归）。
-    fn write_profile(&self, dest: &Path) -> Result<()> {
-        let content = profile_content(&self.answers.profile, self.answers.virtualisation)?;
-        if let Some(parent) = dest.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(dest, content).with_context(|| format!("write {}", dest.display()))
     }
 
     fn write_settings(&self, dest: &Path, with_keyfile: bool) -> Result<()> {
@@ -2103,7 +2073,7 @@ mod tests {
     }
 
     #[test]
-    fn generated_settings_and_profile_track_profile() {
+    fn generated_settings_track_profile_and_features() {
         let a = Answers {
             disk: "/dev/disk/by-id/nvme-TEST".into(),
             encrypt: true,
@@ -2122,25 +2092,31 @@ mod tests {
             src: PathBuf::from("/tmp/src"),
             export_home: false,
         };
-        let settings = settings_content(&a, false);
+        let settings = settings_content(&a, true);
         assert!(settings.contains("profile = \"headless\";"), "{settings}");
+        assert!(settings.contains("virtualisation = false;"), "{settings}");
+        assert!(settings.contains("mesh = true;"), "{settings}");
         assert!(
-            settings.contains("imports = [ ../../profiles/mesh.nix ];"),
+            settings.contains("meshIpv4 = \"10.0.0.9/24\";"),
             "{settings}"
         );
-        let profile = profile_content(&a.profile, a.virtualisation).unwrap();
-        assert!(profile.contains("../../profiles/headless.nix"), "{profile}");
+        assert!(!settings.contains("imports = ["), "{settings}");
+        assert!(settings.contains("luksKeyFile ="), "{settings}");
+        let clean = settings_content(&a, false);
+        assert!(!clean.contains("luksKeyFile"), "{clean}");
+
+        let mut virt = a.clone();
+        virt.profile = "desktop".into();
+        virt.virtualisation = true;
+        virt.mesh = false;
+        let settings = settings_content(&virt, false);
         assert!(
-            !profile.contains("virtualisation.nix"),
-            "virtualisation must be opt-in: {profile}"
+            settings.contains("profile = \"desktop\";")
+                && settings.contains("virtualisation = true;")
+                && settings.contains("mesh = false;"),
+            "{settings}"
         );
-        let virt = profile_content("desktop", true).unwrap();
-        assert!(
-            virt.contains("../../profiles/desktop.nix")
-                && virt.contains("../../profiles/virtualisation.nix"),
-            "{virt}"
-        );
-        assert!(profile_content("bogus", false).is_err());
+        assert!(!settings.contains("meshIpv4"), "{settings}");
     }
 
     #[test]

@@ -1,5 +1,10 @@
-{ pkgs, config, ... }:
 {
+  pkgs,
+  lib,
+  config,
+  ...
+}:
+lib.mkIf config.installer.mesh {
   services.mihomo = {
     enable = true;
 

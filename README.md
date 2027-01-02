@@ -36,8 +36,7 @@ curl -fsSL https://zhiying-326.github.io/nix | sudo bash
 TUI 依次选择目标整盘 → LUKS → 是否桌面（desktop/headless）→ 是否虚拟化
 （libvirt + virt-manager）→ 是否 mesh → hostname → base age key →（mesh）
 mesh age key / EasyTier 静态 IPv4 → 密码 → 汇总确认。安装器会生成
-`hosts/<hostname>/`（模板副本 + `settings.nix` + `profile.nix` +
-`hardware-report.json`），安装 `#<hostname>`，并把 repo 复制到目标
+`hosts/<hostname>/`（模板副本 + `settings.nix` + `hardware-report.json`），安装 `#<hostname>`，并把 repo 复制到目标
 `/home/wzy/nixos-config`（`INSTALLER_EXPORT_HOME=0` 可关闭）。生成的 host 默认
 把 `NH_FLAKE` 指向 `~/nixos-config#<hostname>`，首启后直接在该目录 `nh os switch`。
 新 host 的 SSH `authorized_keys` 默认为空（防火墙也只经 EasyTier mesh 放行），
@@ -101,12 +100,14 @@ installer/bin/loom             # 随仓库携带的静态 musl 二进制
 hosts/
   0_template/                  # 安装器 host 模板（置顶，不直接作为 flake host）
   wujie/                       # 真机 host（安装器生成后转入 repo 工作流）
-  <hostname>/                  # 安装器生成并提交的配置（settings + profile + hardware-report）
+  <hostname>/                  # 安装器生成并提交的配置（settings + hardware-report）
 profiles/
-  desktop.nix                  # Umbriel / Noctalia / 输入法 / 字体 + HM 桌面层
-  headless.nix                 # 无桌面 profile（预留无头配置）
-  mesh.nix                     # mihomo + EasyTier
-  virtualisation.nix           # 可选能力：libvirt / virt-manager（宿主机显式导入）
+  # 全部由 mkHost 无条件导入，按 settings.nix 的 installer.* 用 mkIf 激活；
+  # 不再生成静态 profile.nix，也不存在 profile 与 settings 不一致的问题。
+  desktop.nix                  # installer.profile = "desktop"（Umbriel/Noctalia + HM 桌面/AI 层）
+  headless.nix                 # installer.profile = "headless"（无桌面，合盖不挂起）
+  mesh.nix                     # installer.mesh = true（mihomo + EasyTier）
+  virtualisation.nix           # installer.virtualisation = true（libvirt / virt-manager）
   # 监控 Lantel（profiles/lantel.nix、lantel-agent.nix）已暂时停用，
   # 仓库 https://github.com/zhiying-326/lantel 保留，需要时再作为 flake input 加回。
 modules/
@@ -118,12 +119,12 @@ modules/
   limine-catppuccin-macchiato-pink.conf  # Catppuccin 官方 Limine 主题（原样）
   ssh-keys.nix                 # SSH 公钥（各 NixOS 主机共用，互为 peer，mkHost 统一导入）
   secrets.nix                  # 通用 secret：age 身份路径 + GitHub token（mkHost 统一导入）
-  mesh-secrets.nix             # mesh 专用 secret：mihomo / EasyTier（profiles/mesh.nix 导入）
-  desktop.nix                  # 桌面实现（由 profiles/desktop.nix 导入）
+  mesh-secrets.nix             # mesh 专用 secret：mihomo / EasyTier（installer.mesh 控制）
+  desktop.nix                  # 桌面实现（installer.profile = desktop 控制）
   packages.nix                 # 系统排查/维护工具
-  virtualisation.nix           # libvirt / virt-manager（由 profiles/virtualisation.nix 导入）
-  mihomo.nix                   # mihomo（TUN + 运行时下载面板）
-  easytier.nix                 # EasyTier mesh
+  virtualisation.nix           # libvirt / virt-manager（installer.virtualisation 控制）
+  mihomo.nix                   # mihomo（TUN + 运行时下载面板，installer.mesh 控制）
+  easytier.nix                 # EasyTier mesh（installer.mesh 控制）
 secrets/
   agenix-rules.nix             # agenix 接收者公钥（base / mesh 两把 key，可提交）
   mihomo-config.yaml.age       # 加密后的 mihomo 配置（mesh key）
@@ -219,7 +220,7 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 
 ## 安装器（Loom）
 
-Loom（Rust/ratatui，当前 0.8.5）是唯一的交互安装前端，前后端是同一个静态二进制
+Loom（Rust/ratatui，当前 0.8.6）是唯一的交互安装前端，前后端是同一个静态二进制
 （`installer/bin/loom`，`./installer/update-loom.sh` 重建，CI 逐字节校验）：
 
 - live ISO 里 `curl -fsSL https://zhiying-326.github.io/nix | sudo bash`；
@@ -274,11 +275,11 @@ CachyOS BORE + zen4，Limine generation 子菜单可切 LTS。硬件支持明细
   安装同时放 latest/LTS 双内核 generation（每代约 171 MB）过于紧张，曾出现
   FAT 元数据与分区大小不一致导致 `sync` 失败；若仍在旧布局，先确认 `/boot`
   余量，必要时重装到新模板。
-- `@libvirt` 只在导入 `profiles/virtualisation.nix`（Loom 选
-  virtualisation=true）时创建。重装时未启用、之后想在现有系统上启用：除导入
-  profile 并同步 `hosts/<name>/disk.nix`（它导入 `modules/disk-layout.nix`）外，
-  还必须先手动建好 `@libvirt` 子卷（或重装），否则新 fstab 挂载
-  `/var/lib/libvirt` 会失败。
+- `@libvirt` 只在 `settings.nix` 的 `installer.virtualisation = true`
+  （Loom 选 virtualisation=true）时创建。重装时未启用、之后想在现有系统上
+  启用：除设置 `virtualisation = true` 并同步 `hosts/<name>/disk.nix`
+  （它导入 `modules/disk-layout.nix`）外，还必须先手动建好 `@libvirt` 子卷
+  （或重装），否则新 fstab 挂载 `/var/lib/libvirt` 会失败。
 - 仓库是公开的（安装器入口依赖公开 raw/Pages）。当前 secrets 均为 `*.age`；
   早期历史曾包含明文 mihomo 订阅链接和初始密码哈希，已评估并接受该暴露；
   如以后清理，先轮换订阅 token，再用 `git filter-repo` 重写历史。

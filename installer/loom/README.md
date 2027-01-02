@@ -84,10 +84,9 @@ Summary 页后台线程跑 preflight（与安装同样的 mpsc 模式）：fatal
 memory 不足仅黄色警告；`r` 重跑校验 + 环境检查，`d` 切换 dry-run（免 ERASE 确认），
 `e` 导出答案 JSON（`loom-answers-<hostname>.json`，不含密码，可 `loom --config` 无人值守重跑）。
 问卷含 disk / encrypt / **profile（desktop|headless）** / **virtualisation** /
-hostname / mesh / **base age key** / **mesh age key（仅 mesh）**；profile 同时写入
-`settings.nix` 的 `installer.profile` 和静态导入 `hosts/<name>/profile.nix`；
-`virtualisation = true` 时在 `profile.nix` 追加 `profiles/virtualisation.nix`
-（libvirt + virt-manager）。
+hostname / mesh / **base age key** / **mesh age key（仅 mesh）**；答案全部写入
+`settings.nix` 的 `installer.*`（profile / virtualisation / mesh 等），由 mkHost
+导入的 profile 模块通过 mkIf 激活；不再生成 `profile.nix`。
 
 ## 运行
 
@@ -192,10 +191,9 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       面板改最久运行优先（慢下载不被短 copy 挤出）；VM 真安装截图验证
       `dl claude.zst 143.7M/143.7M`
 - [x] **0.7.3**（2026-12-12）：安装问卷新增 Virtualisation 开关（默认关）——
-      选择后生成的 `profile.nix` 追加 `profiles/virtualisation.nix`，
-      启用 libvirt/virt-manager；desktop/headless 都可叠加，Summary 显示
-      `VMs` 行；config JSON / `--virtualisation true|false` 同步，旧 config
-      缺省 false
+      启用 libvirt/virt-manager（当时通过 profile.nix 追加虚拟化导入）；
+      desktop/headless 都可叠加，Summary 显示 `VMs` 行；config JSON /
+      `--virtualisation true|false` 同步，旧 config 缺省 false
 - [x] **0.7.6**：节点表精简——`NODES` 只剩 `t14=.3`（wujie14 / samsung 已不是
       NixOS，从本仓删除；`.1`/`.2` 保留不用），新节点仍从 `.4` 起；问卷默认
       hostname 改为 `t14`
@@ -266,6 +264,10 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       (c) home/wzy/files/zsh/.zshenv 兜底导出 `NH_FLAKE="$HOME/nixos-config#$HOST"`
       （TTY 登录 shell 不 source hm-session-vars；不能改用系统级
       environment.sessionVariables，`#` 会被 pam_env 当注释报错）。
+- [x] **0.8.6**（2027-01-02）：移除静态 `profile.nix`——Loom 只从模板复制
+      `default.nix`/`hardware.nix`/`disk.nix`，把 `profile` / `virtualisation` /
+      `mesh` 等全部写入 `settings.nix` 的 `installer.*`；mkHost 无条件导入
+      profiles/*.nix，模块内部用 mkIf 按 installer 选项激活。
 
 ## 开发 / 验证
 

@@ -8,7 +8,7 @@ let
   u = config.users.users.wzy;
   desktop = import ../lib/desktop.nix { inherit pkgs; };
 in
-{
+lib.mkIf (config.installer.profile == "desktop") {
   # ---------------------------------------------------------------------------
   # 桌面会话环境 / Qt
   # ---------------------------------------------------------------------------

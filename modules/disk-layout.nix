@@ -6,7 +6,7 @@
 }:
 let
   cfg = config.installer;
-  # 只有导入 profiles/virtualisation.nix 后才挂 @libvirt 子卷。
+  # 只有 installer.virtualisation = true 时才挂 @libvirt 子卷。
   hasVirt = config.virtualisation.libvirtd.enable;
 
   # btrfs 的 fs 级挂载参数（compress/nodatacow 等）全文件系统共享，只有

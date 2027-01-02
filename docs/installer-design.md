@@ -2,7 +2,7 @@
 
 > 状态：v1 已实现（`install.sh` + `installer/` + `hosts/0_template/`）；VM 端到端
 > （Rust `loom --config`，desktop + LUKS）与真机端到端（2026-12 wujie14 重装，
-> mesh=true）均已跑通。当前 Loom **0.8.5**，后端协议 **v1.5**。
+> mesh=true）均已跑通。当前 Loom **0.8.6**，后端协议 **v1.5**。
 > 日期：2026-11-28；2026-12-02 后端迁移到 Rust（v0.5.0）；2026-12-03→06 0.6.x
 > 真机调试轮（见 §15 末条）
 > 目标：为这份 flake 提供一个类似发行版安装器的交互式安装体验
@@ -164,7 +164,7 @@ umount + reboot
 - age key 路径：从 U 盘或临时挂载点选择；校验可读。
 - mesh 静态 IPv4：新网段 `10.0.0.0/24`，默认按 hostname 分配；nas=.1 /
   wujie=.2，新节点从 .3 起（`installer/loom/src/mesh.rs` 的 `NODES`）。
-- 不安装 mesh 时，不导入 `profiles/mesh.nix`，不复制 age key，mihomo/EasyTier 不会安装/启动。
+- 不安装 mesh 时，`installer.mesh = false`（mesh 模块被 mkIf 丢弃），不复制 age key，mihomo/EasyTier 不会安装/启动。
 
 ### 5.4 密码
 
@@ -200,16 +200,14 @@ installer/
   test-backend.sh                  # 后端协议回归
 hosts/0_template/                   # 模板（不直接作为 flake host）
   default.nix                      # 模板：imports + stateVersion
-  profile.nix                      # 静态 profile 导入（模板默认 desktop）
   hardware.nix                     # 导入 modules/hardware.nix + facter.reportPath
   disk.nix                         # 导入 modules/disk-layout.nix（单机可覆盖）
 hosts/<hostname>/                  # 安装时生成并提交的真机配置
   default.nix                      # 模板副本
   hardware.nix                     # 模板副本
   disk.nix                         # 模板副本
-  profile.nix                      # 静态 profile 导入（desktop/headless，安装器生成）
   hardware-report.json             # nixos-facter 现场生成
-  settings.nix                     # hostname/disk/encrypt/profile/mesh（无密码/key）
+  settings.nix                     # hostname/disk/encrypt/profile/virtualisation/mesh（无密码/key）
 modules/installer.nix              # installer.* 契约（options/断言/mesh 推导，mkHost 统一导入）
 modules/ssh-keys.nix               # wujie14 与生成的 host 共用 SSH 公钥/策略
 modules/hardware.nix               # 通用硬件调优（CachyOS 内核/firmware/KVM）
@@ -302,12 +300,13 @@ nix develop .#installer -c ./installer/tui.sh
 
 - 导入 `hardware.nix`（再导入 `modules/hardware.nix`）与 facter 报告
 - 导入 `disk.nix`（再导入 `modules/disk-layout.nix`）与 settings
-- 导入 `profile.nix`（安装器按 desktop/headless 静态生成）
 - `system.stateVersion`
 
-`installer.*` 选项、断言与 mesh 推导、SSH authorized keys、`NH_FLAKE`、通用
-系统模块不随模板复制：由 `flake.nix` 的 `mkHost` 统一导入/设置，所有 host
-共享同一份契约。
+`installer.*` 选项、断言与 mesh 推导、profile 模块激活、SSH authorized keys、
+`NH_FLAKE`、通用系统模块不随模板复制：由 `flake.nix` 的 `mkHost` 统一导入/设置。
+`mkHost` 无条件导入 `profiles/*.nix`，各 profile 与功能模块内部按
+`installer.profile` / `installer.virtualisation` / `installer.mesh` 用 `mkIf`
+决定是否生效，因此 host 只需 `settings.nix`，不再生成静态 `profile.nix`。
 
 可变部分全部来自该目录的 `settings.nix`：
 
@@ -335,17 +334,15 @@ nix develop .#installer -c ./installer/tui.sh
 TUI 生成，例如：
 
 ```nix
-{ lib, ... }:
+{ ... }:
 {
-  # profile.nix 静态导入 desktop/headless；这里只按是否安装 mesh 条件导入。
-  imports = lib.optional true ../../profiles/mesh.nix;
-
   networking.hostName = "wujie";
 
   installer = {
     disk = "/dev/disk/by-id/nvme-...";
     encrypt = true;
     profile = "desktop";
+    virtualisation = false;
     mesh = true;
     meshIpv4 = "10.0.0.2/24";
   };
@@ -506,7 +503,7 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 如果不选择 mesh：
 
 - 不复制 key；
-- 不导入 `profiles/mesh.nix`；
+- `installer.mesh = false`，mesh 相关模块被 `mkIf` 丢弃；
 - 安装后的系统没有 mihomo/EasyTier。
 
 ### 9.2 密码
@@ -1222,3 +1219,19 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   `environment.sessionVariables.NH_FLAKE`——值里的 `#` 会被 pam_env 当注释，
   每次登录报 `Unterminated quoted string`（2027-01-02 实测）。
 - 回归：cargo test 71；loom-static 重建并提交（loom 0.8.5）。
+
+### 0.8.6（2027-01-02）：移除静态 profile.nix，profile 改为 mkIf 驱动
+
+- 背景：`hosts/<name>/profile.nix` 由安装器按答案静态生成，再靠 assertions
+  与 `settings.nix` 的 `installer.profile` 校验一致；mesh 也通过 settings.nix
+  条件 `imports` 导入 `profiles/mesh.nix`，模板/真机重复维护 profile 文件。
+- 实现：`installer` 新增 `virtualisation` 布尔选项；`mkHost` 无条件导入
+  `profiles/{desktop,headless,mesh,virtualisation}.nix`，各 profile/功能模块
+  （desktop、virtualisation、mesh-secrets、mihomo、easytier）内部用
+  `lib.mkIf` 按 `installer.profile` / `installer.virtualisation` /
+  `installer.mesh` 激活，删除对应 assertions 和 `profile.nix` 文件/生成逻辑。
+  Loom 只复制模板的 `default.nix`/`hardware.nix`/`disk.nix`，`settings.nix`
+  写入 `profile`/`virtualisation`/`mesh` 开关；二进制升到 0.8.6。
+- 回归：`cargo test`（settings 内容断言 profile/virtualisation/mesh 与
+  luksKeyFile 行为）、`ci-eval.sh` 去掉 profile.nix 生成并覆盖 9 种组合、
+  `nix flake check --no-build`、wujie toplevel 构建、`loom-static` 重建。

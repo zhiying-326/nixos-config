@@ -1,5 +1,9 @@
-{ config, ... }:
 {
+  lib,
+  config,
+  ...
+}:
+lib.mkIf config.installer.mesh {
   # EasyTier：去中心化 mesh 组网（国内公共中继，无需账号）。
   # 网络名/密码在 agenix secret `secrets/easytier-network.env.age`：
   #   ET_NETWORK_NAME=...

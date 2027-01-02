@@ -106,9 +106,14 @@
             ./modules/system.nix
             ./modules/boot-theme.nix
             ./modules/packages.nix
-            # 通用 secret（age identity + GitHub token）所有主机都要；
-            # mesh 专用 secret 由 profiles/mesh.nix 另行导入。
+            # 通用 secret（age identity + GitHub token）所有主机都要。
             ./modules/secrets.nix
+            # profile 模块始终导入，由 installer.profile / installer.mesh /
+            # installer.virtualisation 在模块内部用 mkIf 激活。
+            ./profiles/desktop.nix
+            ./profiles/headless.nix
+            ./profiles/mesh.nix
+            ./profiles/virtualisation.nix
           ]
           ++ extraModules;
         };

@@ -24,7 +24,6 @@ cp -a \
   "$REPO_ROOT/hosts/0_template/default.nix" \
   "$REPO_ROOT/hosts/0_template/hardware.nix" \
   "$REPO_ROOT/hosts/0_template/disk.nix" \
-  "$REPO_ROOT/hosts/0_template/profile.nix" \
   "$REPO/hosts/$HOST/"
 
 cat >"$REPO/hosts/$HOST/hardware-report.json" <<'JSON'
@@ -49,24 +48,12 @@ expect_bool() {
 }
 
 for profile in desktop headless; do
-  # 安装器按 profile 生成静态导入；headless 用独立 profile。
-  if [ "$profile" = headless ]; then
-    cat >"$REPO/hosts/$HOST/profile.nix" <<'EOF'
-{ ... }:
-{
-  imports = [ ../../profiles/headless.nix ];
-}
-EOF
-  else
-    cp -a "$REPO_ROOT/hosts/0_template/profile.nix" "$REPO/hosts/$HOST/profile.nix"
-  fi
-
+  # profile 不再生成静态 profile.nix：settings.nix 的 installer.profile 直接
+  # 通过 mkIf 控制 profiles/*.nix 是否生效。
   for encrypt in true false; do
     for mesh in true false; do
-      mesh_import_line=""
       mesh_line=""
       if [ "$mesh" = "true" ]; then
-        mesh_import_line=$'  imports = [ ../../profiles/mesh.nix ];\n\n'
         mesh_line=$'\n''    meshIpv4 = "10.0.0.250/24";'
       fi
       # 模拟安装期 workdir 的 settings.nix（含 luksKeyFile）；最终复制到
@@ -79,12 +66,13 @@ EOF
       cat >"$REPO/hosts/$HOST/settings.nix" <<EOF
 { ... }:
 {
-${mesh_import_line}  networking.hostName = "$HOST";
+  networking.hostName = "$HOST";
 
   installer = {
     disk = "/dev/disk/by-id/nvme-CI_FIXTURE";
     encrypt = $encrypt;
     profile = "$profile";
+    virtualisation = false;
     mesh = $mesh;$mesh_line$keyfile_line
   };
 }
@@ -125,8 +113,9 @@ EOF
         expect_bool config.services.gnome.gnome-keyring.enable false
       fi
 
-      # 虚拟化是可选能力（profiles/virtualisation.nix），不属于 desktop /
-      # headless 默认组合；生成式 host 想跑 VM 需在 profile.nix 显式导入。
+      # 虚拟化是可选能力（installer.virtualisation），不属于 desktop /
+      # headless 默认组合；生成式 host 想跑 VM 需在 settings.nix 设置
+      # virtualisation = true。
       expect_bool config.virtualisation.libvirtd.enable false
       expect_bool config.programs.virt-manager.enable false
 
@@ -199,20 +188,10 @@ EOF
   done
 done
 
-# 可选 virtualisation profile：模板 disk.nix（导入 modules/disk-layout.nix）
+# 可选 virtualisation：模板 disk.nix（导入 modules/disk-layout.nix）
 # 按 libvirtd.enable 决定是否创建 @libvirt 子卷，上面的组合循环没有覆盖；
-# 这里补一个 desktop + virtualisation 的 eval 检查（同时确认 @swap 低优先级
+# 这里补一个 desktop + virtualisation=true 的 eval 检查（同时确认 @swap 低优先级
 # swapfile 配置生效）。
-cat >"$REPO/hosts/$HOST/profile.nix" <<'EOF'
-{ ... }:
-{
-  imports = [
-    ../../profiles/desktop.nix
-    ../../profiles/virtualisation.nix
-  ];
-}
-EOF
-
 cat >"$REPO/hosts/$HOST/settings.nix" <<EOF
 { ... }:
 {
@@ -222,6 +201,7 @@ cat >"$REPO/hosts/$HOST/settings.nix" <<EOF
     disk = "/dev/disk/by-id/nvme-CI_FIXTURE";
     encrypt = true;
     profile = "desktop";
+    virtualisation = true;
     mesh = false;
   };
 }
