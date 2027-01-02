@@ -59,8 +59,8 @@
   （`defrag=madvise`、`max_ptes_none=409`，配合 CachyOS 内核默认
   `THP=always`）；黑名单硬件 watchdog；`systemd.managerEnvironment` 把
   mountinfo 限流 burst 提到 50。
-- `/tmp` 挂 tmpfs（编译/解压临时文件不落盘），`boot.tmp.tmpfsSize = "4G"`
-  显式封顶，避免默认 50% RAM 在大构建时和 zram/psd 抢内存。
+- `/tmp` 挂 tmpfs（编译/解压临时文件不落盘），`boot.tmp.tmpfsSize = "6G"`
+  显式封顶，避免默认 50% RAM（16G 机器 8G）在大构建时和 zram/psd 抢内存。
 - `systemd.oomd` 接管 system/user slice（`enableSystemSlice` +
   `enableUserSlices`），并让 swap 压力也触发（`ManagedOOMSwap=kill`）；
   `ManagedOOMMemoryPressureLimit` 调到 90%，优先让磁盘 swap 消化压力，接近

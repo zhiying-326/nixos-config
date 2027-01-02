@@ -269,11 +269,12 @@
     zswap.enable = false;
 
     # /tmp 进内存：编译/解压等临时文件不落盘。默认 50% RAM 在 16G 机器上
-    # 可达 8G，容易和 zram/psd 抢内存，显式压到 4G；超大构建报 ENOSPC 时
-    # 调大 boot.tmp.tmpfsSize 或临时改回 false。
+    # 可达 8G，容易和 zram/psd 抢内存；6G 给大构建留余量（tmpfs 按实际
+    # 使用量占用内存，上限只在用满时生效）。超大构建报 ENOSPC 时调大
+    # boot.tmp.tmpfsSize 或临时改回 false。
     tmp = {
       useTmpfs = true;
-      tmpfsSize = lib.mkDefault "4G";
+      tmpfsSize = lib.mkDefault "6G";
     };
 
     kernelModules = [ "tcp_bbr" ];
