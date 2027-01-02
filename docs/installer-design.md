@@ -1163,3 +1163,12 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   `glibc-locales` 3 个 locale、`tlp` 带 tlp-rdw、Neovim 包装、`winc`、
   `rime-wanxiang-gram` FOD）以及 nixpkgs 快照太新 Hydra 未追平的 `nodejs`
   （来自 `home/wzy/pi.nix` 的 npmCommand，不是 fnm）与 `mpv`。
+
+### 0.8.2（2027-01-02）：lantian 公钥拼写修复 + install.sh NIX_CONFIG 同步
+
+- 0.8.1 的 `INSTALLER_PUBLIC_KEYS` 把 lantian 公钥抄漏了一个字符（`h7L7`
+  应为 `h7Lp7`，base64 只 43 字符），真机装到 disko 步骤即 `error: public
+  key is not valid`；现与 `modules/system.nix` 对齐并加单测校验三把钥匙均
+  为合法 base64（44 字符）。install.sh 的 NIX_CONFIG 同步缓存列表/公钥/
+  NJU 优先顺序与 `http-connections = 8`（之前 Loom 之前 prefetch 万象语法
+  模型时仍是 USTC 优先，会 429）；网络探测第二镜像也从 USTC 改为 NJU。

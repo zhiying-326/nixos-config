@@ -1676,7 +1676,7 @@ fn block_dev_usb_backed(name: &str, sys_class_block: &Path, depth: usize) -> boo
 /// so cache.nixos.org-1 must be repeated here.
 const INSTALLER_PUBLIC_KEYS: &str = concat!(
     "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= ",
-    "lantian:WVGO7vsRMSEN+h7L7kv6SAmrkEXgUGbbXm7jMDjBuQ= ",
+    "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ= ",
     "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
 );
 
@@ -1941,10 +1941,15 @@ mod tests {
         // cache.nixos.org、CachyOS 内核（lantian）、Umbriel（noctalia cachix）。
         for key in [
             "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=",
-            "lantian:WVGO7vsRMSEN+h7L7kv6SAmrkEXgUGbbXm7jMDjBuQ=",
+            "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=",
             "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4=",
         ] {
             assert!(cfg.contains(key), "{key} missing: {cfg}");
+            // 公钥必须是合法 base64（32 字节 Ed25519 = 44 字符含 padding）；
+            // 少一个字符时 nix 直接 fatal: error: public key is not valid。
+            let b64 = key.split_once(':').unwrap().1;
+            assert_eq!(b64.len(), 44, "bad key {key}");
+            assert!(b64.ends_with('='), "bad key {key}");
         }
         assert!(cfg.contains("http-connections = 8"), "{cfg}");
     }

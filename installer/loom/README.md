@@ -236,6 +236,11 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       `nix_config_has_all_caches_and_keys`。装好的系统镜像顺序同步
       （modules/system.nix）。期待效果：不再在 live 环境从源码编 CachyOS 内核
       与 xdg-desktop-portal-umbriel（592 个本地构建的大头）。
+- [x] **0.8.2**（2027-01-02）：修 0.8.1 的 lantian 公钥漏写一个字符
+      （`h7L7` → 应为 `h7Lp7`，43 字符），nix 报 `error: public key is not valid`
+      直接卡在 disko；install.sh 的 NIX_CONFIG 也补上相同缓存/公钥/顺序
+      （之前 USTC 排第一，Loom 之前 prefetch 万象语法模型时也会 429）；
+      单测断言每个公钥是合法 base64（44 字符含 padding）。
 
 ## 开发 / 验证
 
