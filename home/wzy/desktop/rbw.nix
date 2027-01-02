@@ -31,7 +31,10 @@ let
             --layout=reverse \
             --border=rounded \
             --prompt='rbw> ' \
-            --header='Enter: 密码  Ctrl-U: 用户名  Ctrl-T: TOTP' \
+            --header='选择条目，回车或按键即复制并退出' \
+            --footer='Enter: 密码  Ctrl-U: 用户名  Ctrl-T: TOTP  Esc: 取消' \
+            --footer-border=rounded \
+            --footer-label='快捷键' \
             --expect=ctrl-u,ctrl-t
       })" || exit 0
 
@@ -53,14 +56,17 @@ let
       printf '%s' "$value" | wl-copy --type text/plain
 
       # 45 秒后若剪贴板内容未被替换则清空，避免密码长期残留。
+      # 忽略 SIGHUP 并关闭标准输入/输出，避免后台计时器拖住 kitty 窗口不关闭。
       (
+        trap "" HUP
         sleep 45
         if [ "$(wl-paste --no-newline 2>/dev/null || true)" = "$value" ]; then
           wl-copy --clear
         fi
-      ) >/dev/null 2>&1 &
+      ) </dev/null >/dev/null 2>&1 &
 
       notify-send -a rbw "rbw" "已复制到剪贴板，45 秒后自动清除"
+      exit 0
     '';
   };
 in
