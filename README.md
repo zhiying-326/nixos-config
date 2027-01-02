@@ -232,7 +232,7 @@ Loom（Rust/ratatui，当前 0.8.5）是唯一的交互安装前端，前后端�
   详见 docs/install-real-hardware.md 安装后必做步骤。OpenCode Go 订阅用 `/connect`
   登录（存 `~/.local/share/opencode/opencode.db`）；NAS Hindsight 部署在
   `/vol1/1000/docker/hindsight/`，MCP 端点 `http://10.0.0.1:8888/mcp/wzy/`。
-- **pi / herdr / mmx-cli**：pi 自动装 pi-hermes-memory 扩展（`pi.nix` 管版本）；
+- **pi / herdr / mmx-cli**：pi 只保留声明的 mmx 搜索扩展；
   mmx-cli 走 fnm/npm；Node 工具链由 fnm 管理，Rust 不装全局也不用 rustup
   （编译器由项目 flake devShell 提供，见 `.#loom`）。
 - **zsh**：home-manager 管插件（fzf/zoxide/starship/eza…），历史 50000 条。

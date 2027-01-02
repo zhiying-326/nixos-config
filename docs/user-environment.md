@@ -74,12 +74,8 @@
   但下次 switch 会以声明值为准）。pi 的 `web_search` 扩展由
   `home/wzy/files/pi/mmx-web-search.ts` 管理，底层调用 mmx-cli；改后
   `nh os switch` + pi 里 `/reload`。
-- **pi-hermes-memory**：`pi.nix` 把 `npm:pi-hermes-memory@<版本>` 幂等合并进
-  `~/.pi/agent/settings.json` 的 `packages`，pi 启动时自动安装（首次需网络）；
-  升级改 `pi.nix` 里的版本号，switch 后 `pi update --extensions`。记忆数据在
-  `~/.pi/agent/pi-hermes-memory/`，不进仓库。`npmCommand` 固定为
-  `${pkgs.nodejs}/bin/npm`，装包不依赖 fnm；`web_search` 调用的 mmx-cli 仍由
-  fnm 的 npm 全局安装。
+- **pi 记忆插件**：原 `pi-hermes-memory` 已移除，Pi 不再配置记忆扩展；
+  `web_search` 调用的 mmx-cli 由 fnm 的 npm 全局安装。
 - **mmx-cli**：`fnm install 26 && fnm default 26 && npm i -g mmx-cli`（Node 走
   npmmirror）。
 - **视频下载**：`yt-dlp` + 系统 `ffmpeg`；`deno` 处理 YouTube JS challenge。

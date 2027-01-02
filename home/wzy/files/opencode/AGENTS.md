@@ -20,7 +20,7 @@
 - 主机：NixOS + Home Manager + flake，仓库 `/home/wzy/nixos-config`；配置优先落入仓库，也可先临时修改再固化。`git commit`/`push` 无需先问。
 - NAS：`10.0.0.1`（fnNAS）；Hindsight Docker 在 `/vol1/1000/docker/hindsight`，控制台 `http://10.0.0.1:9999`，数据面/MCP 端口 `8888`。
 - Hindsight：LLM 走 OpenCode Go 的 `deepseek-v4.1-flash`；embedding 用本地 `hindsight-ai/hs-embed-1`；reranker 用 FlashRank `ms-marco-MiniLM-L-12-v2`。
-- OpenCode 是主力 harness；Pi 保留 mmx 搜索 + hermes 记忆。
+- OpenCode 是主力 harness；Pi 保留 mmx 搜索。
 
 ## 编码与改动
 

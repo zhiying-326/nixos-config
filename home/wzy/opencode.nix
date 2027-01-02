@@ -1,7 +1,7 @@
 { pkgs, ... }:
 {
   # OpenCode CLI：主力 harness（重活、subagent、worktree、脚本化）；
-  # Pi 保留极简定位（mmx 搜索 + hermes 记忆，后续换 Hindsight）。
+  # Pi 保留极简定位（mmx 搜索）。
   #
   # 账密：OpenCode Go 通过 `/connect` 登录，凭据存 ~/.local/share/opencode/opencode.db
   # （运行时状态，HM 不碰）；不要在 Nix store 里放 key。
