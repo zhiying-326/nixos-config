@@ -38,7 +38,12 @@ in
           grid = true;
           grid_columns = 3;
         };
-        launcher.pinned = [ "LocalSend" ];
+        launcher.pinned = [
+          "chromium-browser"
+          "LocalSend"
+          "dev.noctalia.luciole"
+          "winc"
+        ];
         panel.open_near_click_session = true;
       };
 
@@ -88,6 +93,7 @@ in
         launcher_position = "start";
         pinned = [
           "kitty"
+          "winc"
           "LocalSend"
           "dev.noctalia.luciole"
           "chromium-browser"
