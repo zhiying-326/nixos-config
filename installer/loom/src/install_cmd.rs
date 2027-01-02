@@ -1387,7 +1387,7 @@ impl Installer {
                 "--root",
                 "/mnt",
                 "-c",
-                "chown -R wzy /home/wzy/nixos-config",
+                "chown wzy:users /home/wzy && chown -R wzy:users /home/wzy/nixos-config",
             ])
             .output();
         let ok = status

@@ -1201,3 +1201,21 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   copy 行（github → repo 名，tarball → 文件名）。
 - 回归：`cargo test` 71（新增 `flake_input_refs_cover_github_and_tarball`、
   `eval_unpacking_becomes_copy_activity`）；loom-static 重建并提交。
+
+### 0.8.5（2027-01-02）：修复安装后 /home/wzy 属主 + TTY 登录 shell 的 NH_FLAKE
+
+- 现象：全新安装首启后 `nh os switch` 报 `creating directory
+  "/home/wzy/.cache/nix/fetcher-locks": Permission denied`（并回退
+  `/etc/nixos`）；TTY 里 `kitty` 在 `kitty/config.py:48`（`cache_dir()`
+  创建 `~/.cache/kitty`）崩溃，桌面上同样打不开。根因是 `/home/wzy` 或
+  `~/.cache` 内存在 root 属主：安装器 export 用 root `install -d
+  /mnt/home/wzy` 建目录，之后只 `chown -R wzy /home/wzy/nixos-config`
+  （既没修 home 本身，组也留在 root）。
+- 修复：export 的 nixos-enter 改为
+  `chown wzy:users /home/wzy && chown -R wzy:users /home/wzy/nixos-config`。
+  `NH_FLAKE` 除 HM sessionVariables 外再写一份系统级
+  `environment.sessionVariables`（hosts/0_template 与 hosts/wujie 同步）：
+  TTY 登录是 login shell，HM 生成的 .zshenv 仅非 login 才 source
+  hm-session-vars.sh，`setopt no_global_rcs` 又跳过 /etc/zprofile，
+  导致 `nh os switch` 找不到 flake 回退 /etc/nixos。
+- 回归：cargo test 71；loom-static 重建并提交（loom 0.8.5）。

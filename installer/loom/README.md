@@ -254,6 +254,16 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       eval 步骤发 `progress`（fetch n/n+1，最后一格留给 eval 本身）与
       Activity 行；`nix eval` 带 `--log-format internal-json -v`，relay 把
       漏网的 `unpacking '…' into the Git cache` 转成 copy 活动行。
+- [x] **0.8.5**（2027-01-02）：真机首启发现 `/home/wzy` 及 `~/.cache` 里有
+      root 属主文件（`nh os switch` 报 `~/.cache/nix/fetcher-locks` 权限拒绝，
+      kitty 也因 `cache_dir()` 无法创建 `~/.cache/kitty` 而在
+      `kitty/config.py:48` 崩溃打不开）——安装器 export 步骤用 root 建了
+      `/mnt/home/wzy` 且只 `chown -R wzy` 不修 home 本身和组。现改为
+      `chown wzy:users /home/wzy && chown -R wzy:users /home/wzy/nixos-config`。
+      另把 `NH_FLAKE` 写进系统级 `environment.sessionVariables`（TTY 登录
+      shell 是 login shell，HM 的 `.zshenv` 只在非 login 时 source
+      hm-session-vars.sh，`setopt no_global_rcs` 又跳过 /etc/zprofile，
+      `nh os switch` 会回退 /etc/nixos）；模板与 wujie 同步。
 
 ## 开发 / 验证
 
