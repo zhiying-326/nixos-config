@@ -5,12 +5,15 @@
 //! Passwords travel via `INSTALLER_*_PASSWORD` env vars (or a TTY prompt),
 //! are removed from the environment immediately, and never enter argv/logs.
 
+use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
@@ -512,18 +515,40 @@ impl Installer {
             "pre-wipe eval check (nixosConfigurations.{})",
             self.answers.hostname
         ))?;
-        self.run_cmd(
-            "nix",
-            &[
-                "eval".into(),
-                "--raw".into(),
-                format!(
-                    "{}#nixosConfigurations.{}.config.system.build.toplevel.drvPath",
-                    workdir.display(),
-                    self.answers.hostname
-                ),
-            ],
-        )?;
+        // Prefetch flake.lock inputs in parallel (4 workers) before eval:
+        // on a fresh live ISO nix unpacks them sequentially during eval
+        // (~85s of the 2026-12 wujie run: 9 github tarballs + the nixpkgs
+        // channel tarball). We reserve the last progress slot for the eval
+        // itself so the gauge does not jump to 100% before eval runs.
+        let eval_inputs = fs::read_to_string(workdir.join("flake.lock"))
+            .map(|lock| flake_input_refs(&lock).len() as u64)
+            .unwrap_or(0);
+        let eval_total = eval_inputs + 1;
+        if eval_inputs > 0 {
+            self.ui.emit(json!({
+                "type": "progress", "id": "eval", "phase": "fetch",
+                "done": 0, "total": eval_total
+            }))?;
+            self.prefetch_flake_inputs(&workdir, eval_total)?;
+        }
+        let mut args: Vec<String> = vec!["eval".into(), "--raw".into()];
+        if self.answers.progress {
+            // internal-json: relay turns leftover unpack/fetch events into
+            // activity rows instead of an opaque freeze.
+            args.extend(["--log-format".into(), "internal-json".into(), "-v".into()]);
+        }
+        args.push(format!(
+            "{}#nixosConfigurations.{}.config.system.build.toplevel.drvPath",
+            workdir.display(),
+            self.answers.hostname
+        ));
+        self.run_cmd("nix", &args)?;
+        if eval_inputs > 0 {
+            self.ui.emit(json!({
+                "type": "progress", "id": "eval", "phase": "fetch",
+                "done": eval_total, "total": eval_total
+            }))?;
+        }
         self.step_done("eval")?;
 
         if self.answers.dry_run {
@@ -858,6 +883,116 @@ impl Installer {
                     .warn("could not grow /nix/.rw-store; install may OOM");
             }
         }
+    }
+
+    /// Prefetch flake.lock inputs in parallel before `nix eval`.
+    /// On a fresh live ISO nix fetches inputs sequentially during eval
+    /// (~85s in the 2026-12 wujie run: 9 github tarballs + the nixpkgs
+    /// channel tarball). `nix flake prefetch` populates the same Git/tarball
+    /// cache, so 4 workers cut that to ~20-30s; eval then reuses the cache.
+    /// Emits progress (done/total reserved for the eval itself) and activity
+    /// rows so the gauge moves during the wait. Best-effort: failures only
+    /// warn, eval falls back to fetching normally.
+    fn prefetch_flake_inputs(&mut self, workdir: &Path, total: u64) -> Result<()> {
+        let Ok(lock) = fs::read_to_string(workdir.join("flake.lock")) else {
+            return Ok(());
+        };
+        let inputs = flake_input_refs(&lock);
+        if inputs.is_empty() {
+            return Ok(());
+        }
+        let count = inputs.len();
+        let _ = self.ui.log(&format!(
+            "prefetching {count} flake inputs (4 parallel workers)"
+        ));
+        // Activity ids live in the high bit range so they never collide with
+        // nix's own activity ids (heap pointers from the child process).
+        let jobs: Vec<(u64, String, String)> = inputs
+            .into_iter()
+            .enumerate()
+            .map(|(i, (label, r))| ((1u64 << 62) + i as u64, label, r))
+            .collect();
+        let queue = Arc::new(Mutex::new(VecDeque::from(jobs)));
+        let (tx, rx) = mpsc::channel::<PrefetchMsg>();
+        let workers = count.min(4);
+        for _ in 0..workers {
+            let queue = Arc::clone(&queue);
+            let tx = tx.clone();
+            let nix_config = self.nix_config.clone();
+            thread::spawn(move || {
+                loop {
+                    let job = queue.lock().ok().and_then(|mut q| q.pop_front());
+                    let Some((id, label, r)) = job else { break };
+                    let _ = tx.send(PrefetchMsg::Started {
+                        id,
+                        label: label.clone(),
+                    });
+                    let out = Command::new("nix")
+                        .args(["flake", "prefetch", "--json", &r])
+                        .env("NIX_CONFIG", &nix_config)
+                        .stdin(Stdio::null())
+                        .output();
+                    let (ok, detail) = match out {
+                        Ok(o) if o.status.success() => (true, String::new()),
+                        Ok(o) => (
+                            false,
+                            String::from_utf8_lossy(&o.stderr)
+                                .lines()
+                                .last()
+                                .unwrap_or("prefetch failed")
+                                .to_string(),
+                        ),
+                        Err(e) => (false, e.to_string()),
+                    };
+                    let _ = tx.send(PrefetchMsg::Finished {
+                        id,
+                        label,
+                        ok,
+                        detail,
+                    });
+                }
+            });
+        }
+        drop(tx);
+        let mut done = 0u64;
+        while let Ok(msg) = rx.recv() {
+            match msg {
+                PrefetchMsg::Started { id, label } => {
+                    self.ui.emit(json!({
+                        "type": "activity", "id": id, "kind": "download",
+                        "name": label, "state": "start", "done": 0, "total": 0
+                    }))?;
+                }
+                PrefetchMsg::Finished {
+                    id,
+                    label,
+                    ok,
+                    detail,
+                } => {
+                    self.ui.emit(json!({
+                        "type": "activity", "id": id, "kind": "download",
+                        "name": "", "state": "stop", "done": 0, "total": 0
+                    }))?;
+                    done += 1;
+                    if ok {
+                        let _ = self
+                            .ui
+                            .log(&format!("flake input ready: {label} ({done}/{count})"));
+                    } else {
+                        self.ui
+                            .warn(&format!("prefetch {label} failed: {detail}"));
+                        let _ = self.ui.log(&format!(
+                            "warning: prefetch {label} failed: {detail}; eval will fetch it"
+                        ));
+                    }
+                    self.ui.emit(json!({
+                        "type": "progress", "id": "eval", "phase": "fetch",
+                        "done": done, "total": total
+                    }))?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Best-effort command for environment mitigations / log rescue: output
@@ -1717,6 +1852,75 @@ download-attempts = 3"
     )
 }
 
+enum PrefetchMsg {
+    Started {
+        id: u64,
+        label: String,
+    },
+    Finished {
+        id: u64,
+        label: String,
+        ok: bool,
+        detail: String,
+    },
+}
+
+/// Extract prefetchable inputs from flake.lock: locked `github` and `tarball`
+/// nodes with a narHash (all inputs of this repo). `nix flake prefetch` on
+/// these refs populates the same Git/tarball cache `nix eval` reads.
+fn flake_input_refs(lock: &str) -> Vec<(String, String)> {
+    let Ok(v) = serde_json::from_str::<Value>(lock) else {
+        return Vec::new();
+    };
+    let Some(nodes) = v["nodes"].as_object() else {
+        return Vec::new();
+    };
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (name, node) in nodes {
+        let l = &node["locked"];
+        let Some(nar) = l["narHash"].as_str() else {
+            continue;
+        };
+        let hash = percent_encode(nar);
+        let r = match l["type"].as_str().unwrap_or("") {
+            "github" => {
+                let (Some(owner), Some(repo), Some(rev)) = (
+                    l["owner"].as_str(),
+                    l["repo"].as_str(),
+                    l["rev"].as_str(),
+                ) else {
+                    continue;
+                };
+                format!("github:{owner}/{repo}/{rev}?narHash={hash}")
+            }
+            "tarball" => {
+                let Some(url) = l["url"].as_str() else {
+                    continue;
+                };
+                format!("{url}?narHash={hash}")
+            }
+            _ => continue,
+        };
+        if !out.iter().any(|(_, existing)| existing == &r) {
+            out.push((name.clone(), r));
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+fn percent_encode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 fn path_str(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
@@ -1957,5 +2161,35 @@ mod tests {
         }
         assert!(cfg.contains("http-connections = 4"), "{cfg}");
         assert!(!cfg.contains("mirror.nju.edu.cn"), "NJU gone: {cfg}");
+    }
+
+    #[test]
+    fn flake_input_refs_cover_github_and_tarball() {
+        let lock = r#"{
+          "nodes": {
+            "root": { "inputs": { "nixpkgs": "nixpkgs" } },
+            "nixpkgs": { "locked": {
+              "type": "github", "owner": "NixOS", "repo": "nixpkgs",
+              "rev": "4b0c9d97a80e7f2b77b09b974e8c5786f2ad193e",
+              "narHash": "sha256-WoCT6R+ZPkAmOsc++v7YO1b3BDWU8MNtbJvmJP8fqOg=" } },
+            "nixpkgs_3": { "locked": {
+              "type": "tarball",
+              "url": "https://releases.nixos.org/nixos/unstable/nixos-27.05pre/nixexprs.tar.xz",
+              "narHash": "sha256-ejmD5mC0S2N2E7mJDaY4AW9CZSJ1CThjysHPc/swVrg=" } },
+            "broken": { "locked": { "type": "github", "owner": "a", "repo": "b" } }
+          }
+        }"#;
+        let got = flake_input_refs(lock);
+        let labels: Vec<&str> = got.iter().map(|(l, _)| l.as_str()).collect();
+        assert_eq!(labels, ["nixpkgs", "nixpkgs_3"]);
+        assert_eq!(
+            got[0].1,
+            "github:NixOS/nixpkgs/4b0c9d97a80e7f2b77b09b974e8c5786f2ad193e?narHash=sha256-WoCT6R%2BZPkAmOsc%2B%2Bv7YO1b3BDWU8MNtbJvmJP8fqOg%3D"
+        );
+        assert_eq!(
+            got[1].1,
+            "https://releases.nixos.org/nixos/unstable/nixos-27.05pre/nixexprs.tar.xz?narHash=sha256-ejmD5mC0S2N2E7mJDaY4AW9CZSJ1CThjysHPc%2FswVrg%3D"
+        );
+        assert!(flake_input_refs("not json").is_empty());
     }
 }

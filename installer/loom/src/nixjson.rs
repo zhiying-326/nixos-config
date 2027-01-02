@@ -34,6 +34,7 @@ pub(crate) struct NixJson {
     copies: HashSet<u64>,
     builds: HashMap<u64, String>,
     transfers: HashMap<u64, Transfer>,
+    unpacks: HashSet<u64>,
 }
 
 struct Transfer {
@@ -53,6 +54,7 @@ impl NixJson {
             copies: HashSet::new(),
             builds: HashMap::new(),
             transfers: HashMap::new(),
+            unpacks: HashSet::new(),
         }
     }
 
@@ -89,6 +91,21 @@ impl NixJson {
                 }
             }
             "start" => match e["type"].as_u64().unwrap_or(0) {
+                // type 0: generic progress activity. During `nix eval` the
+                // flake-input fetcher reports "unpacking 'github:…' into the
+                // Git cache" — surface it as a copy row so the wait is visible.
+                0 => {
+                    if let Some(text) = e["text"].as_str()
+                        && text.starts_with("unpacking ")
+                    {
+                        self.log_line(text, out, log)?;
+                        self.unpacks.insert(id);
+                        emit(
+                            out,
+                            &activity(id, "copy", &input_label(text), "start", 0, 0),
+                        )?;
+                    }
+                }
                 // actCopyPath: network fetch and local store→target copy
                 // alike (v1.3 counted both into fetch).
                 100 => {
@@ -140,8 +157,9 @@ impl NixJson {
                 let was_copy = self.copies.remove(&id);
                 let was_build = self.builds.remove(&id).is_some();
                 let was_dl = self.transfers.remove(&id).is_some();
-                if was_copy || was_build || was_dl {
-                    let kind = if was_copy {
+                let was_unpack = self.unpacks.remove(&id);
+                if was_copy || was_build || was_dl || was_unpack {
+                    let kind = if was_copy || was_unpack {
                         "copy"
                     } else if was_build && !was_dl {
                         "build"
@@ -263,6 +281,25 @@ fn sanitize(s: &str) -> String {
         }
     }
     out
+}
+
+/// `unpacking 'github:nix-community/home-manager/74d0…?narHash=…' into the Git
+/// cache` → `home-manager`; tarball URLs → last path segment.
+fn input_label(text: &str) -> String {
+    let Some((_, rest)) = text.split_once('\'') else {
+        return String::new();
+    };
+    let Some((iref, _)) = rest.split_once('\'') else {
+        return String::new();
+    };
+    if let Some(r) = iref.strip_prefix("github:") {
+        let parts: Vec<&str> = r.split('/').collect();
+        if parts.len() >= 2 {
+            return parts[1].to_string();
+        }
+    }
+    let base = iref.split('?').next().unwrap_or(iref);
+    base.rsplit('/').next().unwrap_or(base).to_string()
 }
 
 fn activity(id: u64, kind: &str, name: &str, state: &str, done: u64, total: u64) -> Value {
@@ -503,5 +540,30 @@ mod tests {
             url_name("https://example.com/dl/source.tar.gz?x=1"),
             "source.tar.gz"
         );
+    }
+
+    #[test]
+    fn eval_unpacking_becomes_copy_activity() {
+        let fixture = concat!(
+            "@nix {\"action\":\"start\",\"id\":42,\"type\":0,\"text\":\"unpacking 'github:nix-community/home-manager/74d0?narHash=sha256-xx' into the Git cache\"}\n",
+            "@nix {\"action\":\"stop\",\"id\":42}\n",
+            "@nix {\"action\":\"start\",\"id\":43,\"type\":0,\"text\":\"unpacking 'https://releases.nixos.org/nixos/unstable/nixos-27.05pre/nixexprs.tar.xz' into the Git cache\"}\n",
+            "@nix {\"action\":\"stop\",\"id\":43}\n",
+        );
+        let (events, log) = run(fixture);
+        assert!(log.contains("unpacking 'github:nix-community/home-manager"), "{log}");
+        let starts: Vec<&Value> = events
+            .iter()
+            .filter(|e| e["type"] == "activity" && e["state"] == "start")
+            .collect();
+        assert_eq!(starts.len(), 2, "{starts:?}");
+        assert_eq!(starts[0]["kind"], "copy");
+        assert_eq!(starts[0]["name"], "home-manager");
+        assert_eq!(starts[1]["name"], "nixexprs.tar.xz");
+        let stops = events
+            .iter()
+            .filter(|e| e["type"] == "activity" && e["state"] == "stop")
+            .count();
+        assert_eq!(stops, 2);
     }
 }

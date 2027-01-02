@@ -247,6 +247,13 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       noctalia → USTC 兜底，并移除 NJU；`http-connections` 从 8 降到 4
       （不经并发打 USTC）；install.sh / modules/system.nix / preflight 网络
       探测（改 TUNA）同步。
+- [x] **0.8.4**（2027-01-02）：pre-wipe eval 提速 + 进度可见：live 环境无 flake
+      输入缓存时 nix 在 `nix eval` 里串行下载 10 个输入（~85s，真机实测
+      1m45s），现先读 `flake.lock` 提取所有 github/tarball 输入，用 4 个并行
+      `nix flake prefetch` 预热同一 Git/tarball 缓存（实测可复用），并在
+      eval 步骤发 `progress`（fetch n/n+1，最后一格留给 eval 本身）与
+      Activity 行；`nix eval` 带 `--log-format internal-json -v`，relay 把
+      漏网的 `unpacking '…' into the Git cache` 转成 copy 活动行。
 
 ## 开发 / 验证
 

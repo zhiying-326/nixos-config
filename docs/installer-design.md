@@ -1183,3 +1183,21 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   （`mirrors.cqupt.edu.cn/nix-channels/store`）→ `cache.nixos.org` →
   lantian → noctalia → USTC 兜底；`http-connections = 4`（不并发打 USTC）。
 - install.sh / modules/system.nix / preflight 网络探测（第二镜像改 TUNA）同步。
+
+### 0.8.4（2027-01-02）：pre-wipe eval 并行预热 flake 输入 + 进度反馈
+
+- 现象：`pre-wipe eval check` 在真机上要 1m45s 且进度条不动。日志显示时间
+  几乎全花在串行 unpack flake.lock 的 10 个输入（github tarballs + nixpkgs
+  channel tarball，每个 4–24s），实际求值只 ~15s。
+- 实现：eval 步骤先读 `workdir/flake.lock`（`flake_input_refs`：github →
+  `github:owner/repo/rev?narHash=…`，tarball → `url?narHash=…`，narHash
+  百分号编码），用 4 线程跑 `nix flake prefetch` 预热同一 Git/tarball 缓存
+  （实测 prefetch 后 eval 不再 unpack）；并行结果通过 mpsc 回到主线程，
+  emit `progress`（id=eval, phase=fetch, total=输入数+1，最后一格留给 eval）
+  和 Activity 行（kind=download，名字为输入名），日志记
+  `flake input ready: … (n/10)`。失败仅警告，eval 会照常重下。
+- `nix eval` 带 `--log-format internal-json -v`（仅 --progress 模式），
+  `nixjson.rs` 新增 type 0 `unpacking '…' into the Git cache` → Activity
+  copy 行（github → repo 名，tarball → 文件名）。
+- 回归：`cargo test` 71（新增 `flake_input_refs_cover_github_and_tarball`、
+  `eval_unpacking_becomes_copy_activity`）；loom-static 重建并提交。
