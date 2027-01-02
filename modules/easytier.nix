@@ -16,12 +16,15 @@
           "tcp://0.0.0.0:11010"
           "udp://0.0.0.0:11010"
         ];
-        # 共享节点：仅用于节点发现/打洞辅助，流量优先 P2P 直连，
-        # 中继转发也是端到端加密（network_secret）。
-        # 官方 public.easytier.cn 已 NXDOMAIN；et.fpfast.top 也已 NXDOMAIN，
-        # weiai 的 UDP 端口一直超时，2026-11 实测只剩 TCP 可用。
+        # 公共共享节点：仅用于节点发现/打洞辅助，流量优先 P2P 直连，
+        # 中继转发也是端到端加密（network_secret）。2027-01-02 实测可用；
+        # 原 easytier.weiai.org.cn 已不可达并移除，多节点互备。
         peers = [
-          "tcp://easytier.weiai.org.cn:11010"
+          "tcp://225284.xyz:11010"
+          "tcp://ros.scpsl.com.cn:11010"
+          "tcp://dreamlife.indevs.in:11010"
+          "tcp://boi.de5.net:11010"
+          "tcp://et.basd1.de:11010"
           # NAS 局域网地址：公共中继不可用/离线时仍可在家里直连组网
           "tcp://192.168.110.86:11010"
         ];
