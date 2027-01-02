@@ -371,5 +371,14 @@
     };
   };
 
+  # ---------------------------------------------------------------------------
+  # 系统信任的 CA
+  # ---------------------------------------------------------------------------
+  # NAS 上 Vaultwarden 由 Caddy 反代，Caddy 用内部 CA（Local Authority）签发
+  # 证书；把根证书公钥加入系统信任链后 curl/Chromium 访问
+  # https://10.0.0.1:8443 不再报证书错误。根证书有效至 2036-11，仅在
+  # Caddy 重新生成 PKI 时需要替换；私钥留在 NAS，不进仓库。
+  security.pki.certificateFiles = [ ../certs/caddy-local-root.crt ];
+
   security.sudo.wheelNeedsPassword = true;
 }
