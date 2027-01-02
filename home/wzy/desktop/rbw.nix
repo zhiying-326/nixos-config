@@ -83,8 +83,8 @@ in
     settings = {
       email = "zhiying326@outlook.com";
       base_url = "https://10.0.0.1:8443/";
-      # 距上次解密使用 3600 秒后自动锁定（rbw 的限制是必须 > 0）
-      lock_timeout = 3600;
+      # 距上次解密使用 5 小时后自动锁定（rbw 的要求是必须 > 0）
+      lock_timeout = 18000;
       pinentry = pkgs.pinentry-qt;
     };
   };
