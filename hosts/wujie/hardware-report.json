@@ -2034,87 +2034,6 @@
     "disk": [
       {
         "index": 61,
-        "attached_to": 32,
-        "class_list": [
-          "disk",
-          "block_device",
-          "nvme"
-        ],
-        "bus_type": {
-          "hex": "0096",
-          "name": "NVME",
-          "value": 150
-        },
-        "slot": {
-          "bus": 0,
-          "number": 0
-        },
-        "base_class": {
-          "hex": "0106",
-          "name": "Mass Storage Device",
-          "value": 262
-        },
-        "sub_class": {
-          "hex": "0000",
-          "name": "Disk",
-          "value": 0
-        },
-        "vendor": {
-          "hex": "1e4b",
-          "value": 7755
-        },
-        "sub_vendor": {
-          "hex": "1e4b",
-          "value": 7755
-        },
-        "device": {
-          "hex": "1602",
-          "name": "Topmore Aquarius",
-          "value": 5634
-        },
-        "sub_device": {
-          "hex": "1602",
-          "value": 5634
-        },
-        "serial": "DTMCJLGW10AN1227",
-        "model": "Topmore Aquarius",
-        "sysfs_id": "/class/block/nvme0n1",
-        "sysfs_bus_id": "nvme0",
-        "sysfs_device_link": "/devices/pci0000:00/0000:00:01.2/0000:01:00.0/nvme/nvme0",
-        "unix_device_names": [
-          "/dev/disk/by-id/nvme-Topmore_Aquarius_DTMCJLGW10AN1227",
-          "/dev/disk/by-id/nvme-Topmore_Aquarius_DTMCJLGW10AN1227_1",
-          "/dev/disk/by-id/nvme-nvme.1e4b-44544d434a4c47573130414e31323237-546f706d6f7265204171756172697573-00000001",
-          "/dev/disk/by-path/pci-0000:01:00.0-nvme-1",
-          "/dev/nvme0n1"
-        ],
-        "resources": [
-          {
-            "type": "disk_geo",
-            "cylinders": 1953514,
-            "heads": 64,
-            "sectors": 32,
-            "size": "0x0",
-            "geo_type": "logical"
-          },
-          {
-            "type": "size",
-            "unit": "sectors",
-            "value_1": 4000797360,
-            "value_2": 512
-          }
-        ],
-        "driver": "nvme",
-        "driver_module": "nvme",
-        "drivers": [
-          "nvme"
-        ],
-        "driver_modules": [
-          "nvme"
-        ]
-      },
-      {
-        "index": 62,
         "attached_to": 20,
         "class_list": [
           "disk",
@@ -2128,7 +2047,7 @@
         },
         "slot": {
           "bus": 0,
-          "number": 1
+          "number": 0
         },
         "base_class": {
           "hex": "0106",
@@ -2159,15 +2078,15 @@
         },
         "serial": "YMA21T0KA234420789",
         "model": "YMTC PC300-1TB-B",
-        "sysfs_id": "/class/block/nvme1n1",
-        "sysfs_bus_id": "nvme1",
-        "sysfs_device_link": "/devices/pci0000:00/0000:00:02.4/0000:03:00.0/nvme/nvme1",
+        "sysfs_id": "/class/block/nvme0n1",
+        "sysfs_bus_id": "nvme0",
+        "sysfs_device_link": "/devices/pci0000:00/0000:00:02.4/0000:03:00.0/nvme/nvme0",
         "unix_device_names": [
           "/dev/disk/by-id/nvme-YMTC_PC300-1TB-B_YMA21T0KA234420789",
           "/dev/disk/by-id/nvme-YMTC_PC300-1TB-B_YMA21T0KA234420789_1",
           "/dev/disk/by-id/nvme-eui.0000000000000000a428b704907d008a",
           "/dev/disk/by-path/pci-0000:03:00.0-nvme-1",
-          "/dev/nvme1n1"
+          "/dev/nvme0n1"
         ],
         "resources": [
           {
@@ -2182,6 +2101,87 @@
             "type": "size",
             "unit": "sectors",
             "value_1": 2000409264,
+            "value_2": 512
+          }
+        ],
+        "driver": "nvme",
+        "driver_module": "nvme",
+        "drivers": [
+          "nvme"
+        ],
+        "driver_modules": [
+          "nvme"
+        ]
+      },
+      {
+        "index": 62,
+        "attached_to": 32,
+        "class_list": [
+          "disk",
+          "block_device",
+          "nvme"
+        ],
+        "bus_type": {
+          "hex": "0096",
+          "name": "NVME",
+          "value": 150
+        },
+        "slot": {
+          "bus": 0,
+          "number": 1
+        },
+        "base_class": {
+          "hex": "0106",
+          "name": "Mass Storage Device",
+          "value": 262
+        },
+        "sub_class": {
+          "hex": "0000",
+          "name": "Disk",
+          "value": 0
+        },
+        "vendor": {
+          "hex": "1e4b",
+          "value": 7755
+        },
+        "sub_vendor": {
+          "hex": "1e4b",
+          "value": 7755
+        },
+        "device": {
+          "hex": "1602",
+          "name": "Topmore Aquarius",
+          "value": 5634
+        },
+        "sub_device": {
+          "hex": "1602",
+          "value": 5634
+        },
+        "serial": "DTMCJLGW10AN1227",
+        "model": "Topmore Aquarius",
+        "sysfs_id": "/class/block/nvme1n1",
+        "sysfs_bus_id": "nvme1",
+        "sysfs_device_link": "/devices/pci0000:00/0000:00:01.2/0000:01:00.0/nvme/nvme1",
+        "unix_device_names": [
+          "/dev/disk/by-id/nvme-Topmore_Aquarius_DTMCJLGW10AN1227",
+          "/dev/disk/by-id/nvme-Topmore_Aquarius_DTMCJLGW10AN1227_1",
+          "/dev/disk/by-id/nvme-nvme.1e4b-44544d434a4c47573130414e31323237-546f706d6f7265204171756172697573-00000001",
+          "/dev/disk/by-path/pci-0000:01:00.0-nvme-1",
+          "/dev/nvme1n1"
+        ],
+        "resources": [
+          {
+            "type": "disk_geo",
+            "cylinders": 1953514,
+            "heads": 64,
+            "sectors": 32,
+            "size": "0x0",
+            "geo_type": "logical"
+          },
+          {
+            "type": "size",
+            "unit": "sectors",
+            "value_1": 4000797360,
             "value_2": 512
           }
         ],
@@ -2305,7 +2305,7 @@
         "model": "Disk",
         "sysfs_id": "/class/block/zram0",
         "unix_device_names": [
-          "/dev/disk/by-uuid/50c98999-0f4f-4818-ae2c-699d8238212a",
+          "/dev/disk/by-uuid/63efb925-6f3e-48d8-8ee6-3357620f6b53",
           "/dev/zram0"
         ],
         "resources": [
@@ -3222,6 +3222,104 @@
         "module_alias": "usb:v1D6Bp0003d0618dc09dsc00dp03ic09isc00ip00in00"
       }
     ],
+    "keyboard": [
+      {
+        "index": 72,
+        "attached_to": 81,
+        "class_list": [
+          "keyboard",
+          "usb"
+        ],
+        "bus_type": {
+          "hex": "0086",
+          "name": "USB",
+          "value": 134
+        },
+        "slot": {
+          "bus": 0,
+          "number": 0
+        },
+        "base_class": {
+          "hex": "0108",
+          "name": "Keyboard",
+          "value": 264
+        },
+        "sub_class": {
+          "hex": "0000",
+          "name": "Keyboard",
+          "value": 0
+        },
+        "vendor": {
+          "hex": "046d",
+          "name": "Logitech Inc.",
+          "value": 1133
+        },
+        "device": {
+          "hex": "c53f",
+          "name": "USB Receiver",
+          "value": 50495
+        },
+        "revision": {
+          "hex": "0000",
+          "name": "55.02",
+          "value": 0
+        },
+        "model": "Logitech USB Receiver",
+        "sysfs_id": "/devices/pci0000:00/0000:00:08.1/0000:64:00.3/usb1/1-1/1-1.1/1-1.1:1.0",
+        "sysfs_bus_id": "1-1.1:1.0",
+        "resources": [
+          {
+            "type": "baud",
+            "speed": 12000000,
+            "bits": 0,
+            "stop_bits": 0,
+            "parity": 0,
+            "handshake": 0
+          }
+        ],
+        "detail": {
+          "device_class": {
+            "hex": "0000",
+            "name": "per_interface",
+            "value": 0
+          },
+          "device_subclass": {
+            "hex": "0000",
+            "name": "per_interface",
+            "value": 0
+          },
+          "device_protocol": 0,
+          "interface_class": {
+            "hex": "0003",
+            "name": "hid",
+            "value": 3
+          },
+          "interface_subclass": {
+            "hex": "0001",
+            "name": "audio",
+            "value": 1
+          },
+          "interface_protocol": 1,
+          "interface_number": 0,
+          "interface_alternate_setting": 0
+        },
+        "hotplug": "usb",
+        "driver": "usbhid",
+        "driver_module": "usbhid",
+        "drivers": [
+          "usbhid"
+        ],
+        "driver_modules": [
+          "usbhid"
+        ],
+        "driver_info": {
+          "type": "keyboard",
+          "xkb_rules": "xfree86",
+          "xkb_model": "pc104"
+        },
+        "module_alias": "usb:v046DpC53Fd5502dc00dsc00dp00ic03isc01ip01in00"
+      }
+    ],
     "memory": [
       {
         "index": 19,
@@ -3356,7 +3454,7 @@
     ],
     "mouse": [
       {
-        "index": 72,
+        "index": 80,
         "attached_to": 81,
         "class_list": [
           "mouse",
@@ -3382,30 +3480,25 @@
           "value": 3
         },
         "vendor": {
-          "hex": "5253",
-          "name": "RealTek",
-          "value": 21075
+          "hex": "046d",
+          "name": "Logitech Inc.",
+          "value": 1133
         },
         "device": {
-          "hex": "1021",
-          "name": "MCHOSE A7 Pro",
-          "value": 4129
+          "hex": "c53f",
+          "name": "USB Receiver",
+          "value": 50495
         },
         "revision": {
           "hex": "0000",
-          "name": "14.19",
+          "name": "55.02",
           "value": 0
         },
-        "serial": "0123456789",
         "compat_vendor": "Unknown",
         "compat_device": "Generic USB Mouse",
-        "model": "RealTek MCHOSE A7 Pro",
-        "sysfs_id": "/devices/pci0000:00/0000:00:08.1/0000:64:00.3/usb1/1-1/1-1.1/1-1.1:1.0",
-        "sysfs_bus_id": "1-1.1:1.0",
-        "unix_device_names": [
-          "/dev/input/mice"
-        ],
-        "unix_device_name2": "/dev/input/mouse0",
+        "model": "Logitech USB Receiver",
+        "sysfs_id": "/devices/pci0000:00/0000:00:08.1/0000:64:00.3/usb1/1-1/1-1.1/1-1.1:1.1",
+        "sysfs_bus_id": "1-1.1:1.1",
         "resources": [
           {
             "type": "baud",
@@ -3439,7 +3532,7 @@
             "value": 1
           },
           "interface_protocol": 2,
-          "interface_number": 0,
+          "interface_number": 1,
           "interface_alternate_setting": 0
         },
         "hotplug": "usb",
@@ -3462,7 +3555,7 @@
           "buttons": -1,
           "wheels": -1
         },
-        "module_alias": "usb:v5253p1021d1419dc00dsc00dp00ic03isc01ip02in00"
+        "module_alias": "usb:v046DpC53Fd5502dc00dsc00dp00ic03isc01ip02in01"
       },
       {
         "index": 87,
@@ -3490,9 +3583,9 @@
           "hex": "0255",
           "value": 597
         },
-        "sysfs_id": "/devices/platform/AMDI0010:01/i2c-1/i2c-UNIW0001:00/0018:093A:0255.0004/input/input10",
+        "sysfs_id": "/devices/platform/AMDI0010:01/i2c-1/i2c-UNIW0001:00/0018:093A:0255.0005/input/input19",
         "unix_device_names": [
-          "/dev/input/event8",
+          "/dev/input/event7",
           "/dev/input/ + handler"
         ]
       }
@@ -4452,22 +4545,21 @@
           "value": 0
         },
         "vendor": {
-          "hex": "5253",
-          "name": "RealTek",
-          "value": 21075
+          "hex": "046d",
+          "name": "Logitech Inc.",
+          "value": 1133
         },
         "device": {
-          "hex": "1021",
-          "name": "MCHOSE A7 Pro",
-          "value": 4129
+          "hex": "c53f",
+          "name": "USB Receiver",
+          "value": 50495
         },
         "revision": {
           "hex": "0000",
-          "name": "14.19",
+          "name": "55.02",
           "value": 0
         },
-        "serial": "0123456789",
-        "model": "RealTek MCHOSE A7 Pro",
+        "model": "Logitech USB Receiver",
         "sysfs_id": "/devices/pci0000:00/0000:00:08.1/0000:64:00.3/usb1/1-1/1-1.1/1-1.1:1.2",
         "sysfs_bus_id": "1-1.1:1.2",
         "resources": [
@@ -4515,105 +4607,7 @@
         "driver_modules": [
           "usbhid"
         ],
-        "module_alias": "usb:v5253p1021d1419dc00dsc00dp00ic03isc00ip00in02"
-      },
-      {
-        "index": 80,
-        "attached_to": 81,
-        "class_list": [
-          "usb",
-          "unknown"
-        ],
-        "bus_type": {
-          "hex": "0086",
-          "name": "USB",
-          "value": 134
-        },
-        "slot": {
-          "bus": 0,
-          "number": 0
-        },
-        "base_class": {
-          "hex": "0000",
-          "name": "Unclassified device",
-          "value": 0
-        },
-        "sub_class": {
-          "hex": "0000",
-          "name": "Unclassified device",
-          "value": 0
-        },
-        "vendor": {
-          "hex": "5253",
-          "name": "RealTek",
-          "value": 21075
-        },
-        "device": {
-          "hex": "1021",
-          "name": "MCHOSE A7 Pro",
-          "value": 4129
-        },
-        "revision": {
-          "hex": "0000",
-          "name": "14.19",
-          "value": 0
-        },
-        "serial": "0123456789",
-        "model": "RealTek MCHOSE A7 Pro",
-        "sysfs_id": "/devices/pci0000:00/0000:00:08.1/0000:64:00.3/usb1/1-1/1-1.1/1-1.1:1.1",
-        "sysfs_bus_id": "1-1.1:1.1",
-        "unix_device_names": [
-          "/dev/input/by-id/usb-RealTek_MCHOSE_A7_Pro_0123456789-if01-event-kbd",
-          "/dev/input/by-path/pci-0000:64:00.3-usb-0:1.1:1.1-event-kbd",
-          "/dev/input/by-path/pci-0000:64:00.3-usbv2-0:1.1:1.1-event-kbd",
-          "/dev/input/event2"
-        ],
-        "resources": [
-          {
-            "type": "baud",
-            "speed": 12000000,
-            "bits": 0,
-            "stop_bits": 0,
-            "parity": 0,
-            "handshake": 0
-          }
-        ],
-        "detail": {
-          "device_class": {
-            "hex": "0000",
-            "name": "per_interface",
-            "value": 0
-          },
-          "device_subclass": {
-            "hex": "0000",
-            "name": "per_interface",
-            "value": 0
-          },
-          "device_protocol": 0,
-          "interface_class": {
-            "hex": "0003",
-            "name": "hid",
-            "value": 3
-          },
-          "interface_subclass": {
-            "hex": "0000",
-            "name": "per_interface",
-            "value": 0
-          },
-          "interface_protocol": 0,
-          "interface_number": 1,
-          "interface_alternate_setting": 0
-        },
-        "hotplug": "usb",
-        "driver": "usbhid",
-        "driver_module": "usbhid",
-        "drivers": [
-          "usbhid"
-        ],
-        "driver_modules": [
-          "usbhid"
-        ],
-        "module_alias": "usb:v5253p1021d1419dc00dsc00dp00ic03isc00ip00in01"
+        "module_alias": "usb:v046DpC53Fd5502dc00dsc00dp00ic03isc00ip00in02"
       }
     ],
     "usb_controller": [

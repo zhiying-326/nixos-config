@@ -2,10 +2,12 @@
   ...
 }:
 {
-  # 已提交的真机 host（安装器生成后转入 repo 工作流）。installer.* 选项、
-  # profile 激活、SSH 公钥、NH_FLAKE、共享系统模块由 flake.nix 的 mkHost
-  # 统一导入；本目录只保留一机一份的内容（stateVersion、磁盘、硬件报告、
-  # 配置档开关在 settings.nix）。
+  # 安装器 host 模板：安装时复制为 hosts/<hostname>/，并生成该目录下的
+  # settings.nix 与 hardware-report.json（不提交模板本身的生成文件）。
+  # flake 会自动把带这两个文件的 hosts/<name> 暴露为 nixosConfigurations.<name>。
+  # installer.* 选项、profile 激活、SSH 公钥、NH_FLAKE、共享系统模块由
+  # flake.nix 的 mkHost 统一导入；本目录只保留一机一份的内容
+  # （stateVersion、磁盘、硬件报告、配置档开关在 settings.nix）。
   imports = [
     ./hardware.nix
     ./disk.nix
