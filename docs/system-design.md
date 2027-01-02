@@ -209,8 +209,9 @@ git 历史（提交 `38f84ea` 之前）恢复：
 ## SSH 与账户
 
 - 所有 NixOS 主机启用 OpenSSH，默认只在 mesh 接口 `easytier0` 放行 22；
-  目前**临时同时放行局域网接口 `wlp3s0`/`enp2s0`**（192.168.x.x，开发机
-  mesh IP 10.0.0.2 与 wujie 冲突，先用局域网运维）；**只有 `wzy` 可以密钥登录**，
+  目前**临时允许来源网段 192.168.0.0/16 直连 22**（不依赖接口名，
+  `firewall.extraCommands` 在 nixos-fw 链里 accept；开发机 mesh IP 10.0.0.2
+  与 wujie 冲突，先用局域网运维）；**只有 `wzy` 可以密钥登录**，
   root 禁止 SSH（`PermitRootLogin = "no"`），日常运维用 `wzy` + sudo。
 - SSH 公钥在 `modules/ssh-keys.nix`：`keys.wujie`（`wzy@wujie14`）与
   `keys.t14`（开发机 CachyOS 的 key）；`peers.wujie = [ "t14" ]`，即 wujie

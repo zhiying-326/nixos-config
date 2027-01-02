@@ -33,11 +33,13 @@ in
   # easytier0，规则不生效。
   networking.firewall.interfaces.easytier0.allowedTCPPorts = [ 22 ];
 
-  # 临时：同时允许局域网（192.168.x.x）直连 SSH —— wujie 无线网卡 wlp3s0、
-  # 有线 enp2s0（见 hardware-report.json）。mesh 上开发机 10.0.0.2 有 IP 冲突，
-  # 目前先用局域网运维；冲突解决/重新组网后可删掉这两行。
-  networking.firewall.interfaces.wlp3s0.allowedTCPPorts = [ 22 ];
-  networking.firewall.interfaces.enp2s0.allowedTCPPorts = [ 22 ];
+  # 临时：同时允许局域网 192.168.0.0/16 直连 SSH。不用接口名（enp2s0/wlp3s0
+  # 这类名字会随硬件/启动变化），改用来源网段匹配；现有防火墙 backend 是
+  # iptables，所以走 extraCommands 往 nixos-fw 链里插 accept（mesh 上开发机
+  # 10.0.0.2 有 IP 冲突，先用局域网运维；冲突解决/重新组网后可删）。
+  networking.firewall.extraCommands = ''
+    iptables -A nixos-fw -p tcp --dport 22 -s 192.168.0.0/16 -j nixos-fw-accept
+  '';
 
   users.users.wzy.openssh.authorizedKeys.keys = trusted;
 }
