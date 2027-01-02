@@ -240,7 +240,7 @@ Loom（Rust/ratatui，当前 0.7.5）是唯一的交互安装前端，前后端�
 
 `wujie`（MECHREVO 无界 14，Ryzen 7 8845HS）：NixOS 装在 YMTC PC300 1TB
 （LUKS2 + btrfs；模板新布局 ESP 4 GiB，当前旧装仍为 1 GiB，重装后按新模板
-生成），mesh 静态地址 `10.126.126.4/24`；默认内核
+生成），EasyTier mesh 静态地址 `10.0.0.2/24`（NAS 为 `10.0.0.1/24`）；默认内核
 CachyOS BORE + zen4，Limine generation 子菜单可切 LTS。硬件支持明细与验证
 记录见 [docs/user-environment.md](docs/user-environment.md)。
 

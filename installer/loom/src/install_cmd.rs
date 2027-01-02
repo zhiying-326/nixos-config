@@ -1740,7 +1740,7 @@ mod tests {
             profile: "headless".into(),
             virtualisation: false,
             mesh: true,
-            mesh_ipv4: "10.126.126.9/24".into(),
+            mesh_ipv4: "10.0.0.9/24".into(),
             age_key: "/run/nixos-installer/age.key".into(),
             mesh_age_key: "/run/nixos-installer/mesh-age.key".into(),
             confirm: "ERASE".into(),

@@ -201,7 +201,7 @@ Limine generation 子菜单可切 `CachyOS-LTS`（`linuxPackages-cachyos-lts-zen
 6.18.69-cachyos）。引导为 Limine（Catppuccin
 官方 Macchiato 主题），Plymouth 为 Swiss（Macchiato 重着色），静默启动 +
 generation 回滚（最多 4 代）。Secure Boot 关闭，TPM 2.0 可用。mihomo、
-EasyTier（`easytier0`，10.126.126.4/24）均在运行；Umbriel/Noctalia、PipeWire、摄像头、
+EasyTier（`easytier0`，10.0.0.2/24；NAS 为 10.0.0.1/24）均在运行；Umbriel/Noctalia、PipeWire、摄像头、
 传感器正常；zram 约 15.6 GiB（100% RAM）+ 8 GiB @swap 应急兜底。本机 EC 未暴露 `charge_control_end_threshold`，
 电池充电上限不会生效。
 

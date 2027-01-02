@@ -5,14 +5,14 @@
 
 /// 既有 mesh 节点：(hostname, 末段八位组)，按约定顺序排列。
 /// 新节点从 [`FIRST_FREE_OCTET`] 起，不要在中间塞人。
-/// 目前只剩 t14 一台真机（wujie14 / samsung 已不是 NixOS，.1 / .2 保留不用）。
-pub const NODES: &[(&str, u8)] = &[("t14", 3)];
+/// 目前只有 NAS（.1）和 wujie（.2）两台主机。
+pub const NODES: &[(&str, u8)] = &[("nas", 1), ("wujie", 2)];
 
 /// mesh 网段（前三段），末段按 [`NODES`] 分配。
-pub const SUBNET: &str = "10.126.126";
+pub const SUBNET: &str = "10.0.0";
 
 /// 未登记主机名/新节点的默认末段。
-pub const FIRST_FREE_OCTET: u8 = 4;
+pub const FIRST_FREE_OCTET: u8 = 3;
 
 /// 主机名对应的默认 mesh 静态地址（CIDR 形式）。
 pub fn default_ipv4(hostname: &str) -> String {
@@ -26,10 +26,15 @@ pub fn default_ipv4(hostname: &str) -> String {
 
 /// CIDR 的末段被哪个既有节点占用（安装前冲突警告用）；空闲则 `None`。
 ///
-/// 只比较末段八位组，前缀长度由 `ipv4_valid` 另行校验。
+/// 只比较 `SUBNET` 网段内的末段八位组（避免把别网段的 .1 误判成 nas）；
+/// 前缀长度由 `ipv4_valid` 另行校验。
 pub fn reserved_owner(cidr: &str) -> Option<&'static str> {
     let ip = cidr.split_once('/').map_or(cidr, |(ip, _)| ip);
-    let last: u8 = ip.rsplit('.').next()?.parse().ok()?;
+    let (prefix, last) = ip.rsplit_once('.')?;
+    if prefix != SUBNET {
+        return None;
+    }
+    let last: u8 = last.parse().ok()?;
     NODES
         .iter()
         .find(|(_, octet)| *octet == last)
@@ -37,7 +42,7 @@ pub fn reserved_owner(cidr: &str) -> Option<&'static str> {
 }
 
 /// 问卷/警告里的一行约定提示：
-/// `t14=.3 new nodes from .4`。
+/// `nas=.1 wujie=.2 new nodes from .3`。
 pub fn convention_hint() -> String {
     let mut hint = String::new();
     for (name, octet) in NODES {
@@ -52,32 +57,34 @@ mod tests {
 
     #[test]
     fn default_ipv4_follows_convention() {
-        assert_eq!(default_ipv4("t14"), "10.126.126.3/24");
-        assert_eq!(default_ipv4("newnode"), "10.126.126.4/24");
-        // 已排除的 host 不再占位，按新节点处理。
-        assert_eq!(default_ipv4("wujie14"), "10.126.126.4/24");
-        assert_eq!(default_ipv4("samsung"), "10.126.126.4/24");
+        assert_eq!(default_ipv4("nas"), "10.0.0.1/24");
+        assert_eq!(default_ipv4("wujie"), "10.0.0.2/24");
+        assert_eq!(default_ipv4("newnode"), "10.0.0.3/24");
+        assert_eq!(default_ipv4("t14"), "10.0.0.3/24");
         // 大小写敏感：hostname 是 flake attr 名。
-        assert_eq!(default_ipv4("T14"), "10.126.126.4/24");
+        assert_eq!(default_ipv4("Wujie"), "10.0.0.3/24");
     }
 
     #[test]
     fn reserved_owner_maps_last_octet() {
-        assert_eq!(reserved_owner("10.126.126.3/24"), Some("t14"));
+        assert_eq!(reserved_owner("10.0.0.1/24"), Some("nas"));
+        assert_eq!(reserved_owner("10.0.0.2/24"), Some("wujie"));
+        assert_eq!(reserved_owner("10.0.0.3/24"), None);
+        assert_eq!(reserved_owner("10.0.0.4/24"), None);
+        // 只在 10.0.0.0/24 内比较，别网段同末段不算占用。
         assert_eq!(reserved_owner("10.126.126.1/24"), None);
-        assert_eq!(reserved_owner("10.126.126.2/24"), None);
-        assert_eq!(reserved_owner("10.126.126.4/24"), None);
-        assert_eq!(reserved_owner("10.0.0.3/24"), Some("t14"));
+        assert_eq!(reserved_owner("192.168.1.1/24"), None);
+        assert_eq!(reserved_owner("10.0.1.1/24"), None);
         // 畸形输入不 panic。
         assert_eq!(reserved_owner("not-an-ip"), None);
-        assert_eq!(reserved_owner("10.126.126.300/24"), None);
+        assert_eq!(reserved_owner("10.0.0.300/24"), None);
         assert_eq!(reserved_owner(""), None);
     }
 
     #[test]
     fn hint_lists_every_node() {
         let hint = convention_hint();
-        assert_eq!(hint, "t14=.3 new nodes from .4");
+        assert_eq!(hint, "nas=.1 wujie=.2 new nodes from .3");
         for (name, octet) in NODES {
             assert!(hint.contains(&format!("{name}=.{octet}")), "{hint}");
         }

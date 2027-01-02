@@ -193,7 +193,7 @@ fn render_body(frame: &mut Frame, area: Rect, app: &App) {
             frame,
             area,
             "EasyTier static IPv4 (CIDR)",
-            &format!("e.g. 10.126.126.4/24 — {}", mesh::convention_hint()),
+            &format!("e.g. 10.0.0.2/24 — {}", mesh::convention_hint()),
             &app.ipv4_input,
         ),
         Screen::LuksPass => {

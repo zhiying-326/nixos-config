@@ -128,7 +128,7 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 > `~/nixos-config#<hostname>`（安装器同时把 repo 复制到 `/home/wzy/nixos-config`），
 > `/etc/nixos` 仅作安装期副本/兜底；
 > 审查 `git diff` 后 commit/push。若曾 enroll TPM2 自动解锁，重装后需重新 enroll（§2）。
-> EasyTier IP 填 `10.126.126.4/24`（当前 wujie 的约定地址）；mesh=true 已在
+> EasyTier IP 填 `10.0.0.2/24`（NAS 为 `10.0.0.1/24`）；mesh=true 已在
 > 2026-12 重装中真机端到端验证；求稳可先跑 dry-run（Loom 汇总屏按 `d`）。
 
 **age 私钥**：base key 所有主机都需要（GitHub token）；mesh 额外需要 mesh key。

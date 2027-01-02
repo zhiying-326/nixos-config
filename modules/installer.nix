@@ -68,7 +68,7 @@ in
           assertion =
             cfg.meshIpv4 == null
             || builtins.match "([0-9]{1,3}\\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])" cfg.meshIpv4 != null;
-          message = "installer.meshIpv4 必须是 CIDR 格式，例如 10.126.126.2/24。";
+          message = "installer.meshIpv4 必须是 CIDR 格式，例如 10.0.0.2/24。";
         }
       ];
     }

@@ -11,6 +11,6 @@
     encrypt = true;
     profile = "desktop";
     mesh = true;
-    meshIpv4 = "10.126.126.4/24";
+    meshIpv4 = "10.0.0.2/24";
   };
 }

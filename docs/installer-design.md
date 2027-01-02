@@ -162,8 +162,8 @@ umount + reboot
   `hosts/<hostname>/`，安装 `#<hostname>`）。首字符必须是字母（用于 attr 名）。
 - 是否安装 mesh：如果选择是，必须有 age key。
 - age key 路径：从 U 盘或临时挂载点选择；校验可读。
-- mesh 静态 IPv4：默认 `10.126.126.4/24`（新节点从 .4 起）；目前既有节点只有 t14(.3)。
-  `.1`/`.2` 是已删除的 wujie14/samsung，保留不用。
+- mesh 静态 IPv4：新网段 `10.0.0.0/24`，默认按 hostname 分配；nas=.1 /
+  wujie=.2，新节点从 .3 起（`installer/loom/src/mesh.rs` 的 `NODES`）。
 - 不安装 mesh 时，不导入 `profiles/mesh.nix`，不复制 age key，mihomo/EasyTier 不会安装/启动。
 
 ### 5.4 密码
@@ -328,7 +328,7 @@ nix develop .#installer -c ./installer/tui.sh
     encrypt = true;
     profile = "desktop";
     mesh = true;
-    meshIpv4 = "10.126.126.4/24";
+    meshIpv4 = "10.0.0.2/24";
   };
 }
 ```
@@ -350,10 +350,10 @@ TUI 生成，例如：
     encrypt = true;
     profile = "desktop";
     mesh = true;
-    meshIpv4 = "10.126.126.4/24";
+    meshIpv4 = "10.0.0.2/24";
   };
 
-  services.easytier.instances.main.settings.ipv4 = "10.126.126.4/24";
+  services.easytier.instances.main.settings.ipv4 = "10.0.0.2/24";
 }
 ```
 

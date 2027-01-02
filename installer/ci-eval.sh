@@ -67,7 +67,7 @@ EOF
       mesh_line=""
       if [ "$mesh" = "true" ]; then
         mesh_import_line=$'  imports = [ ../../profiles/mesh.nix ];\n\n'
-        mesh_line=$'\n''    meshIpv4 = "10.126.126.250/24";'
+        mesh_line=$'\n''    meshIpv4 = "10.0.0.250/24";'
       fi
 
       cat >"$REPO/hosts/$HOST/settings.nix" <<EOF

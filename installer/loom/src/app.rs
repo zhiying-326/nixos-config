@@ -1027,7 +1027,7 @@ impl App {
             Screen::MeshIpv4 => {
                 let v = self.ipv4_input.value().to_string();
                 if !cidr_shape_valid(&v) {
-                    self.error = Some("invalid IPv4 CIDR (e.g. 10.126.126.4/24)".into());
+                    self.error = Some("invalid IPv4 CIDR (e.g. 10.0.0.2/24)".into());
                     return;
                 }
                 self.answers.mesh_ipv4 = v;
@@ -1290,11 +1290,11 @@ mod tests {
 
     #[test]
     fn cidr_shape() {
-        assert!(cidr_shape_valid("10.126.126.4/24"));
+        assert!(cidr_shape_valid("10.0.0.2/24"));
         assert!(cidr_shape_valid("0.0.0.0/0"));
-        assert!(!cidr_shape_valid("10.126.126.4"));
-        assert!(!cidr_shape_valid("10.126.126.256/24"));
-        assert!(!cidr_shape_valid("10.126.126.4/33"));
+        assert!(!cidr_shape_valid("10.0.0.2"));
+        assert!(!cidr_shape_valid("10.0.0.256/24"));
+        assert!(!cidr_shape_valid("10.0.0.2/33"));
     }
 
     #[test]
@@ -1647,7 +1647,7 @@ mod tests {
         app.answers.hostname = "vm".into();
         app.answers.encrypt = true;
         app.answers.mesh = true;
-        app.answers.mesh_ipv4 = "10.126.126.9/24".into();
+        app.answers.mesh_ipv4 = "10.0.0.9/24".into();
         app.answers.age_key = "/tmp/usb/keys.txt".into();
         app.answers.mesh_age_key = "/tmp/usb/mesh-keys.txt".into();
         app.answers.luks_pass = Zeroizing::new("secret-luks".into());
