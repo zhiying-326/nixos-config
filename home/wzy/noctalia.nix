@@ -23,12 +23,13 @@ in
 
     settings = {
       shell = {
-        font_family = "Noto Sans CJK SC";
+        font_family = "Maple Mono NF CN";
         # Umbriel 总览里直接打字打开启动器；从启动器打开应用后关闭总览。
         umbriel_overview_type_to_launch_enabled = true;
         umbriel_overview_close_on_launch_enabled = true;
         clipboard_enabled = true;
         clipboard_history_max_entries = 100;
+        screen_time_enabled = true;
         screenshot = {
           directory = "${config.home.homeDirectory}/Pictures/Screenshots";
           copy_to_clipboard = true;
@@ -37,6 +38,8 @@ in
           grid = true;
           grid_columns = 3;
         };
+        launcher.pinned = [ "LocalSend" ];
+        panel.open_near_click_session = true;
       };
 
       # 顶栏沿用 DMS 的布局习惯：左侧启动器/工作区/当前窗口，中间时钟，
@@ -47,10 +50,13 @@ in
         default = {
           position = "top";
           thickness = 34;
+          margin_ends = 0;
+          widget_spacing = 10;
           background_opacity = 0.92;
           compositor_blur = true;
           start = [
             "launcher"
+            "settings"
             "workspaces"
             "active_window"
           ];
@@ -61,6 +67,8 @@ in
             "notifications"
             "clipboard"
             "network"
+            "sysmon"
+            "ram"
             "bluetooth"
             "volume"
             "brightness"
@@ -77,14 +85,63 @@ in
         enabled = true;
         position = "bottom";
         show_running = true;
+        launcher_position = "start";
         pinned = [
           "kitty"
-          "chromium-browser"
+          "LocalSend"
           "dev.noctalia.luciole"
+          "chromium-browser"
         ];
+        reserve_space = false;
+        smart_auto_hide = true;
         background_opacity = 0.92;
         compositor_blur = true;
       };
+
+      location.address = "德兴,中国";
+
+      # 锁屏登录框（在锁屏组件编辑器里调整过位置/尺寸/样式）。
+      lockscreen_widgets = {
+        enabled = false;
+        schema_version = 2;
+        widget_order = [ "lockscreen-login-box@eDP-1" ];
+        grid = {
+          cell_size = 16;
+          major_interval = 4;
+          visible = true;
+        };
+        widget."lockscreen-login-box@eDP-1" = {
+          box_height = 196.0;
+          box_width = 810.0;
+          cx = 823.0;
+          cy = 846.0;
+          output = "eDP-1";
+          placement_height = 1028.0;
+          placement_width = 1645.0;
+          rotation = 0.0;
+          type = "login_box";
+          settings = {
+            background_color = "surface_container";
+            background_opacity = 0.88;
+            background_radius = 12.0;
+            center_password_text = false;
+            input_opacity = 1.0;
+            input_radius = 6.0;
+            layout = "regular";
+            show_caps_lock = true;
+            show_keyboard_layout = true;
+            show_login_button = true;
+            show_media = true;
+            show_media_controls = true;
+            show_password_reveal = true;
+            show_session_buttons = true;
+            show_unlock_hint = true;
+            show_weather = true;
+          };
+        };
+      };
+
+      widget.active_window.icon_size = 18;
 
       # 静态 Catppuccin 深色主题（默认状态）。模板渲染当前 palette 到各应用的
       # 可写片段文件；主配置由 Home Manager 模块生成并 include 这些片段，
