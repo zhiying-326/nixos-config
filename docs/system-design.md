@@ -211,8 +211,9 @@ git 历史（提交 `38f84ea` 之前）恢复：
 - 所有 NixOS 主机启用 OpenSSH，**只在 mesh 接口 `easytier0` 放行 22**
   （局域网不暴露），**只有 `wzy` 可以密钥登录**；root 禁止 SSH
   （`PermitRootLogin = "no"`），日常运维用 `wzy` + sudo。
-- SSH 公钥在 `modules/ssh-keys.nix`：目前只有 wujie（`wzy@wujie14` 的 key），
-  `peers.wujie = []`（无其他 NixOS 主机）；samsung、t14、wujie14 均已删除。
+- SSH 公钥在 `modules/ssh-keys.nix`：`keys.wujie`（`wzy@wujie14`）与
+  `keys.t14`（开发机 CachyOS 的 key）；`peers.wujie = [ "t14" ]`，即 wujie
+  接受开发机经 mesh（`10.0.0.2`）的密钥登录；samsung、wujie14 等旧主机已删除。
 - 密码不保存在仓库：LUKS/wzy/root 密码由安装器掩码输入设置；之后用本机
   `passwd` 修改。密码同时用于图形登录、sudo 和 keyring 解锁。
 

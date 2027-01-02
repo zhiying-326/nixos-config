@@ -1,13 +1,15 @@
 { config, ... }:
 let
-  # 每台主机的 wzy 用户 key（目前只有 wujie）。
+  # 每台主机的 wzy 用户 key（wujie = 安装后的 NixOS 本机；t14 = 开发机
+  # CachyOS，用于从开发机经 EasyTier mesh 10.0.0.2 登录 wujie 运维）。
   keys = {
     wujie = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINRaBwLBjhfRVybfQJm3jcbbgcMBSko6X6cxQYUDrsKE wzy@wujie14";
+    t14 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID4zyjLt2m2per2eX8NGWzb3HPwGRTKKt1cJMdnQAOeg wzy@t14";
   };
 
   # 互为 peer：每台主机接受其余主机的 key，自己不在自己的列表里。
   peers = {
-    wujie = [ ];
+    wujie = [ "t14" ];
   };
 
   host = config.networking.hostName;
