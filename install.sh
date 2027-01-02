@@ -114,7 +114,7 @@ EOF
     die "no network; run nmtui to connect, then re-run the install command"
   fi
 
-  # 与 modules/system.nix / modules/desktop.nix / Loom 一致：TUNA 优先，
+  # 与 modules/system.nix / Loom 一致（installer/test-caches.sh 校验）：TUNA 优先，
   # USTC（并发易 429 限流）垫底且 http-connections 降到 4；NJU 在真机上超时
   # 不再使用。带上 CachyOS 内核（lantian）与 Umbriel（noctalia cachix）缓存
   # 及三把公钥；http-connections 降到 4 避免触发按 IP 限流。

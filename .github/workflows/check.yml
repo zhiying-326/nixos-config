@@ -39,7 +39,7 @@ jobs:
       - name: Shellcheck installer scripts
         run: nix develop -c shellcheck -x install.sh installer/*.sh
       - name: Installer regression tests
-        run: nix develop .#installer -c bash -c 'bash installer/test-frontend.sh && bash installer/test-backend.sh'
+        run: nix develop .#installer -c bash -c 'bash installer/test-frontend.sh && bash installer/test-backend.sh && bash installer/test-caches.sh'
 
   loom:
     runs-on: ubuntu-latest

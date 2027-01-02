@@ -42,7 +42,8 @@
       # 国内二进制缓存镜像：TUNA 优先，SJTUG / CQUPT 备选，USTC 排最后并降并发
       # （并发 25 时频繁 429，2026-12 真机安装日志 164 次）；NJU 2027-01 真机大量
       # 超时，不再使用。镜像同步 cache.nixos.org，签名公钥相同；官方源保留；
-      # CachyOS 内核走专属缓存。
+      # CachyOS 内核与 Umbriel/Noctalia 走专属缓存。这里是系统侧缓存列表的唯一
+      # 事实来源；install.sh / Loom 安装期副本由 installer/test-caches.sh 校验同步。
       substituters = lib.mkForce [
         "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store"
         "https://mirror.sjtu.edu.cn/nix-channels/store"
@@ -50,14 +51,18 @@
         "https://cache.nixos.org"
         # CachyOS 内核缓存（nix-cachyos-kernel）
         "https://cache.lantian.pub/lantian"
+        # Umbriel/Noctalia 官方缓存（flake input 自带 nixpkgs 才命中）
+        "https://noctalia.cachix.org"
         "https://mirrors.ustc.edu.cn/nix-channels/store"
       ];
       # 降低并发请求数，避免触发镜像按 IP 的 429 限流
       http-connections = 4;
-      trusted-public-keys = [
+      trusted-public-keys = lib.mkForce [
         "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
         # CachyOS 内核缓存（nix-cachyos-kernel）
         "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
+        # Umbriel/Noctalia 官方缓存（noctalia.cachix.org）
+        "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
       ];
     };
 

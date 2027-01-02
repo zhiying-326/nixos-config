@@ -94,14 +94,9 @@ lib.mkIf (config.installer.profile == "desktop") {
     dconf.enable = true;
   };
 
-  # Umbriel 及其 portal 的官方二进制缓存；必须保持 flake input 使用自带
-  # nixpkgs（不 follows），store 路径才能命中缓存，否则会本地编译。
-  nix.settings = {
-    extra-substituters = [ "https://noctalia.cachix.org" ];
-    extra-trusted-public-keys = [
-      "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
-    ];
-  };
+  # Umbriel 及其 portal 的官方二进制缓存配置统一在 modules/system.nix；
+  # 必须保持 flake input 使用自带 nixpkgs（不 follows），store 路径才能命中
+  # noctalia.cachix.org，否则会本地编译。
 
   # ---------------------------------------------------------------------------
   # Noctalia v5 桌面 shell（状态栏、启动器、控制中心、通知、锁屏、剪贴板、

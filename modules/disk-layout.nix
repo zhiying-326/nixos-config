@@ -161,7 +161,7 @@ in
       ${lib.getExe' pkgs.e2fsprogs "chattr"} +C /var/cache /var/tmp /swap 2>/dev/null || true
     ''
     + lib.optionalString hasVirt ''
-      install -d -m 0711 /var/lib/libvirt/images
+      ${lib.getExe' pkgs.coreutils "install"} -d -m 0711 /var/lib/libvirt/images
       ${lib.getExe' pkgs.e2fsprogs "chattr"} +C /var/lib/libvirt/images 2>/dev/null || true
     '';
   };

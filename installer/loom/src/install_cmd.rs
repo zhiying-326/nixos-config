@@ -1891,9 +1891,9 @@ fn block_dev_usb_backed(name: &str, sys_class_block: &Path, depth: usize) -> boo
     })
 }
 
-/// Public keys for the caches the system config relies on (modules/system.nix +
-/// modules/desktop.nix). `trusted-public-keys` replaces Nix's built-in default,
-/// so cache.nixos.org-1 must be repeated here.
+/// Public keys for the caches the system config relies on (modules/system.nix).
+/// `trusted-public-keys` replaces Nix's built-in default, so cache.nixos.org-1
+/// must be repeated here.
 const INSTALLER_PUBLIC_KEYS: &str = concat!(
     "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= ",
     "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ= ",
