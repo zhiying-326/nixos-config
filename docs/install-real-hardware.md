@@ -152,12 +152,15 @@ remount 到 10G，失败仅警告不阻断；dry-run 不做（只提示）。
 > （dm-linear 套在 sda1 上），旧版只看 dm 设备的 sysfs 路径（永远不含 `/usb`）；
 > 0.8.0 起 `usb_backed()` 会沿 `/sys/class/block/dm-N/slaves` 追到底层设备。
 
-安装期二进制缓存（0.8.1）：安装器写入的 `NIX_CONFIG` 必顶带全系统配置里的全部
-缓存与公钥：`mirror.nju.edu.cn` → `cache.nixos.org` → `cache.lantian.pub/lantian`
+安装期二进制缓存（0.8.3）：安装器写入的 `NIX_CONFIG` 带全与系统配置相同的缓存与公钥：
+`mirrors.tuna.tsinghua.edu.cn`（TUNA）→ `mirror.sjtu.edu.cn`（SJTUG）→
+`mirrors.cqupt.edu.cn`（重邮）→ `cache.nixos.org` → `cache.lantian.pub/lantian`
 （CachyOS 内核）→ `noctalia.cachix.org`（Umbriel）→ `mirrors.ustc.edu.cn`
-（频繁 429 限流，降为兜底），并用 `http-connections = 8` 降低触发限流的概率。
-旧版漏了 lantian / noctalia 两个缓存和公钥，导致安装时从源码编两份 CachyOS
-内核 + xdg-desktop-portal-umbriel（C++，OOM 主因）。
+（并发请求易 429，放最后兜底），`http-connections = 4` 避免触发按 IP 限流。
+NJU（mirror.nju.edu.cn）在 2027-01 真机安装时大量 `Timeout was reached` / `less than 1 bytes/sec` 超时，已从列表中移除。`install.sh` 的 `NIX_CONFIG` 与
+Loom 保持一致（之前只改 Loom 导致进 TUI 前 prefetch 万象语法模型时仍打
+USTC 并 429）。旧版漏了 lantian / noctalia 两个缓存和公钥，导致安装时从
+源码编两份 CachyOS 内核 + xdg-desktop-portal-umbriel（C++，OOM 主因）。
 
 想手动控制或自动缓解失败时的等价命令：
 

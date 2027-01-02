@@ -87,20 +87,21 @@ EOF
 
   # 网络检查（官方源或国内镜像任一可达即可）
   if ! curl -fsS --max-time 8 https://cache.nixos.org/nix-cache-info >/dev/null 2>&1 \
-    && ! curl -fsS --max-time 8 https://mirror.nju.edu.cn/nix-channels/store/nix-cache-info >/dev/null 2>&1; then
+    && ! curl -fsS --max-time 8 https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store/nix-cache-info >/dev/null 2>&1; then
     die "no network; run nmtui to connect, then re-run the install command"
   fi
 
-  # 与 modules/system.nix / modules/desktop.nix / Loom 一致：NJU 优先、USTC
-  # （频繁 429 限流）垫底，带上 CachyOS 内核（lantian）与 Umbriel（noctalia
-  # cachix）缓存及三把公钥；http-connections 降到 8 减少触发按 IP 限流。
+  # 与 modules/system.nix / modules/desktop.nix / Loom 一致：TUNA 优先，
+  # USTC（并发易 429 限流）垫底且 http-connections 降到 4；NJU 在真机上超时
+  # 不再使用。带上 CachyOS 内核（lantian）与 Umbriel（noctalia cachix）缓存
+  # 及三把公钥；http-connections 降到 4 避免触发按 IP 限流。
   # INSTALLER_EXTRA_SUBSTITUTERS 排在最前。
   extra_substituters="${INSTALLER_EXTRA_SUBSTITUTERS:-}"
   export NIX_CONFIG="${NIX_CONFIG:-}
 experimental-features = nix-command flakes
-substituters = ${extra_substituters:+$extra_substituters }https://mirror.nju.edu.cn/nix-channels/store https://cache.nixos.org https://cache.lantian.pub/lantian https://noctalia.cachix.org https://mirrors.ustc.edu.cn/nix-channels/store
+substituters = ${extra_substituters:+$extra_substituters }https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store https://mirror.sjtu.edu.cn/nix-channels/store https://mirrors.cqupt.edu.cn/nix-channels/store https://cache.nixos.org https://cache.lantian.pub/lantian https://noctalia.cachix.org https://mirrors.ustc.edu.cn/nix-channels/store
 trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ= noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4=
-http-connections = 8
+http-connections = 4
 connect-timeout = 5
 stalled-download-timeout = 30
 download-attempts = 3"

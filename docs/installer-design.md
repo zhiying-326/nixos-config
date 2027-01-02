@@ -1172,3 +1172,14 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   为合法 base64（44 字符）。install.sh 的 NIX_CONFIG 同步缓存列表/公钥/
   NJU 优先顺序与 `http-connections = 8`（之前 Loom 之前 prefetch 万象语法
   模型时仍是 USTC 优先，会 429）；网络探测第二镜像也从 USTC 改为 NJU。
+
+### 0.8.3（2027-01-02）：镜像换血（TUNA/SJTUG/CQUPT）+ 降低并发
+
+- 2027-01 真机安装：`mirror.nju.edu.cn` 满屏
+  `Timeout was reached (28) Operation too slow. Less than 1 bytes/sec`，
+  USTC 在默认 25 并发下继续 429。实测常见国内 nix-channels 镜像后调整：
+  NJU 移除；顺序 TUNA（`mirrors.tuna.tsinghua.edu.cn/nix-channels/store`）→
+  SJTUG（`mirror.sjtu.edu.cn/nix-channels/store`）→ CQUPT
+  （`mirrors.cqupt.edu.cn/nix-channels/store`）→ `cache.nixos.org` →
+  lantian → noctalia → USTC 兜底；`http-connections = 4`（不并发打 USTC）。
+- install.sh / modules/system.nix / preflight 网络探测（第二镜像改 TUNA）同步。

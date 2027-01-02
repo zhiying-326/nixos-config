@@ -1690,13 +1690,15 @@ fn nix_config(existing: &str, extra_substituters: &str) -> String {
     // INSTALLER_EXTRA_SUBSTITUTERS 排在最前：如 U 盘离线缓存
     // file:///tmp/usb/nix-cache（离线提供被墙的 FOD 下载）。
     let extra = extra_substituters.trim();
-    // 顺序：NJU 镜像 → 官方源 → CachyOS 内核缓存 → Umbriel/cachix → USTC 兜底。
-    // USTC 曾多次 HTTP 429（安装日志 164 次，dry-run 48 次）限流，放最后当兜底；
+    // 顺序：TUNA → SJTUG → CQUPT → cache.nixos.org → CachyOS 内核缓存 →
+    // Umbriel/cachix → USTC 兜底。NJU 在 2027-01 真机安装时大量 “Timeout was
+    // reached / less than 1 bytes/sec”，不再使用；USTC 并发请求容易被 429
+    // 限流（安装日志 164 次），放最后且 http-connections 降到 4。
     // noctalia.cachix.org + cache.lantian.pub/lantian 必须带上，否则 Umbriel
     // （xdg-desktop-portal-umbriel C++）与 CachyOS 内核（linux-src-patched +
     // 两份内核）会在 live 环境从源码编译（2026-12 wujie 真机 OOM 的诱因）。
     let substituters = format!(
-        "{}https://mirror.nju.edu.cn/nix-channels/store https://cache.nixos.org https://cache.lantian.pub/lantian https://noctalia.cachix.org https://mirrors.ustc.edu.cn/nix-channels/store",
+        "{}https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store https://mirror.sjtu.edu.cn/nix-channels/store https://mirrors.cqupt.edu.cn/nix-channels/store https://cache.nixos.org https://cache.lantian.pub/lantian https://noctalia.cachix.org https://mirrors.ustc.edu.cn/nix-channels/store",
         if extra.is_empty() {
             String::new()
         } else {
@@ -1708,7 +1710,7 @@ fn nix_config(existing: &str, extra_substituters: &str) -> String {
 experimental-features = nix-command flakes
 substituters = {substituters}
 trusted-public-keys = {INSTALLER_PUBLIC_KEYS}
-http-connections = 8
+http-connections = 4
 connect-timeout = 5
 stalled-download-timeout = 30
 download-attempts = 3"
@@ -1925,7 +1927,9 @@ mod tests {
             .unwrap();
         let order = [
             "file:///tmp/usb/nix-cache",
-            "https://mirror.nju.edu.cn/nix-channels/store",
+            "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store",
+            "https://mirror.sjtu.edu.cn/nix-channels/store",
+            "https://mirrors.cqupt.edu.cn/nix-channels/store",
             "https://cache.nixos.org",
             "https://cache.lantian.pub/lantian",
             "https://noctalia.cachix.org",
@@ -1951,6 +1955,7 @@ mod tests {
             assert_eq!(b64.len(), 44, "bad key {key}");
             assert!(b64.ends_with('='), "bad key {key}");
         }
-        assert!(cfg.contains("http-connections = 8"), "{cfg}");
+        assert!(cfg.contains("http-connections = 4"), "{cfg}");
+        assert!(!cfg.contains("mirror.nju.edu.cn"), "NJU gone: {cfg}");
     }
 }

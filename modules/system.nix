@@ -35,18 +35,21 @@
       stalled-download-timeout = 30;
       download-attempts = 3;
 
-      # 国内二进制缓存镜像。NJU 优先，USTC 排最后：USTC 对并发 narinfo 查询
-      # 频繁 429 限流（2026-12 真机安装日志 164 次）。镜像同步 cache.nixos.org，
-      # 签名公钥相同；官方源保留；CachyOS 内核走缓存。
+      # 国内二进制缓存镜像：TUNA 优先，SJTUG / CQUPT 备选，USTC 排最后并降并发
+      # （并发 25 时频繁 429，2026-12 真机安装日志 164 次）；NJU 2027-01 真机大量
+      # 超时，不再使用。镜像同步 cache.nixos.org，签名公钥相同；官方源保留；
+      # CachyOS 内核走专属缓存。
       substituters = lib.mkForce [
-        "https://mirror.nju.edu.cn/nix-channels/store"
+        "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store"
+        "https://mirror.sjtu.edu.cn/nix-channels/store"
+        "https://mirrors.cqupt.edu.cn/nix-channels/store"
         "https://cache.nixos.org"
         # CachyOS 内核缓存（nix-cachyos-kernel）
         "https://cache.lantian.pub/lantian"
         "https://mirrors.ustc.edu.cn/nix-channels/store"
       ];
-      # 降低并发 narinfo 查询数，避免触发镜像按 IP 的 429 限流
-      http-connections = 8;
+      # 降低并发请求数，避免触发镜像按 IP 的 429 限流
+      http-connections = 4;
       trusted-public-keys = [
         "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
         # CachyOS 内核缓存（nix-cachyos-kernel）

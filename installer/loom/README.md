@@ -241,6 +241,12 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       直接卡在 disko；install.sh 的 NIX_CONFIG 也补上相同缓存/公钥/顺序
       （之前 USTC 排第一，Loom 之前 prefetch 万象语法模型时也会 429）；
       单测断言每个公钥是合法 base64（44 字符含 padding）。
+- [x] **0.8.3**（2027-01-02）：真机 14:50 安装时 NJU 镜像大量超时
+      （`Timeout was reached` / `less than 1 bytes/sec`）、USTC 并发 429：
+      镜像顺序改为 TUNA → SJTUG → CQUPT → cache.nixos.org → lantian →
+      noctalia → USTC 兜底，并移除 NJU；`http-connections` 从 8 降到 4
+      （不经并发打 USTC）；install.sh / modules/system.nix / preflight 网络
+      探测（改 TUNA）同步。
 
 ## 开发 / 验证
 
