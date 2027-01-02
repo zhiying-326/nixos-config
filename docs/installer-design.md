@@ -2,7 +2,7 @@
 
 > 状态：v1 已实现（`install.sh` + `installer/` + `hosts/0_template/`）；VM 端到端
 > （Rust `loom --config`，desktop + LUKS）与真机端到端（2026-12 wujie14 重装，
-> mesh=true）均已跑通。当前 Loom **0.8.6**，后端协议 **v1.5**。
+> mesh=true）均已跑通。当前 Loom **0.8.7**，后端协议 **v1.5**。
 > 日期：2026-11-28；2026-12-02 后端迁移到 Rust（v0.5.0）；2026-12-03→06 0.6.x
 > 真机调试轮（见 §15 末条）
 > 目标：为这份 flake 提供一个类似发行版安装器的交互式安装体验
@@ -1235,3 +1235,18 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
 - 回归：`cargo test`（settings 内容断言 profile/virtualisation/mesh 与
   luksKeyFile 行为）、`ci-eval.sh` 去掉 profile.nix 生成并覆盖 9 种组合、
   `nix flake check --no-build`、wujie toplevel 构建、`loom-static` 重建。
+
+### 0.8.7（2027-01-02）：默认 age key 路径与问卷交互打磨
+
+- age key 输入框直接预填默认路径：`/tmp/usb/keys.txt`、
+  `/tmp/usb/mesh-keys.txt`（Enter 直接接受，U 盘挂载在别处时再编辑）。
+- 磁盘页 `r` 重新扫描候选磁盘（U 盘热插拔 / 首次 list-disks 失败可重试）；
+  去掉 lsblk model/serial 尾部空格，无 serial 时不再渲染尾随 `·`。
+- 修改 hostname 时，未手改过的 mesh IPv4 默认值会跟随新 hostname 重算；
+  手填的地址保持不变。
+- Summary 在矮终端（80x24）自动把 Environment 面板压成一行摘要，保住
+  Review/校验错误/ERASE 确认框；底部键条缩短到 80 列内（去掉与确认框标题
+  重复的 ERASE 提示）。
+- 日志高亮识别 nix 小写 `error:`。
+- 回归：`cargo fmt`、`cargo clippy`、`cargo test`、smoke-drive
+  （success/dry-run/fail）；`loom-static` 重建并提交。

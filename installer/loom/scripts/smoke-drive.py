@@ -60,7 +60,7 @@ send("\r")                      # keep desktop=true -> Virtualisation
 send("\r")                      # keep virtualisation=false -> Hostname
 send("\r")                      # accept wujie -> Mesh
 send("\r")                      # keep mesh=false -> AgeKey
-send("/tmp/usb/keys.txt\r")     # base age key -> LuksPass
+send("\r")                      # accept prefilled /tmp/usb/keys.txt -> LuksPass
 for _ in range(3):              # Luks / Wzy / Root passwords
     send("testpw\r", 0.15)
     send("testpw\r", 0.2)
@@ -149,7 +149,7 @@ exit_code = os.waitstatus_to_exitcode(status)
 # M3 UI milestones (whitespace-insensitive; ratatui diff rendering concatenates
 # words after escape stripping, so compare against the flattened capture).
 wizard = ["LOOM", "weaveyoursystem", "FAKE-VIRTIO", "[NVMe]", "removable",
-          "Review", "Environment", "lowmemory", "Dryrun"]
+          "Review", "Environment", "lowmemory", "Dryrun", "/tmp/usb/keys.txt"]
 if FAIL:
     keywords = wizard + ["Installing", "disko", "ERROR", "fakediskofailure",
                          "Installationfailedat", "scrolllog"]
@@ -188,6 +188,7 @@ if DRY:
             data = json.load(f)
         hit = (data.get("hostname") == "wujie"
                and data.get("confirm") == "ERASE"
+               and data.get("ageKey") == "/tmp/usb/keys.txt"
                and not any("pass" in k.lower() for k in data))
         os.remove(exported)
     print("OK  " if hit else "MISS", "answers JSON exported (no passwords)")

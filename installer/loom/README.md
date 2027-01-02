@@ -84,7 +84,8 @@ Summary 页后台线程跑 preflight（与安装同样的 mpsc 模式）：fatal
 memory 不足仅黄色警告；`r` 重跑校验 + 环境检查，`d` 切换 dry-run（免 ERASE 确认），
 `e` 导出答案 JSON（`loom-answers-<hostname>.json`，不含密码，可 `loom --config` 无人值守重跑）。
 问卷含 disk / encrypt / **profile（desktop|headless）** / **virtualisation** /
-hostname / mesh / **base age key** / **mesh age key（仅 mesh）**；答案全部写入
+hostname / mesh / **base age key**（默认预填 `/tmp/usb/keys.txt`） /
+**mesh age key（仅 mesh，默认预填 `/tmp/usb/mesh-keys.txt`）**；答案全部写入
 `settings.nix` 的 `installer.*`（profile / virtualisation / mesh 等），由 mkHost
 导入的 profile 模块通过 mkIf 激活；不再生成 `profile.nix`。
 
@@ -268,6 +269,12 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       `default.nix`/`hardware.nix`/`disk.nix`，把 `profile` / `virtualisation` /
       `mesh` 等全部写入 `settings.nix` 的 `installer.*`；mkHost 无条件导入
       profiles/*.nix，模块内部用 mkIf 按 installer 选项激活。
+- [x] **0.8.7**（2027-01-02）：默认 age key 路径与问卷交互打磨——两个 age key
+      输入框直接预填 `/tmp/usb/keys.txt`、`/tmp/usb/mesh-keys.txt`（Enter 接受，
+      挂载点不同再编辑）；磁盘页 `r` 重新扫描（热插拔/首次失败重试）；改
+      hostname 时未手改的 mesh IPv4 默认值自动重算；Summary 矮终端把 Environment
+      压成一行保住 Review/校验/ERASE 确认框，键条缩到 80 列内；日志小写
+      `error:` 也标红。
 
 ## 开发 / 验证
 

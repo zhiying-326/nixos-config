@@ -155,6 +155,11 @@ pub fn repeat_matches(first: &str, repeat: &str) -> bool {
     first.starts_with(repeat)
 }
 
+/// 默认 age 密钥路径（U 盘按 docs 约定挂载在 /tmp/usb）。
+pub const DEFAULT_AGE_KEY: &str = "/tmp/usb/keys.txt";
+/// 默认 mesh age 密钥路径。
+pub const DEFAULT_MESH_AGE_KEY: &str = "/tmp/usb/mesh-keys.txt";
+
 /// Everything the user has answered. Passwords live only in memory (zeroized).
 #[derive(Debug)]
 pub struct Answers {
@@ -186,8 +191,8 @@ impl Default for Answers {
             hostname: "wujie".into(),
             mesh: false,
             mesh_ipv4: String::new(),
-            age_key: String::new(),
-            mesh_age_key: String::new(),
+            age_key: DEFAULT_AGE_KEY.into(),
+            mesh_age_key: DEFAULT_MESH_AGE_KEY.into(),
             luks_pass: Zeroizing::new(String::new()),
             wzy_pass: Zeroizing::new(String::new()),
             root_pass: Zeroizing::new(String::new()),
@@ -387,6 +392,7 @@ impl App {
             Ok(d) => (d, None),
             Err(e) => (Vec::new(), Some(format!("{e:#}"))),
         };
+        let answers = Answers::default();
         Self {
             should_quit: false,
             screen: Screen::Disk,
@@ -394,15 +400,15 @@ impl App {
             disks,
             disk_sel: 0,
             disk_list_error,
-            answers: Answers::default(),
-            hostname_input: Input::new("wujie".into()),
-            age_input: Input::default(),
-            mesh_age_input: Input::default(),
+            hostname_input: Input::new(answers.hostname.clone()),
+            age_input: Input::new(answers.age_key.clone()),
+            mesh_age_input: Input::new(answers.mesh_age_key.clone()),
             ipv4_input: Input::default(),
             erase_input: Input::default(),
             pass_first: Input::default(),
             pass_repeat: Input::default(),
             pass_phase: PassPhase::First,
+            answers,
             error: None,
             notice: None,
             validation: None,
@@ -419,6 +425,26 @@ impl App {
             install_started: None,
             spinner_frame: 0,
             log_scroll: 0,
+        }
+    }
+
+    /// 重新读取候选磁盘（U 盘热插拔或后端初次失败后可重试）。
+    fn reload_disks(&mut self) {
+        match backend::list_disks(&self.backend) {
+            Ok(d) => {
+                self.disks = d;
+                self.disk_list_error = None;
+                if self.disks.is_empty() {
+                    self.disk_sel = 0;
+                } else {
+                    self.disk_sel = self.disk_sel.min(self.disks.len() - 1);
+                }
+            }
+            Err(e) => {
+                self.disks.clear();
+                self.disk_sel = 0;
+                self.disk_list_error = Some(format!("{e:#}"));
+            }
         }
     }
 
@@ -949,6 +975,8 @@ impl App {
                     Err(e) => self.error = Some(format!("validate failed: {e:#}")),
                 }
             }
+            // 'r' 重新扫描磁盘（热插拔 / 首次 list-disks 失败后重试）。
+            KeyCode::Char('r') => self.reload_disks(),
             // Esc means "back"; the first screen has nowhere to go back to.
             // Quitting is the global Ctrl-Q, so Esc is a no-op here.
             KeyCode::Esc => {}
@@ -1002,6 +1030,13 @@ impl App {
                         "invalid hostname (start with a letter; letters, digits, hyphen)".into(),
                     );
                     return;
+                }
+                // hostname 变了且 mesh IPv4 还是自动默认值时，跟随新 hostname 重算；
+                // 用户手动改过的地址保留不动。
+                let old_default = mesh::default_ipv4(&self.answers.hostname);
+                let new_default = mesh::default_ipv4(&v);
+                if self.answers.mesh_ipv4.is_empty() || self.answers.mesh_ipv4 == old_default {
+                    self.answers.mesh_ipv4 = new_default;
                 }
                 self.answers.hostname = v;
                 self.goto_next();
@@ -1636,6 +1671,41 @@ mod tests {
         let ev = Event::Key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL));
         app.handle_event(ev).unwrap();
         assert!(!app.should_quit, "quitting mid-wipe is unsafe");
+    }
+
+    #[test]
+    fn age_key_paths_default_to_usb_convention() {
+        let app = App::new(PathBuf::from("/nonexistent-loom-backend"));
+        assert_eq!(app.answers.age_key, DEFAULT_AGE_KEY);
+        assert_eq!(app.answers.mesh_age_key, DEFAULT_MESH_AGE_KEY);
+        assert_eq!(app.age_input.value(), DEFAULT_AGE_KEY);
+        assert_eq!(app.mesh_age_input.value(), DEFAULT_MESH_AGE_KEY);
+
+        // 进入对应屏幕时输入框直接带出默认路径。
+        let mut app = gauge_app();
+        app.enter_screen(Screen::AgeKey);
+        assert_eq!(app.age_input.value(), "/tmp/usb/keys.txt");
+        app.enter_screen(Screen::MeshAgeKey);
+        assert_eq!(app.mesh_age_input.value(), "/tmp/usb/mesh-keys.txt");
+    }
+
+    #[test]
+    fn hostname_change_recomputes_only_untouched_mesh_ipv4_default() {
+        let mut app = gauge_app();
+        app.screen = Screen::Hostname;
+        app.answers.mesh_ipv4 = mesh::default_ipv4("wujie");
+        app.hostname_input = Input::new("t14".into());
+        app.advance_text(Screen::Hostname);
+        assert_eq!(app.answers.hostname, "t14");
+        assert_eq!(app.answers.mesh_ipv4, "10.0.0.3/24");
+
+        // 用户手动改过的地址不跟着 hostname 覆盖。
+        app.screen = Screen::Hostname;
+        app.answers.mesh_ipv4 = "10.0.0.9/24".into();
+        app.hostname_input = Input::new("nas".into());
+        app.advance_text(Screen::Hostname);
+        assert_eq!(app.answers.hostname, "nas");
+        assert_eq!(app.answers.mesh_ipv4, "10.0.0.9/24");
     }
 
     #[test]

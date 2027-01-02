@@ -220,7 +220,7 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 
 ## 安装器（Loom）
 
-Loom（Rust/ratatui，当前 0.8.6）是唯一的交互安装前端，前后端是同一个静态二进制
+Loom（Rust/ratatui，当前 0.8.7）是唯一的交互安装前端，前后端是同一个静态二进制
 （`installer/bin/loom`，`./installer/update-loom.sh` 重建，CI 逐字节校验）：
 
 - live ISO 里 `curl -fsSL https://zhiying-326.github.io/nix | sudo bash`；

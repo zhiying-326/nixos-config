@@ -532,7 +532,7 @@ fn list_disks() -> Result<Vec<Disk>> {
             );
             continue;
         };
-        let model = dev.model.unwrap_or_default();
+        let model = dev.model.unwrap_or_default().trim().to_string();
         disks.push(Disk {
             path: stable,
             size: dev.size.unwrap_or_default(),
@@ -541,7 +541,7 @@ fn list_disks() -> Result<Vec<Disk>> {
             } else {
                 model
             },
-            serial: dev.serial.unwrap_or_default(),
+            serial: dev.serial.unwrap_or_default().trim().to_string(),
             tran: dev.tran.unwrap_or_default(),
         });
     }

@@ -67,7 +67,7 @@ else:
     send("\r", 0.5)          # keep virtualisation=false -> Hostname
     send("\r", 0.5)          # accept wujie -> Mesh
     send("\r", 0.5)          # keep mesh=false -> AgeKey
-    send("/root/keys.txt\r", 0.5)  # base age key -> LuksPass
+    send("\x15/root/keys.txt\r", 0.5)  # Ctrl-U 清掉默认路径，改填 VM 内的 key -> LuksPass
     for _ in range(3):
         send("testpw\r", 0.3)
         send("testpw\r", 0.4)

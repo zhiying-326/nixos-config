@@ -179,14 +179,14 @@ fn render_body(frame: &mut Frame, area: Rect, app: &App) {
             frame,
             area,
             "Path to the base age key (GitHub token)",
-            "required on every host — e.g. /tmp/usb/keys.txt",
+            "required on every host — default /tmp/usb/keys.txt, edit if mounted elsewhere",
             &app.age_input,
         ),
         Screen::MeshAgeKey => render_text(
             frame,
             area,
             "Path to the mesh age key (mihomo + EasyTier)",
-            "required for mesh — e.g. /tmp/usb/mesh-keys.txt",
+            "required for mesh — default /tmp/usb/mesh-keys.txt, edit if mounted elsewhere",
             &app.mesh_age_input,
         ),
         Screen::MeshIpv4 => render_text(
@@ -284,7 +284,13 @@ fn render_disk_card(frame: &mut Frame, area: Rect, d: &Disk, selected: bool, max
     let bold_white = Style::default()
         .fg(Color::White)
         .add_modifier(Modifier::BOLD);
-    let mut line1 = vec![marker, Span::styled(d.model.clone(), bold_white)];
+    // lsblk 的 model/serial 可能带尾部空格，空 model 给个兜底显示。
+    let model = match d.model.trim() {
+        "" => "unknown".to_string(),
+        m => m.to_string(),
+    };
+    let serial = d.serial.trim();
+    let mut line1 = vec![marker, Span::styled(model, bold_white)];
     match d.tran.to_ascii_lowercase().as_str() {
         "nvme" => line1.push(Span::styled(" [NVMe]", theme::accent())),
         "sata" => line1.push(Span::styled(" [SATA]", Style::default().fg(theme::INFO))),
@@ -300,7 +306,11 @@ fn render_disk_card(frame: &mut Frame, area: Rect, d: &Disk, selected: bool, max
     let bar = size_bar(d, max_bytes, selected);
 
     let mut line3 = vec![Span::styled(
-        format!("{} · {}", d.path, d.serial),
+        if serial.is_empty() {
+            d.path.clone()
+        } else {
+            format!("{} · {serial}", d.path)
+        },
         theme::hint(),
     )];
     if d.tran.eq_ignore_ascii_case("usb") {
@@ -498,18 +508,6 @@ fn render_input(
 
 fn render_summary(frame: &mut Frame, area: Rect, app: &App) {
     let a = &app.answers;
-    let env_h = match &app.env_checks {
-        Some(checks) => checks.len() as u16 + 2,
-        None => 3,
-    };
-    let confirm_h = if app.dry_run { 1 } else { 3 };
-    let [review, env, dry, confirm] = Layout::vertical([
-        Constraint::Min(8),
-        Constraint::Length(env_h),
-        Constraint::Length(1),
-        Constraint::Length(confirm_h),
-    ])
-    .areas(area);
 
     // Review card: one line per section, then validation status.
     let profile = match (a.desktop, a.mesh) {
@@ -571,6 +569,24 @@ fn render_summary(frame: &mut Frame, area: Rect, app: &App) {
             }
         }
     }
+
+    // 终端高度不够时把环境面板压缩成一行，优先保住 Review/校验/确认框。
+    let confirm_h = if app.dry_run { 1 } else { 3 };
+    let full_env_h = match &app.env_checks {
+        Some(checks) => checks.len() as u16 + 2,
+        None => 3,
+    };
+    let review_h = lines.len() as u16 + 2;
+    let compact_env = area.height < review_h + full_env_h + 1 + confirm_h;
+    let env_h = if compact_env { 1 } else { full_env_h };
+    let [review, env, dry, confirm] = Layout::vertical([
+        Constraint::Min(review_h),
+        Constraint::Length(env_h),
+        Constraint::Length(1),
+        Constraint::Length(confirm_h),
+    ])
+    .areas(area);
+
     frame.render_widget(
         Paragraph::new(lines).block(theme::card_inner().title(Span::styled(
             " Summary — review before wiping ",
@@ -580,24 +596,28 @@ fn render_summary(frame: &mut Frame, area: Rect, app: &App) {
     );
 
     // Environment panel (background preflight worker).
-    let env_lines: Vec<Line> = if let Some(checks) = &app.env_checks {
-        checks.iter().map(env_line).collect()
-    } else if let Some(e) = &app.env_error {
-        vec![Line::from(Span::styled(
-            format!("environment check failed: {e}"),
-            theme::danger(),
-        ))]
+    if compact_env {
+        frame.render_widget(Paragraph::new(compact_env_line(app)), env);
     } else {
-        vec![Line::from(Span::styled(
-            "environment: checking…",
-            theme::hint(),
-        ))]
-    };
-    frame.render_widget(
-        Paragraph::new(env_lines)
-            .block(theme::card_inner().title(Span::styled(" Environment ", theme::hint()))),
-        env,
-    );
+        let env_lines: Vec<Line> = if let Some(checks) = &app.env_checks {
+            checks.iter().map(env_line).collect()
+        } else if let Some(e) = &app.env_error {
+            vec![Line::from(Span::styled(
+                format!("environment check failed: {e}"),
+                theme::danger(),
+            ))]
+        } else {
+            vec![Line::from(Span::styled(
+                "environment: checking…",
+                theme::hint(),
+            ))]
+        };
+        frame.render_widget(
+            Paragraph::new(env_lines)
+                .block(theme::card_inner().title(Span::styled(" Environment ", theme::hint()))),
+            env,
+        );
+    }
 
     // Dry-run toggle row.
     let dry_line = if app.dry_run {
@@ -635,6 +655,40 @@ fn render_summary(frame: &mut Frame, area: Rect, app: &App) {
             ),
             theme::card_styled(theme::danger()),
         );
+    }
+}
+
+/// 高度不足时的一行环境摘要：全过显示绿字，否则列出第一个失败项。
+fn compact_env_line(app: &App) -> Line<'static> {
+    if let Some(checks) = &app.env_checks {
+        let failed: Vec<&EnvCheck> = checks.iter().filter(|c| !c.ok).collect();
+        if failed.is_empty() {
+            return Line::from(Span::styled(
+                format!("✓ Environment: all {} checks passed", checks.len()),
+                theme::ok(),
+            ));
+        }
+        let first = failed[0];
+        let style = if first.fatal {
+            theme::danger()
+        } else {
+            theme::warn()
+        };
+        let mut text = format!("✗ Environment: {}", first.label);
+        if !first.detail.is_empty() {
+            text.push_str(&format!(" — {}", first.detail));
+        }
+        if failed.len() > 1 {
+            text.push_str(&format!(" (+{} more)", failed.len() - 1));
+        }
+        Line::from(Span::styled(text, style))
+    } else if let Some(e) = &app.env_error {
+        Line::from(Span::styled(
+            format!("✗ Environment check failed: {e}"),
+            theme::danger(),
+        ))
+    } else {
+        Line::from(Span::styled("environment: checking…", theme::hint()))
     }
 }
 
@@ -875,10 +929,11 @@ fn step_line(s: &StepView, spinner_frame: usize) -> Line<'static> {
 }
 
 fn log_line(l: &str) -> Line<'static> {
-    if l.contains("ERROR") {
+    let lower = l.to_ascii_lowercase();
+    if l.contains("ERROR") || lower.contains("error:") {
         return Line::from(Span::styled(l.to_string(), theme::danger()));
     }
-    if l.to_ascii_lowercase().contains("warn") {
+    if lower.contains("warn") {
         return Line::from(Span::styled(l.to_string(), theme::warn()));
     }
     // M3.1: make package names readable — dim the prefix/hash, bold the
@@ -1059,7 +1114,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         ));
     } else {
         let tokens: Vec<(&str, &str)> = match app.screen {
-            Screen::Disk => vec![("↑/↓", "select"), ("Enter", "confirm")],
+            Screen::Disk => vec![("↑/↓", "select"), ("Enter", "confirm"), ("r", "refresh")],
             Screen::Encrypt | Screen::Profile | Screen::Virtualisation | Screen::Mesh => {
                 vec![
                     ("←/→", "toggle"),
@@ -1081,7 +1136,7 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
                         ("d", "dry-run off"),
                         ("r", "re-check"),
                         ("e", "export"),
-                        ("Enter", "start dry run"),
+                        ("Enter", "start"),
                         ("Esc", "back"),
                     ]
                 } else {
@@ -1089,7 +1144,6 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
                         ("d", "dry-run"),
                         ("r", "re-check"),
                         ("e", "export"),
-                        ("ERASE", "to arm"),
                         ("Enter", "install"),
                         ("Esc", "back"),
                     ]
@@ -1297,10 +1351,59 @@ mod tests {
     }
 
     #[test]
+    fn summary_compacts_env_on_short_terminals_keeping_review_visible() {
+        use crate::backend::{EnvCheck, ValidationReport};
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+
+        let mut app = crate::app::App::new(std::path::PathBuf::from("/nonexistent-loom"));
+        app.screen = crate::app::Screen::Summary;
+        app.answers.disk = "/dev/disk/by-id/nvme-TEST".into();
+        app.validation = Some(ValidationReport {
+            ok: true,
+            errors: Vec::new(),
+        });
+        app.env_checks = Some(
+            (0..8)
+                .map(|i| EnvCheck {
+                    id: format!("c{i}"),
+                    label: format!("Check {i}"),
+                    ok: true,
+                    detail: "detail".into(),
+                    fatal: true,
+                })
+                .collect(),
+        );
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|f| draw(f, &app)).unwrap();
+        let buf = terminal.backend().buffer();
+        let text: String = (0..buf.area.height)
+            .map(|y| {
+                (0..buf.area.width)
+                    .map(|x| buf[(x, y)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        // 80x24 放不下完整环境面板，压成一行后 Review/校验/确认框都还在。
+        assert!(text.contains("all 8 checks passed"), "{text}");
+        assert!(text.contains("Security"), "{text}");
+        assert!(text.contains("validation: ok"), "{text}");
+        assert!(text.contains("type ERASE"), "{text}");
+        assert!(
+            !text.contains("Check 7"),
+            "full env list should be compacted: {text}"
+        );
+    }
+
+    #[test]
     fn log_line_keeps_error_warning_colors_and_bold_package() {
         let err = log_line("ERROR: fake disko failure");
         assert_eq!(err.spans.len(), 1);
         assert_eq!(err.spans[0].style, theme::danger());
+        // nix 自己的小写 error: 也要标红。
+        let nix_err = log_line("error: public key is not valid");
+        assert_eq!(nix_err.spans[0].style, theme::danger());
         let warn = log_line("[00:00:00] warning: low memory");
         assert_eq!(warn.spans[0].style, theme::warn());
         let pkg = log_line("copying path '/nix/store/aaaa-hello-2.12.3' to 'local'...");
