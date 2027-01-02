@@ -211,8 +211,8 @@
 当前系统 27.05 unstable / 默认内核按 facter CPU 特性选档，本机命中
 `linuxPackages-cachyos-bore-zen4`（7.4.0-cachyos，BORE 调度 + znver4）；
 Limine generation 子菜单可切 `CachyOS-LTS`（`linuxPackages-cachyos-lts-zen4`，
-6.18.69-cachyos）。引导为 Limine（Catppuccin
-官方 Macchiato 主题），Plymouth 为 Swiss（Macchiato 重着色），静默启动 +
+6.18.69-cachyos）。引导为 Limine（原生 style 配 Catppuccin Macchiato
+配色），Plymouth 为 nixpkgs 的 catppuccin-plymouth（two-step），静默启动 +
 generation 回滚（最多 4 代）。Secure Boot 关闭，TPM 2.0 可用。mihomo、
 EasyTier（`easytier0`，10.0.0.2/24；NAS 为 10.0.0.1/24）均在运行；Umbriel/Noctalia、PipeWire、摄像头、
 传感器正常；zram 约 15.6 GiB（100% RAM）+ 8 GiB @swap 应急兜底。本机 EC 未暴露 `charge_control_end_threshold`，

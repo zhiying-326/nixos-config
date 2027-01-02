@@ -115,8 +115,7 @@ modules/
   system.nix                   # Nix、本地化、网络、用户、zram、系统服务
   disk-layout.nix              # 通用磁盘布局：disko/btrfs 子卷/Limine/swap/NOCOW
   hardware.nix                 # 通用硬件调优：CachyOS 内核按 CPU 选档/firmware/KVM
-  boot-theme.nix               # Limine 主题 + Plymouth Swiss（Macchiato 重着色）
-  limine-catppuccin-macchiato-pink.conf  # Catppuccin 官方 Limine 主题（原样）
+  boot-theme.nix               # 静默启动 + Limine 配色（原生 style）+ Plymouth Catppuccin
   ssh-keys.nix                 # SSH 公钥（各 NixOS 主机共用，互为 peer，mkHost 统一导入）
   secrets.nix                  # 通用 secret：age 身份路径 + GitHub token（mkHost 统一导入）
   mesh-secrets.nix             # mesh 专用 secret：mihomo / EasyTier（installer.mesh 控制）
@@ -190,10 +189,11 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
   启用 virtualisation profile 时再加 `@libvirt`；`@cache`/`@tmp`/`@swap`/
   `@libvirt/images` 关 CoW），统一 `compress=zstd:3,noatime,commit=120`；
   Limine（`maxGenerations = 4`）；设备路径用 by-id/PARTLABEL，不写死盘符。
-- **启动体验**：Limine 用 Catppuccin 官方 Macchiato（pink accent）主题，
-  Plymouth 用 omarchy-swiss 的 Swiss 主题并重着色为 Macchiato；静默启动
-  （`consoleLogLevel = 3`，Plymouth 动画 + 错误才显示文字），ESP 上保留
-  generation 回滚菜单（每个 generation 可选 CachyOS latest / LTS）。
+- **启动体验**：Limine 用模块原生 `style` 选项配置 Catppuccin Macchiato
+  配色（不再外挂 conf）；Plymouth 用 nixpkgs 的 `pkgs.catppuccin-plymouth`
+  （two-step：NixOS logo + 圆形进度）；静默启动（`consoleLogLevel = 3`，
+  Plymouth 动画 + 错误才显示文字），ESP 上保留 generation 回滚菜单
+  （每个 generation 可选 CachyOS latest / LTS）。
 - **内核**：`nix-cachyos-kernel` flake input（pinned overlay + 二进制缓存），
   模板按 facter 的 CPU 特性自动选档：AMD + AVX-512（Zen4/Zen5）用
   `linuxPackages-cachyos-bore-zen4`，其他 AVX2 机器用 `-x86_64-v3`，更老

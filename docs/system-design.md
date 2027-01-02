@@ -34,10 +34,11 @@
   更老 CPU → 通用 baseline；LTS 作为 `specialisation."CachyOS-LTS"` 使用
   同样档位的 `linuxPackages-cachyos-lts-*`。wujie (8845HS) 用 zen4。
 - **启动体验**：`modules/boot-theme.nix` 统一管理静默启动
-  （`consoleLogLevel = 3` + `quiet`）、Limine 主题和 Plymouth 主题。Plymouth
-  采用 omarchy-swiss（rev `3de39bc`）的 Swiss 主题并按 Catppuccin Macchiato
-  重着色（base `#24273a` / text `#cad3f5` / accent `#c6a0f6` / red `#ed8796`）：
-  左下角排版、密码逐字符方圆形键帽、标题描边和底部细进度线。
+  （`consoleLogLevel = 3` + `quiet`）、Limine 配色和 Plymouth 主题。
+  Limine 配色直接写入模块原生 `boot.loader.limine.style`（Catppuccin
+  Macchiato，pink accent）；Plymouth 直接用 nixpkgs 的
+  `pkgs.catppuccin-plymouth`（主题 `catppuccin-macchiato`，内置 two-step
+  插件：NixOS logo + 圆形进度），不再维护自定义主题构建脚本/外挂 conf。
 - `@swap` 子卷里 8 GiB swapfile（priority 10）仅作 zram 写满后的低优先级
   应急兜底；未配置 hibernate/resume，因此不支持休眠。`services.fstrim` 定期
   TRIM，`services.btrfs.autoScrub` 每月校验。

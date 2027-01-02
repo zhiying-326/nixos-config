@@ -34,8 +34,9 @@ zram=100% RAM + `@swap` 子卷 8 GiB 低优先级应急 swap。
 旧的「手工安装」路径（sgdisk/cryptsetup 手工分区，`NIXOS-ESP`/`NIXOS-LUKS`
 标签）已于 2026-12 移除：`wujie` 由安装器重装，`hosts/wujie/` 就是安装器生成的
 disko 布局（`disk-main-ESP`/`disk-main-root`），与模板一致。模板默认引导已从
-systemd-boot 换成 Limine（3 秒菜单、4 个 generation、Catppuccin 官方主题），
-Plymouth 使用 Swiss（Macchiato 配色）。需要旧手工步骤时查 git 历史。
+systemd-boot 换成 Limine（3 秒菜单、4 个 generation、原生 style 配
+Catppuccin Macchiato 配色），Plymouth 使用 nixpkgs 的 catppuccin-plymouth
+（two-step）。需要旧手工步骤时查 git 历史。
 
 ## 在 live ISO 里使用 U 盘上的 age key
 
@@ -216,7 +217,8 @@ reboot
 
 UEFI 启动顺序中应该出现 `Limine`（NixOS）。共享的 `modules/disk-layout.nix`
 （由 host 的 `disk.nix` 导入）已启用 `boot.loader.limine`（3 秒菜单，保留 4 个 generation）；启动画面为
-Limine 的 Catppuccin 官方主题 + Plymouth 的 Swiss 主题（Macchiato 配色）。
+Limine 的 Catppuccin Macchiato 配色 + Plymouth 的 catppuccin-macchiato 主题
+（two-step：NixOS logo + 圆形进度）。
 如果需要在 Limine 菜单链载 Windows，可在 `boot.loader.limine.extraEntries`
 里用 `protocol: efi` 指向 Windows ESP 的 `bootmgfw.efi`。
 
