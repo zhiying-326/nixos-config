@@ -1,6 +1,22 @@
-{ lib, config, ... }:
+{
+  lib,
+  config,
+  pkgs,
+  ...
+}:
 let
   cfg = config.installer;
+  # 只有导入 profiles/virtualisation.nix 后才挂 @libvirt 子卷。
+  hasVirt = config.virtualisation.libvirtd.enable;
+
+  # btrfs 的 fs 级挂载参数（compress/nodatacow 等）全文件系统共享，只有
+  # 第一个挂载的子卷生效；统一写以确保任意挂载顺序一致。commit=120
+  # 减少事务提交/写放大（代价是硬断电最多丢 120s 未 fsync 写入）。
+  btrfsMountOptions = [
+    "compress=zstd:3"
+    "noatime"
+    "commit=120"
+  ];
 
   btrfsContent = {
     type = "btrfs";
@@ -11,31 +27,37 @@ let
     subvolumes = {
       "@root" = {
         mountpoint = "/";
-        mountOptions = [
-          "compress=zstd:3"
-          "noatime"
-        ];
+        mountOptions = btrfsMountOptions;
       };
       "@nix" = {
         mountpoint = "/nix";
-        mountOptions = [
-          "compress=zstd:3"
-          "noatime"
-        ];
+        mountOptions = btrfsMountOptions;
       };
       "@home" = {
         mountpoint = "/home";
-        mountOptions = [
-          "compress=zstd:3"
-          "noatime"
-        ];
+        mountOptions = btrfsMountOptions;
       };
       "@log" = {
         mountpoint = "/var/log";
-        mountOptions = [
-          "compress=zstd:3"
-          "noatime"
-        ];
+        mountOptions = btrfsMountOptions;
+      };
+      "@cache" = {
+        mountpoint = "/var/cache";
+        mountOptions = btrfsMountOptions;
+      };
+      "@tmp" = {
+        mountpoint = "/var/tmp";
+        mountOptions = btrfsMountOptions;
+      };
+      "@swap" = {
+        mountpoint = "/swap";
+        mountOptions = btrfsMountOptions;
+      };
+    }
+    // lib.optionalAttrs hasVirt {
+      "@libvirt" = {
+        mountpoint = "/var/lib/libvirt";
+        mountOptions = btrfsMountOptions;
       };
     };
   };
@@ -63,8 +85,9 @@ let
 in
 {
   # 与已提交的真机 host 相同布局，但整盘参数化：
-  #   p1  1 GiB  vfat  -> /boot（ESP）
-  #   p2  剩余   LUKS（可选）-> btrfs @root @nix @home @log
+  #   p1  4 GiB  vfat  -> /boot（ESP；对齐 CachyOS 的 Limine 要求）
+  #   p2  剩余   LUKS（可选）-> btrfs @root @nix @home @log @cache @tmp @swap
+  #              （启用 virtualisation 时再加 @libvirt）
   disko.devices.disk.main = {
     type = "disk";
     device = cfg.disk;
@@ -72,7 +95,7 @@ in
       type = "gpt";
       partitions = {
         ESP = {
-          size = "1G";
+          size = "4G";
           type = "EF00";
           content = {
             type = "filesystem";
@@ -103,6 +126,43 @@ in
     };
   };
 
-  # 不使用磁盘 swap；swap 只由 modules/system.nix 的 zram 提供。
-  swapDevices = [ ];
+  # zram（priority 100）是主力；这里 8 GiB 磁盘 swap（priority 10）只在
+  # zram 写满后应急使用（低优先级，内核优先分配高优先级 swap）。swapfile
+  # 由 NixOS 的 mkswap-*.service 首次启动时用 `btrfs filesystem mkswapfile`
+  # 创建（preallocated + NOCOW），不需要安装阶段手动创建。
+  swapDevices = [
+    {
+      device = "/swap/swapfile";
+      size = 8192;
+      priority = 10;
+    }
+  ];
+
+  # @cache/@tmp/@swap（及启用虚拟化时的 @libvirt/images）关闭 CoW：btrfs 的
+  # nodatacow 挂载参数不能按子卷设置（全文件系统共享、仅首个挂载生效），
+  # 必须在空目录上 chattr +C（新文件继承 NOCOW，同时关闭校验和与压缩）。
+  # 这些挂载点标记 neededForBoot，让 initrd 先挂好子卷，激活脚本
+  # （systemd 启动前）才作用在子卷本身；脚本幂等。@swap 里后续创建的
+  # swapfile 由 mkswapfile 自身设为 NOCOW，目录 +C 只是补充保险。
+  fileSystems = lib.mkMerge [
+    {
+      "/var/cache".neededForBoot = true;
+      "/var/tmp".neededForBoot = true;
+      "/swap".neededForBoot = true;
+    }
+    (lib.mkIf hasVirt {
+      "/var/lib/libvirt".neededForBoot = true;
+    })
+  ];
+
+  system.activationScripts.btrfsNoCow = {
+    deps = [ "specialfs" ];
+    text = ''
+      ${lib.getExe' pkgs.e2fsprogs "chattr"} +C /var/cache /var/tmp /swap 2>/dev/null || true
+    ''
+    + lib.optionalString hasVirt ''
+      install -d -m 0711 /var/lib/libvirt/images
+      ${lib.getExe' pkgs.e2fsprogs "chattr"} +C /var/lib/libvirt/images 2>/dev/null || true
+    '';
+  };
 }
