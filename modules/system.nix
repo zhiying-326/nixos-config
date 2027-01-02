@@ -162,8 +162,10 @@
   # ---------------------------------------------------------------------------
   # 内存 / 磁盘维护
   # ---------------------------------------------------------------------------
-  # 仅使用 zram 作为 swap：不配置磁盘 swap/swapfile，也显式关闭 zswap。
-  # 共享模块默认 50%；单个 host 可在自己的 hardware.nix 里覆盖上限。
+  # zram（zstd，priority 100）容量 = 100% RAM（uncompressed 上限），显式
+  # 关闭 zswap。磁盘 swap 由 disk.nix 的 @swap 子卷提供（8 GiB，priority 10），
+  # 只有 zram 写满后才会用到，作为内存即将耗尽时的应急兜底；不需要磁盘
+  # swap 的 host 可在自己的 disk.nix 里覆盖 swapDevices。
   boot.zswap.enable = false;
   boot.kernelParams = [ "zswap.enabled=0" ];
 
@@ -173,7 +175,7 @@
 
   zramSwap = {
     enable = true;
-    memoryPercent = lib.mkDefault 50;
+    memoryPercent = lib.mkDefault 100;
     algorithm = "zstd";
     priority = 100;
   };
@@ -186,6 +188,8 @@
   #   避免大文件写入/解压时一次性刷盘卡顿（16G 机器约 1.6G/480M）。
   # - nmi_watchdog=0：关闭 NMI watchdog，少一个周期性性能事件开销。
   # - net.core.netdev_max_backlog=4096：默认 1000 的收包队列偏小。
+  # - BBR + fq：丢包/高延迟网络下的吞吐与延迟优于 cubic + fq_codel。
+  boot.kernelModules = [ "tcp_bbr" ];
   boot.kernel.sysctl = {
     "vm.swappiness" = 150;
     "vm.page-cluster" = 0;
@@ -194,6 +198,8 @@
     "vm.dirty_background_ratio" = 3;
     "kernel.nmi_watchdog" = 0;
     "net.core.netdev_max_backlog" = 4096;
+    "net.core.default_qdisc" = "fq";
+    "net.ipv4.tcp_congestion_control" = "bbr";
   };
 
   # CachyOS Settings 默认黑名单硬件 watchdog（iTCO/sp5100_tco/wdat_wdt），
@@ -217,18 +223,26 @@
     "w! /sys/kernel/mm/transparent_hugepage/khugepaged/max_ptes_none - - - - 409"
   ];
 
-  # 只有 zram swap：内存压力打满后由 oomd 按 PSI 及时杀掉失控进程，
-  # 避免整机长时间卡死（编译 + 浏览器 + 容器/虚拟机并发的场景）。
-  # 必须显式接管 slice，否则 oomd 只监控不动手；用户 slice 超压时
-  # 会整组杀掉（含桌面会话），比整机冻死强，留意 journalctl -u systemd-oomd。
+  # zram + 低优先级磁盘 swap 兜底：内存压力打满后由 oomd 按 PSI 及时杀掉
+  # 失控进程，避免整机长时间卡死（编译 + 浏览器 + 容器/虚拟机并发的场景）。
+  # 必须显式接管 slice，否则 oomd 只监控不动手；用户 slice 超压时会整组
+  # 杀掉（含桌面会话），比整机冻死强，留意 journalctl -u systemd-oomd。
   # CachyOS 还同时接管 system.slice 并用 swap 压力触发（zram 满时避免僵死）。
+  # 阈值从默认 80% 调到 90%：加了磁盘 swap 后优先让 swap 吃掉压力，
+  # 只有真正接近耗尽才杀进程。
   systemd.oomd = {
     enable = true;
     enableUserSlices = true;
     enableSystemSlice = true;
   };
-  systemd.slices.system.sliceConfig.ManagedOOMSwap = "kill";
-  systemd.slices.user.sliceConfig.ManagedOOMSwap = "kill";
+  systemd.slices.system.sliceConfig = {
+    ManagedOOMSwap = "kill";
+    ManagedOOMMemoryPressureLimit = "90%";
+  };
+  systemd.slices.user.sliceConfig = {
+    ManagedOOMSwap = "kill";
+    ManagedOOMMemoryPressureLimit = "90%";
+  };
 
   # CachyOS Settings：systemd 默认对 mountinfo 事件限流 5 次/秒，btrfs 多子卷
   # 启动时会把 /boot、/home 等挂载推迟；放宽到 50/秒（systemd upstream 建议）。
@@ -236,9 +250,23 @@
 
   services.fstrim.enable = true;
 
+  # NVMe/SMART 健康监控：默认只写 journal，不向所有 TTY 刷 wall 通知。
+  services.smartd = {
+    enable = true;
+    notifications.wall.enable = false;
+  };
+
+  # core dump 进 journald（受 500M 上限约束），避免 /var/lib/systemd/coredump
+  # 无界增长。
+  systemd.coredump.settings.Coredump.Storage = "journal";
+
   # /var/log 是独立 btrfs 子卷；限制 journal 体积，防止异常服务刷爆日志盘
   # （easytier 节点不可达时曾每秒重试刷日志）。
   services.journald.settings.Journal.SystemMaxUse = "500M";
+
+  # /run/user 默认只有 10% RAM（16G 机器约 1.5G），psd 的 Chromium profile
+  # overlay 上层也在 /run/user/<uid>/psd；调到 4G 避免 profile 增长时 ENOSPC。
+  services.logind.settings.Login.RuntimeDirectorySize = "4G";
 
   # ---------------------------------------------------------------------------
   # 网络 / 蓝牙

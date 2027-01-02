@@ -802,8 +802,10 @@ q35 + OVMF（非安全启动）UEFI、官方 NixOS 27.05pre minimal ISO
 - `hosts/0_template/hardware.nix`（模板，复制到生成的 host）从 facter 报告读 CPU 厂商做自适应：
   facter 在裸机已自动设 `amd_pstate=active`（内核≥6.3）/amd·intel microcode/
   按 vmx·svm 加载 kvm；另显式补 `kvm-amd`/`kvm-intel`、自带 sof/alsa 固件。
-  zram=min(RAM/2, 8 GiB) 用 `memoryPercent=50`+`memoryMax=8GiB`（zram 模块取较小值），
-  无需探测内存。已 eval 验证 AMD→kvm-amd、Intel→kvm-intel。
+  CachyOS 内核按 facter CPU 指令集选档（AMD+AVX-512 → zen4，其他 AVX2 →
+  x86_64-v3，更老 → 通用）；zram=100% RAM（`modules/system.nix`），另有
+  `@swap` 子卷 8 GiB 低优先级应急 swap。已 eval 验证 AMD→kvm-amd、
+  Intel→kvm-intel。
 - 安装后开发流程记入 `docs/install-real-hardware.md` §5：fnm 装 Node、Rust
   不装全局也不用 rustup（编译器由项目 flake devShell 提供，如 `.#loom`）、
   mmx-cli（`npm i -g mmx-cli` + `mmx auth login`，pi web_search 依赖）、

@@ -188,20 +188,21 @@
 | 机型 | MECHREVO 无界 14（GX4HRXL） | 通用 x86_64 |
 | CPU | AMD Ryzen 7 8845HS | CachyOS 内核 zen4 优化 + amd-ucode |
 | GPU | Radeon 780M（HawkPoint） | `amdgpu` + Mesa |
-| 内存 | 16 GiB | zram `min(RAM/2, 8 GiB)`，实际约 7.5 GiB |
-| 存储 | YMTC PC300 1T（NixOS，LUKS2 + btrfs，ESP 1 GiB）；Topmore Aquarius 1.9T 当前未使用 | LUKS2 + btrfs |
+| 内存 | 16 GiB | zram 100% RAM（约 15.6 GiB）+ `@swap` 8 GiB 低优先级应急 swap |
+| 存储 | YMTC PC300 1T（NixOS，LUKS2 + btrfs；旧装 ESP 1 GiB，重装后 4 GiB）；Topmore Aquarius 1.9T 当前未使用 | LUKS2 + btrfs |
 | 有线网卡 | Motorcomm YT6801 | 内核 `dwmac-motorcomm`（真机 `lspci` 当前未枚举到，可能随配置变体） |
 | 无线/蓝牙 | Intel AX200 | `iwlwifi` + 固件 |
 | 声卡 | AMD ACP / HD Audio（Conexant SN6140） | SOF 固件 + PipeWire |
 | 触摸板 | PixArt 093A:0255（UNIW0001:00，I2C-HID） | 当前 CachyOS BORE zen4 正常 |
 
-当前系统 27.05 unstable / 默认内核 `linuxPackages-cachyos-bore-zen4`（7.4.0-cachyos，
-BORE 调度 + znver4）；Limine generation 子菜单可切 `CachyOS-LTS`
-（`linuxPackages-cachyos-lts-zen4`，6.18.69-cachyos）。引导为 Limine（Catppuccin
+当前系统 27.05 unstable / 默认内核按 facter CPU 特性选档，本机命中
+`linuxPackages-cachyos-bore-zen4`（7.4.0-cachyos，BORE 调度 + znver4）；
+Limine generation 子菜单可切 `CachyOS-LTS`（`linuxPackages-cachyos-lts-zen4`，
+6.18.69-cachyos）。引导为 Limine（Catppuccin
 官方 Macchiato 主题），Plymouth 为 Swiss（Macchiato 重着色），静默启动 +
 generation 回滚（最多 4 代）。Secure Boot 关闭，TPM 2.0 可用。mihomo、
 EasyTier（`easytier0`，10.126.126.4/24）均在运行；Umbriel/Noctalia、PipeWire、摄像头、
-传感器正常；zram 约 7.5 GiB。本机 EC 未暴露 `charge_control_end_threshold`，
+传感器正常；zram 约 15.6 GiB（100% RAM）+ 8 GiB @swap 应急兜底。本机 EC 未暴露 `charge_control_end_threshold`，
 电池充电上限不会生效。
 
 **历史记录**：早期在统一内核上遇到过触摸板 `093A:0255` 卡顿，当时临时钉过

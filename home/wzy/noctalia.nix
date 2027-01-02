@@ -80,7 +80,7 @@ in
         pinned = [
           "kitty"
           "chromium"
-          "org.gnome.Nautilus"
+          "dev.noctalia.luciole"
         ];
         background_opacity = 0.92;
         compositor_blur = true;

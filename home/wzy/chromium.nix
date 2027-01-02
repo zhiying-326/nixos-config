@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ ... }:
 {
   # 声明式安装 Chromium 扩展：HM 只往 profile 的 "External Extensions/" 里写
   # 一个 JSON（external_update_url 指向 Chrome Web Store），Chromium 启动时

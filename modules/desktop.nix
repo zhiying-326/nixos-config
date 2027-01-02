@@ -139,27 +139,25 @@ in
   # XDG portal
   # ---------------------------------------------------------------------------
   # Umbriel 模块会装上 xdg-desktop-portal-umbriel（截屏/录屏/全局快捷键/
-  # Inhibit 等）和 GTK portal；这里保留原来的 gnome FileChooser（Nautilus）
-  # 与 gnome-keyring Secret 后端，并显式声明 umbriel 会话的 portal 选择，
-  # 避免用户配置覆盖掉包里的 portals.conf。
+  # Inhibit 等）和 GTK portal；FileChooser 走 Luciole 自带的后端，
+  # Secret 走 gnome-keyring，不再依赖 xdg-desktop-portal-gnome / Nautilus。
   xdg.portal = {
     enable = true;
-    extraPortals = [ pkgs.xdg-desktop-portal-gnome ];
+    extraPortals = [ pkgs.luciole ];
     config.umbriel = {
       default = [
         "umbriel"
-        "gnome"
         "gtk"
       ];
       "org.freedesktop.impl.portal.Access" = "gtk";
-      "org.freedesktop.impl.portal.FileChooser" = "gnome";
+      "org.freedesktop.impl.portal.FileChooser" = [
+        "luciole"
+        "gtk"
+      ];
       "org.freedesktop.impl.portal.Notification" = "gtk";
       "org.freedesktop.impl.portal.Secret" = "gnome-keyring";
     };
   };
-
-  # xdg-desktop-portal-gnome 的 FileChooser 依赖 Nautilus 的 D-Bus 服务。
-  services.dbus.packages = [ pkgs.nautilus ];
 
   # ---------------------------------------------------------------------------
   # 登录密钥环
@@ -276,7 +274,7 @@ in
     libnotify
     xdg-utils
 
-    # GIO/Nautilus 通过 org.gnome.desktop.default-applications.terminal
+    # GIO/文件管理器通过 org.gnome.desktop.default-applications.terminal
     # 调用 xdg-terminal-exec 来启动 Terminal=true 应用；提供这个二进制。
     xdg-terminal-exec
 

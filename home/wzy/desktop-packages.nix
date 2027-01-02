@@ -6,14 +6,12 @@
     cava
     # chromium 由 home/wzy/chromium.nix 的 programs.chromium 提供（含扩展声明）
     qt6Packages.qt6ct # Qt6 平台主题工具，读取 Noctalia 模板的配色
-    showtime # GNOME 的新视频播放器（GTK4/libadwaita）
+    luciole # 原生 Wayland 文件管理器（同时是归档管理器和 XDG portal FileChooser 后端）
     amberol # GNOME Circle 音乐播放器
     loupe
     seahorse # gnome-keyring 图形管理（密码和密钥）
-    ffmpegthumbnailer # 视频缩略图（Nautilus 等文件管理器）
-    nautilus # 文件管理器（同时作为 XDG portal 的文件选择器后端）
+    ffmpegthumbnailer # 视频缩略图（Luciole 用于视频缩略图）
     gnome-calendar # 日历（原 Dux Calendar）
-    file-roller # 归档管理器（原 Dux Files 的压缩包处理）
     qbittorrent # BT 下载
   ];
 }

@@ -175,19 +175,21 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 设计要点摘要，完整内容见 [docs/system-design.md](docs/system-design.md)。
 
 - **磁盘与引导**：GPT → 4 GiB ESP（`/boot`）+ LUKS2 → btrfs 子卷
-  （`@root`/`@nix`/`@home`/`@log`/`@cache`/`@tmp`，启用 virtualisation
-  profile 时再加 `@libvirt`；`@cache`/`@tmp`/`@libvirt/images` 关 CoW），
-  统一 `compress=zstd:3,noatime,commit=120`；Limine
-  （`maxGenerations = 4`）；设备路径用 by-id/PARTLABEL，不写死盘符。
+  （`@root`/`@nix`/`@home`/`@log`/`@cache`/`@tmp`/`@swap`，启用
+  virtualisation profile 时再加 `@libvirt`；`@cache`/`@tmp`/`@swap`/
+  `@libvirt/images` 关 CoW），统一 `compress=zstd:3,noatime,commit=120`；
+  Limine（`maxGenerations = 4`）；设备路径用 by-id/PARTLABEL，不写死盘符。
 - **启动体验**：Limine 用 Catppuccin 官方 Macchiato（pink accent）主题，
   Plymouth 用 omarchy-swiss 的 Swiss 主题并重着色为 Macchiato；静默启动
   （`consoleLogLevel = 3`，Plymouth 动画 + 错误才显示文字），ESP 上保留
   generation 回滚菜单（每个 generation 可选 CachyOS latest / LTS）。
 - **内核**：`nix-cachyos-kernel` flake input（pinned overlay + 二进制缓存），
-  默认 `linuxPackages-cachyos-bore-zen4`（BORE + zen4），LTS 通过
-  `specialisation."CachyOS-LTS"` 使用 `linuxPackages-cachyos-lts-zen4`。
-- **内存**：zram（zstd）是唯一 swap，`min(RAM/2, 8 GiB)`；显式关闭 zswap；
-  `systemd-oomd` 按 PSI 接管用户 slice。没有磁盘 swap，不支持休眠。
+  模板按 facter 的 CPU 特性自动选档：AMD + AVX-512（Zen4/Zen5）用
+  `linuxPackages-cachyos-bore-zen4`，其他 AVX2 机器用 `-x86_64-v3`，更老
+  CPU 用通用 baseline；LTS specialisation 同步选择。wujie(8845HS) 命中 zen4。
+- **内存**：zram（zstd，priority 100）容量 100% RAM；另有 `@swap` 里
+  8 GiB 低优先级（priority 10）swapfile，只有 zram 写满后应急使用；显式
+  关闭 zswap，`systemd-oomd` 阈值调到 90%。未配置休眠/resume（8G < RAM）。
 - **网络**：NetworkManager + 防火墙；EasyTier mesh（`easytier0`）+ mihomo TUN
   （代理 `127.0.0.1:7890`），`checkReversePath = "loose"` 供 TUN/mesh 回包。
 - **桌面**：Umbriel + Noctalia v5 / Noctalia Greeter；fcitx5 + rime-wanxiang（万象拼音）；
@@ -268,7 +270,8 @@ CachyOS BORE + zen4，Limine generation 子菜单可切 LTS。硬件支持明细
   如以后清理，先轮换订阅 token，再用 `git filter-repo` 重写历史。
 - `/var/lib/age/keys.txt` 或 `/var/lib/age/mesh-keys.txt` 丢失会导致对应
   secret 无法解密（GitHub token / mesh），务必备份。
-- 没有磁盘 swap，不能休眠；睡眠使用 s2idle。
+- 磁盘 swap 只有 `@swap` 里的 8 GiB 低优先级应急 swapfile（未配置
+  hibernate/resume），不能休眠；睡眠使用 s2idle。
 
 ## 后续可做
 

@@ -17,7 +17,12 @@ let
       {
         inherit pname version;
         src = pkgs.fetchFromGitHub {
-          inherit owner repo rev hash;
+          inherit
+            owner
+            repo
+            rev
+            hash
+            ;
         };
       }
       // extra
@@ -79,9 +84,7 @@ let
   nvimTreesitterParsers = pkgs.runCommand "nvim-treesitter-parsers" { } ''
     mkdir -p $out/parser $out/queries
     ${pkgs.lib.concatStringsSep "\n" (
-      pkgs.lib.mapAttrsToList (
-        lang: pkg: "ln -s ${pkg}/parser $out/parser/${lang}.so"
-      ) tsParsers
+      pkgs.lib.mapAttrsToList (lang: pkg: "ln -s ${pkg}/parser $out/parser/${lang}.so") tsParsers
     )}
     ${pkgs.lib.concatStringsSep "\n" (
       map (lang: "ln -s ${nvimTreesitter}/runtime/queries/${lang} $out/queries/${lang}") tsQueryDirs

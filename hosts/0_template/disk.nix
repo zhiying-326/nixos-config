@@ -49,6 +49,10 @@ let
         mountpoint = "/var/tmp";
         mountOptions = btrfsMountOptions;
       };
+      "@swap" = {
+        mountpoint = "/swap";
+        mountOptions = btrfsMountOptions;
+      };
     }
     // lib.optionalAttrs hasVirt {
       "@libvirt" = {
@@ -82,7 +86,7 @@ in
 {
   # 与已提交的真机 host 相同布局，但整盘参数化：
   #   p1  4 GiB  vfat  -> /boot（ESP；对齐 CachyOS 的 Limine 要求）
-  #   p2  剩余   LUKS（可选）-> btrfs @root @nix @home @log @cache @tmp
+  #   p2  剩余   LUKS（可选）-> btrfs @root @nix @home @log @cache @tmp @swap
   #              （启用 virtualisation 时再加 @libvirt）
   disko.devices.disk.main = {
     type = "disk";
@@ -122,18 +126,29 @@ in
     };
   };
 
-  # 不使用磁盘 swap；swap 只由 modules/system.nix 的 zram 提供。
-  swapDevices = [ ];
+  # zram（priority 100）是主力；这里 8 GiB 磁盘 swap（priority 10）只在
+  # zram 写满后应急使用（低优先级，内核优先分配高优先级 swap）。swapfile
+  # 由 NixOS 的 mkswap-*.service 首次启动时用 `btrfs filesystem mkswapfile`
+  # 创建（preallocated + NOCOW），不需要安装阶段手动创建。
+  swapDevices = [
+    {
+      device = "/swap/swapfile";
+      size = 8192;
+      priority = 10;
+    }
+  ];
 
-  # @cache/@tmp（及启用虚拟化时的 @libvirt/images）关闭 CoW：btrfs 的
+  # @cache/@tmp/@swap（及启用虚拟化时的 @libvirt/images）关闭 CoW：btrfs 的
   # nodatacow 挂载参数不能按子卷设置（全文件系统共享、仅首个挂载生效），
   # 必须在空目录上 chattr +C（新文件继承 NOCOW，同时关闭校验和与压缩）。
   # 这些挂载点标记 neededForBoot，让 initrd 先挂好子卷，激活脚本
-  # （systemd 启动前）才作用在子卷本身；脚本幂等。
+  # （systemd 启动前）才作用在子卷本身；脚本幂等。@swap 里后续创建的
+  # swapfile 由 mkswapfile 自身设为 NOCOW，目录 +C 只是补充保险。
   fileSystems = lib.mkMerge [
     {
       "/var/cache".neededForBoot = true;
       "/var/tmp".neededForBoot = true;
+      "/swap".neededForBoot = true;
     }
     (lib.mkIf hasVirt {
       "/var/lib/libvirt".neededForBoot = true;
@@ -143,7 +158,7 @@ in
   system.activationScripts.btrfsNoCow = {
     deps = [ "specialfs" ];
     text = ''
-      ${lib.getExe' pkgs.e2fsprogs "chattr"} +C /var/cache /var/tmp 2>/dev/null || true
+      ${lib.getExe' pkgs.e2fsprogs "chattr"} +C /var/cache /var/tmp /swap 2>/dev/null || true
     ''
     + lib.optionalString hasVirt ''
       install -d -m 0711 /var/lib/libvirt/images

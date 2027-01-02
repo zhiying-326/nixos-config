@@ -7,8 +7,8 @@
 
 - GPT：4 GiB ESP（vfat）→ `/boot`，其余全部 LUKS2（默认 `cryptroot`）→
   btrfs 子卷 `@root`、`@nix`、`@home`、`@log`、`@cache`（/var/cache）、
-  `@tmp`（/var/tmp）；启用 virtualisation profile 时再加 `@libvirt`
-  （/var/lib/libvirt）。统一 `compress=zstd:3,noatime,commit=120`
+  `@tmp`（/var/tmp）、`@swap`（/swap）；启用 virtualisation profile 时再加
+  `@libvirt`（/var/lib/libvirt）。统一 `compress=zstd:3,noatime,commit=120`
   （commit=120 减少事务提交/写放大；笔记本基本不断电，代价是硬断电最多丢
   120s 未 fsync 数据）。
 - Limine 引导（`enableEditor = false`，`maxGenerations = 4`），Catppuccin
@@ -18,32 +18,38 @@
   latest/LTS 双内核的 generation（每代约 171 MB）。`disk.nix` 的改动只影响
   重装，不会调整已安装的分区；旧 1 GiB 布局曾因 FAT 元数据与分区大小不一致
   导致 `fsync` 失败。
-- **NOCOW 子卷**：`@cache`、`@tmp` 和（启用虚拟化时）`@libvirt/images` 关闭
-  CoW。btrfs 的 `nodatacow` 挂载参数全文件系统共享、仅第一个挂载的子卷生效，
-  不能按子卷设置；改在 activation（systemd 启动前）对空目录 `chattr +C`，
-  新文件继承 NOCOW（同时失去 data checksum 与压缩）。对应挂载点标记
-  `neededForBoot`，确保 initrd 先挂好子卷，activation 作用在子卷本身。
+- **NOCOW 子卷**：`@cache`、`@tmp`、`@swap` 和（启用虚拟化时）
+  `@libvirt/images` 关闭 CoW。btrfs 的 `nodatacow` 挂载参数全文件系统共享、
+  仅第一个挂载的子卷生效，不能按子卷设置；改在 activation（systemd 启动前）
+  对空目录 `chattr +C`，新文件继承 NOCOW（同时失去 data checksum 与压缩）。
+  对应挂载点标记 `neededForBoot`，确保 initrd 先挂好子卷，activation 作用
+  在子卷本身。`@swap/swapfile` 由 NixOS 首次启动时用 `btrfs filesystem
+  mkswapfile` 创建（8 GiB，preallocated + NOCOW），作为 zram 写满后的低优先级应急兜底。
   `@libvirt` 只在启用 virtualisation profile 时生成；重装时未启用、之后
   才在现有系统上启用时，除导入 profile 并同步 `hosts/<name>/disk.nix` 外，
   还必须先手动创建该子卷（或重装），否则新 fstab 挂载 `/var/lib/libvirt`
   会失败。
 - **内核**：`nix-cachyos-kernel` 的 pinned overlay（带 `cache.lantian.pub`
-  缓存）；默认 `linuxPackages-cachyos-bore-zen4`（BORE + znver4），LTS 作为
-  `specialisation."CachyOS-LTS"` 使用 `linuxPackages-cachyos-lts-zen4`。
+  缓存）；模板按 facter CPU 特性选变体：AMD + AVX-512（Zen4/Zen5）→
+  `linuxPackages-cachyos-bore-zen4`，其他 AVX2 机器 → `-x86_64-v3`，
+  更老 CPU → 通用 baseline；LTS 作为 `specialisation."CachyOS-LTS"` 使用
+  同样档位的 `linuxPackages-cachyos-lts-*`。wujie (8845HS) 用 zen4。
 - **启动体验**：`modules/boot-theme.nix` 统一管理静默启动
   （`consoleLogLevel = 3` + `quiet`）、Limine 主题和 Plymouth 主题。Plymouth
   采用 omarchy-swiss（rev `3de39bc`）的 Swiss 主题并按 Catppuccin Macchiato
   重着色（base `#24273a` / text `#cad3f5` / accent `#c6a0f6` / red `#ed8796`）：
   左下角排版、密码逐字符方圆形键帽、标题描边和底部细进度线。
-- 没有磁盘 swap/swapfile，因此不支持休眠；`services.fstrim` 定期 TRIM，
-  `services.btrfs.autoScrub` 每月校验。
+- `@swap` 子卷里 8 GiB swapfile（priority 10）仅作 zram 写满后的低优先级
+  应急兜底；未配置 hibernate/resume，因此不支持休眠。`services.fstrim` 定期
+  TRIM，`services.btrfs.autoScrub` 每月校验。
 - 设备路径用 `/dev/disk/by-id/`（安装器断言）或 disko 的 PARTLABEL；
   不要写死 `nvme0n1`/`nvme1n1`，两块 NVMe 在 live 与安装后可能互换。
 
 ## 内存
 
-- zram（zstd，priority 100）是唯一 swap：`memoryPercent = 50`，
-  `memoryMax = 8 GiB`，即 `min(RAM/2, 8 GiB)`；16 GiB 机器实际约 7.5 GiB。
+- zram（zstd，priority 100）容量 = 100% RAM（uncompressed 上限），16 GiB
+  机器约 15.6 GiB；磁盘 swap 由 `@swap` 子卷的 8 GiB swapfile 提供，
+  priority 10 低于 zram 的 100，内核只在 zram 写满后才使用它作为应急兜底。
 - 显式关闭 zswap（`boot.zswap.enable = false` + `zswap.enabled=0`），
   `vm.swappiness = 150`、`vm.page-cluster = 0`（zram 场景按 CachyOS 设置偏向
   压缩匿名页、保住 page cache）。
@@ -55,21 +61,25 @@
   mountinfo 限流 burst 提到 50。
 - `systemd.oomd` 接管 system/user slice（`enableSystemSlice` +
   `enableUserSlices`），并让 swap 压力也触发（`ManagedOOMSwap=kill`）；
-  内存/swap 打满时及时杀进程，避免整机卡死；journal 里看 `systemd-oomd`。
+  `ManagedOOMMemoryPressureLimit` 调到 90%，优先让磁盘 swap 消化压力，接近
+  真正耗尽才杀进程；journal 里看 `systemd-oomd`。
 - 桌面层启用 `ananicy-cpp`（`cachyos-ananicy-rules`）配合 `scx_lavd` 做进程
   优先级；与 gamemode 会抢 nice，如遇微卡顿先关 ananicy。
-- 刻意没照搬的 CachyOS 默认值：zram 100% RAM（16G 机器取 half + 8G 上限）、
-  journald 50M（本机 500M 兜底异常服务日志）、`DefaultTimeoutStopSec=10s`
-  （psd unsync / qbittorrent 退出同步需要更久）。
+- 其他取舍：journald 50M（本机 500M 兜底异常服务日志）、
+  `DefaultTimeoutStopSec=10s`（psd unsync / qbittorrent 退出同步需要更久）；
+  启用 smartd（只写 journal）与 coredump → journal（受 500M 上限约束）。
 - Chromium 减盘写：profile（`~/.config/chromium`）由 `services.psd`
   （profile-sync-daemon + fuse-overlayfs）放进 `/run/user` tmpfs，每小时及
-  注销/关机时 rsync 回磁盘；`~/.cache/chromium` 整目录挂 1 GiB tmpfs 缓存
-  （重启自动清空）。浏览器清单在 `home/wzy/chromium.nix`。
+  注销/关机时 rsync 回磁盘；`services.logind.settings.Login.RuntimeDirectorySize
+  = "4G"` 避免 profile overlay 在默认 10% RAM（1.5 GiB）下 ENOSPC；
+  `~/.cache/chromium` 整目录挂 1 GiB tmpfs 缓存（重启自动清空）。浏览器清单在
+  `home/wzy/chromium.nix`。
 
 ## 网络
 
 - NetworkManager 管理有线/Wi-Fi；防火墙开启，`checkReversePath = "loose"`
-  供 mihomo TUN 与 EasyTier 接口回包。
+  供 mihomo TUN 与 EasyTier 接口回包；TCP 拥塞控制用 `bbr` + qdisc `fq`
+  （`tcp_bbr` 模块由 `boot.kernelModules` 加载）。
 - 时间同步用 chrony（模块自动禁用 systemd-timesyncd），只用国内服务器：
   阿里云 `ntp.aliyun.com` + 腾讯云 `ntp.tencent.com`。
 - 双系统时间：Linux 保持 RTC=UTC（`time.hardwareClockInLocalTime=false`、
@@ -103,12 +113,13 @@
   `org.freedesktop.UPower.PowerProfiles` 兼容 DBus 接口，Noctalia 的电源模式
   切换仍可用。电池充电阈值统一配为 50%~70%（BAT0/BAT1 都设）：ThinkPad
   等支持的机型自动生效，本机 EC 未暴露时 TLP 自动跳过。
-- 文件管理器用 Nautilus，日历用 GNOME Calendar，归档用 File Roller；
-  XDG portal 显式配置 `xdg.portal.config.umbriel`：FileChooser 走 gnome/Nautilus，
-  Secret 走 gnome-keyring，截屏/录屏/全局快捷键/Inhibit 等走
-  xdg-desktop-portal-umbriel（Access/Notification 走 GTK）。GNOME Keyring 由
-  login PAM 自动解锁（greetd 的 PAM 栈 `include login` 继承 login 的 keyring
-  规则，Noctalia 锁屏也使用 login PAM 服务）。
+- 文件管理器和归档管理器统一用 Luciole（原生 Wayland，兼作压缩包浏览/解压），
+  视频播放器只用 mpv，日历仍用 GNOME Calendar；XDG portal 显式配置
+  `xdg.portal.config.umbriel`：FileChooser 走 Luciole（GTK 兜底），Secret 走
+  gnome-keyring，截屏/录屏/全局快捷键/Inhibit 等走 xdg-desktop-portal-umbriel
+  （Access/Notification 走 GTK），不再安装 xdg-desktop-portal-gnome。
+  GNOME Keyring 由 login PAM 自动解锁（greetd 的 PAM 栈 `include login`
+  继承 login 的 keyring 规则，Noctalia 锁屏也使用 login PAM 服务）。
 - 输入法：fcitx5 + rime-wanxiang（万象拼音），由 Home Manager 的
   `i18n.inputMethod` 模块声明（`home/wzy/fcitx5.nix`）；语法模型
   `wanxiang-lts-zh-hans.gram` 在同文件固定哈希下载；上游更新 LTS 后构建会报

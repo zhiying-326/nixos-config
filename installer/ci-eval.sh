@@ -176,4 +176,49 @@ EOF
   done
 done
 
+# 可选 virtualisation profile：模板 disk.nix 按 libvirtd.enable 决定是否创建
+# @libvirt 子卷，上面的组合循环没有覆盖；这里补一个 desktop + virtualisation
+# 的 eval 检查（同时确认 @swap 低优先级 swapfile 配置生效）。
+cat >"$REPO/hosts/$HOST/profile.nix" <<'EOF'
+{ ... }:
+{
+  imports = [
+    ../../profiles/desktop.nix
+    ../../profiles/virtualisation.nix
+  ];
+}
+EOF
+
+cat >"$REPO/hosts/$HOST/settings.nix" <<EOF
+{ ... }:
+{
+  networking.hostName = "$HOST";
+
+  installer = {
+    disk = "/dev/disk/by-id/nvme-CI_FIXTURE";
+    encrypt = true;
+    profile = "desktop";
+    mesh = false;
+  };
+}
+EOF
+
+printf '==> profile=desktop virtualisation=true\n'
+nix eval --raw "$REPO#nixosConfigurations.$HOST.config.system.build.toplevel.drvPath" >/dev/null
+expect_bool config.virtualisation.libvirtd.enable true
+expect_bool config.programs.virt-manager.enable true
+
+swap_count=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.swapDevices" --apply 's: builtins.length s')
+if [ "$swap_count" != "1" ]; then
+  printf 'error: expected one disk swapdevice from template, got %s\n' "$swap_count" >&2
+  exit 1
+fi
+got_swap=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.swapDevices" --apply \
+  's: map (x: { inherit (x) device priority size; }) s')
+want_swap='[{"device":"/swap/swapfile","priority":10,"size":8192}]'
+if [ "$got_swap" != "$want_swap" ]; then
+  printf 'error: unexpected swapDevices: %s (want %s)\n' "$got_swap" "$want_swap" >&2
+  exit 1
+fi
+
 printf 'installer fixture: all combinations evaluated\n'

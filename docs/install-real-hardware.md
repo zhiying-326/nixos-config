@@ -22,8 +22,10 @@
 
 唯一安装路径是交互式安装器 **Loom**（curl 入口，见下文「安装步骤」）。
 生成的 host（flake attr = hostname）按 facter 报告做**机型自适应调优**：
-CPU 厂商→ `amd_pstate=active`/microcode/kvm（facter 自动）+ 显式
-kvm-amd/kvm-intel，自带 sof/alsa 固件，zram=min(RAM/2, 8 GiB)。
+CPU 厂商/特性→ `amd_pstate=active`/microcode/kvm（facter 自动）+ 显式
+kvm-amd/kvm-intel，自带 sof/alsa 固件；CachyOS 内核按 CPU 指令集选档
+（AMD+AVX-512 → zen4，其他 AVX2 → x86_64-v3，更老 → 通用）；
+zram=100% RAM + `@swap` 子卷 8 GiB 低优先级应急 swap。
 
 旧的「手工安装」路径（sgdisk/cryptsetup 手工分区，`NIXOS-ESP`/`NIXOS-LUKS`
 标签）已于 2026-12 移除：`wujie` 由安装器重装，`hosts/wujie/` 就是安装器生成的
@@ -86,7 +88,8 @@ base key 所有主机都需要（GitHub token）；不启用 mesh 时只是不�
 ## 安装步骤（curl + Loom）
 
 **前提**：x86_64 + **UEFI** 启动 + 联网 + **Secure Boot 关闭** + 内存 ≥8 GiB
-（低内存见下方）+ 目标盘 ≥20 GiB（桌面闭包解包约 10.4 GiB）。先备份目标盘数据与
+（低内存见下方）+ 目标盘 ≥20 GiB（桌面闭包解包约 10.4 GiB；模板另有 8 GiB
+swapfile，20 GiB 会很紧，建议 ≥32 GiB）。先备份目标盘数据与
 age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响。
 
 1. 官方 NixOS live ISO（minimal 即可）以 UEFI 启动，`nmtui` 联网。
@@ -141,7 +144,8 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 > **重装本机（hostname 填 `wujie`）**：安装器会用 `hosts/0_template` 覆盖
 > `hosts/wujie/` 的 `default.nix`/`hardware.nix`/`disk.nix`（含注释），并重新
 > 生成 `settings.nix`/`hardware-report.json`；磁盘布局仍为 disko 的
-> `disk-main-ESP`（4 GiB）/`disk-main-root`。模板默认把 `NH_FLAKE` 指向
+> `disk-main-ESP`（4 GiB）/`disk-main-root`（btrfs 子卷含 `@swap`，首次启动
+> 自动创建 8 GiB 低优先级 swapfile）。模板默认把 `NH_FLAKE` 指向
 > `~/nixos-config#<hostname>`（安装器同时把 repo 复制到 `/home/wzy/nixos-config`），
 > `/etc/nixos` 仅作安装期副本/兜底；
 > 审查 `git diff` 后 commit/push。若曾 enroll TPM2 自动解锁，重装后需重新 enroll（§2）。

@@ -30,7 +30,6 @@
     sysstat
     iotop
 
-    htop
     btop
     tree
     jq

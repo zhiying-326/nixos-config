@@ -239,7 +239,7 @@
           blur_popups = true;
         }
         {
-          match.app_id = "^org\\.gnome\\.Nautilus$";
+          match.app_id = "^dev\\.noctalia\\.luciole(-chooser)?$";
           default_floating = true;
         }
         # LocalSend 不记住窗口大小（上游在 Wayland 下禁用了尺寸恢复，
