@@ -1,6 +1,13 @@
 { lib, config, ... }:
 let
   cfg = config.installer;
+
+  # 与安装器 backend_cmd::ipv4_valid 对齐：四段 0-255、前缀 0-32，且不接受
+  # 前导零（避免 010 之类的歧义写法）。
+  meshIpv4Valid =
+    value:
+    builtins.match "((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])/(3[0-2]|[12][0-9]|[0-9])" value
+    != null;
 in
 {
   # 安装器契约：所有 Loom 生成的 host 共用，由 flake.nix 的 mkHost 统一导入。
@@ -65,10 +72,8 @@ in
           message = "installer.mesh = true 时必须设置 installer.meshIpv4。";
         }
         {
-          assertion =
-            cfg.meshIpv4 == null
-            || builtins.match "([0-9]{1,3}\\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])" cfg.meshIpv4 != null;
-          message = "installer.meshIpv4 必须是 CIDR 格式，例如 10.0.0.2/24。";
+          assertion = cfg.meshIpv4 == null || meshIpv4Valid cfg.meshIpv4;
+          message = "installer.meshIpv4 必须是合法的 IPv4 CIDR（八位组 0-255，前缀 0-32），例如 10.0.0.2/24。";
         }
       ];
     }

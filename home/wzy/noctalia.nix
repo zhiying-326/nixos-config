@@ -79,7 +79,7 @@ in
         show_running = true;
         pinned = [
           "kitty"
-          "chromium"
+          "chromium-browser"
           "dev.noctalia.luciole"
         ];
         background_opacity = 0.92;
@@ -109,13 +109,24 @@ in
             };
 
             # GTK 3/4：gtk.gtk3/4.extraCss @import noctalia.css。
+            # 模板里的 noctalia.css 还会 @import noctalia-extensions.css；
+            # 关闭 community templates 后没人生成它，这里显式渲染空片段，
+            # 避免 GTK 应用每次启动都报 Failed to import。
             gtk3 = {
               input_path = "${templateDir}/gtk/gtk3.css";
               output_path = "$XDG_CONFIG_HOME/gtk-3.0/noctalia.css";
             };
+            gtk3_extensions = {
+              input_path = "${./files/noctalia/noctalia-extensions.css}";
+              output_path = "$XDG_CONFIG_HOME/gtk-3.0/noctalia-extensions.css";
+            };
             gtk4 = {
               input_path = "${templateDir}/gtk/gtk4.css";
               output_path = "$XDG_CONFIG_HOME/gtk-4.0/noctalia.css";
+            };
+            gtk4_extensions = {
+              input_path = "${./files/noctalia/noctalia-extensions.css}";
+              output_path = "$XDG_CONFIG_HOME/gtk-4.0/noctalia-extensions.css";
             };
 
             # Qt：qt.qt6ctSettings 指向 colors/noctalia.conf（custom_palette）。

@@ -131,8 +131,8 @@
   全部固定走 jsDelivr 的 `meta-rules-dat@release` 镜像，不再直连 GitHub；
   `geo-auto-update: true`，每 24h 更新。jsDelivr 不可达时仍可手动把 dat
   放到 `/var/lib/private/mihomo/` 并 `chmod 666`（DynamicUser 无法覆盖 root
-  只读文件）。age key 缺失时 secret 不会解密，服务通过 `ConditionPathExists`
-  安静跳过。
+  只读文件）。age key 缺失时 agenix activation 解密会失败（不会静默跳过）；
+  `ConditionPathExists` 只保证服务本身不进入 failed，需先恢复对应 key。
 - 服务以 `DynamicUser` 运行，状态目录 `/var/lib/private/mihomo`；配置里的
   `./providers/...` 相对于该目录。TUN 需要 `CAP_NET_ADMIN`，
   `auto-detect-interface` 绑定物理网卡还需要 `CAP_NET_RAW`。

@@ -44,7 +44,7 @@ nixos-config/installer/bin/loom（NixOS 后端，Rust；Loom 前端也调用它�
 | `loom validate --config FILE` | `{ok, errors:[{field,msg}]}` |
 | `loom plan --config FILE [--dry-run] --json` | `{protocol:"1.5", steps:[{id,label,weight}], phases:{fetch,build}}`；前端据此渲染清单/加权 gauge，旧后端无 `plan` 时回退内置清单 |
 | `loom --config FILE --yes-erase --progress` | 执行安装，stdout 流式 JSONL：`{type:step,id,label,state}` / `{type:log,line}` / `{type:progress,id,phase,done,total}`（v1.3；v1.2 无 phase 仍兼容）/ `{type:activity,id,kind,name,state,done,total}`（v1.5）/ `{type:done,ok,msg}`；step state = start/done/skip/fail |
-| 同上 + `--dry-run` | 只跑 preflight/validate/prepare/facter/eval 五步，done msg `dry-run complete`，不动磁盘 |
+| 同上 + `--dry-run` | 只跑 preflight/validate/prepare/facter/eval 五步，done msg `dry-run complete`，不修改目标盘（`/run`、`/tmp` 临时文件除外） |
 
 v1.4：`plan` 把步骤顺序/标签/权重和 fetch/build 阶段权重交给后端；Loom
 启动安装前取 plan，协议 major 不兼容会明确报错，旧后端（无 plan）回退到

@@ -94,9 +94,12 @@ echo 'not json' >"$TMP/not-json.json"
 validate() { "$LOOM" validate --config "$1"; }
 
 check "validate empty" \
-  '{"errors":[{"field":"disk","msg":"no target disk selected"}],"ok":false}' \
+  '{"errors":[{"field":"disk","msg":"no target disk selected"},{"field":"ageKey","msg":"every host needs the base age key (GitHub token)"}],"ok":false}' \
   "$(validate "$TMP/empty.json" | jq -S -c .)"
-check "validate field order" "hostname,encrypt,mesh,disk" \
+check "validate non-mesh still needs base age key" \
+  "every host needs the base age key (GitHub token)" \
+  "$(validate "$TMP/empty.json" | jq -r '.errors[] | select(.field=="ageKey") | .msg')"
+check "validate field order" "hostname,encrypt,mesh,disk,ageKey" \
   "$(validate "$TMP/fields.json" | jq -r '[.errors[].field] | join(",")')"
 check "validate hostname message" \
   "invalid hostname (start with a letter; letters, digits, hyphen)" \
@@ -106,7 +109,7 @@ check "validate encrypt message" "must be true/false" \
 check "validate mesh message" "must be true/false" \
   "$(validate "$TMP/fields.json" | jq -r '.errors[2].msg')"
 check "validate virtualisation field order" \
-  "hostname,encrypt,mesh,virtualisation,disk" \
+  "hostname,encrypt,mesh,virtualisation,disk,ageKey" \
   "$(validate "$TMP/fields-virt.json" | jq -r '[.errors[].field] | join(",")')"
 check "validate virtualisation message" "must be true/false" \
   "$(validate "$TMP/fields-virt.json" | jq -r '.errors[] | select(.field=="virtualisation") | .msg')"

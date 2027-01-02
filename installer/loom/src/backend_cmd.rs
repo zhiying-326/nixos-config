@@ -1,12 +1,10 @@
-//! `loom backend`: installer backend commands (migration from installer/backend.sh).
+//! `loom backend`: installer backend commands (queries and validation).
 //!
-//! The query commands (`plan`, `list-disks`, `preflight`) live in Rust; the
-//! bash backend still owns validate and the install orchestration. backend.sh
-//! probes `loom backend <cmd> --help` and delegates when available, keeping
-//! the old bash implementations as a fallback.
+//! All backend commands are implemented in this Rust binary; the old shell
+//! backend has been removed.
 
 use std::os::unix::fs::FileTypeExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 
@@ -183,10 +181,18 @@ fn validate_config(config: &Value) -> Result<Value> {
     if let Err(msg) = validate_disk(disk.as_deref()) {
         errors.push(validation_error("disk", &msg));
     }
-    if let Some(key) = age_key.as_deref()
-        && let Err(msg) = check_age_key(Some(key), BASE_SECRETS)
-    {
-        errors.push(validation_error("ageKey", &msg));
+    // modules/secrets.nix declares github-token on every host; the install
+    // path always requires and verifies this key even when mesh=false.
+    match age_key.as_deref() {
+        None => errors.push(validation_error(
+            "ageKey",
+            "every host needs the base age key (GitHub token)",
+        )),
+        Some(key) => {
+            if let Err(msg) = check_age_key(Some(key), BASE_SECRETS) {
+                errors.push(validation_error("ageKey", &msg));
+            }
+        }
     }
     if mesh == "true" {
         for cmd in ["age", "age-keygen", "nix"] {
@@ -202,12 +208,6 @@ fn validate_config(config: &Value) -> Result<Value> {
                 "invalid IPv4 (need a usable host address in CIDR form)",
             )),
             Some(_) => {}
-        }
-        if age_key.is_none() {
-            errors.push(validation_error(
-                "ageKey",
-                "every host needs the base age key (GitHub token)",
-            ));
         }
         match mesh_age_key.as_deref() {
             None => errors.push(validation_error(
@@ -273,6 +273,24 @@ pub(crate) fn validate_disk(disk: Option<&str>) -> Result<(), String> {
     if !(disk.starts_with("/dev/disk/by-id/") || disk.starts_with("/dev/disk/by-path/")) {
         return Err(format!(
             "target disk must use a /dev/disk/by-id/ or by-path/ path: {disk}"
+        ));
+    }
+    let path = Path::new(disk);
+    if path
+        .components()
+        .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
+    {
+        return Err(format!(
+            "target disk path must not contain '.' or '..' components: {disk}"
+        ));
+    }
+    let parent_ok = path
+        .parent()
+        .and_then(Path::to_str)
+        .is_some_and(|p| p == "/dev/disk/by-id" || p == "/dev/disk/by-path");
+    if !parent_ok {
+        return Err(format!(
+            "target disk must be a direct child of /dev/disk/by-id/ or by-path/: {disk}"
         ));
     }
     let is_block = std::fs::metadata(disk)
@@ -1128,7 +1146,7 @@ mod tests {
             .iter()
             .map(|e| e["field"].as_str().unwrap())
             .collect();
-        assert_eq!(fields, ["hostname", "encrypt", "mesh", "disk"]);
+        assert_eq!(fields, ["hostname", "encrypt", "mesh", "disk", "ageKey"]);
         assert_eq!(
             errors[0]["msg"],
             "invalid hostname (start with a letter; letters, digits, hyphen)"
@@ -1136,6 +1154,10 @@ mod tests {
         assert_eq!(errors[1]["msg"], "must be true/false");
         assert_eq!(errors[2]["msg"], "must be true/false");
         assert_eq!(errors[3]["msg"], "no target disk selected");
+        assert_eq!(
+            errors[4]["msg"],
+            "every host needs the base age key (GitHub token)"
+        );
         assert_eq!(report["ok"], false);
     }
 
@@ -1143,9 +1165,22 @@ mod tests {
     fn validate_config_defaults() {
         let report = validate_config(&json!({})).unwrap();
         let errors = report["errors"].as_array().unwrap();
-        assert_eq!(errors.len(), 1);
+        assert_eq!(errors.len(), 2);
         assert_eq!(errors[0]["field"], "disk");
         assert_eq!(errors[0]["msg"], "no target disk selected");
+        assert_eq!(errors[1]["field"], "ageKey");
+        assert_eq!(
+            errors[1]["msg"],
+            "every host needs the base age key (GitHub token)"
+        );
         assert_eq!(report["ok"], false);
+    }
+
+    #[test]
+    fn validate_disk_rejects_traversal() {
+        let err = validate_disk(Some("/dev/disk/by-id/../sda")).unwrap_err();
+        assert!(err.contains("must not contain"), "{err}");
+        let err = validate_disk(Some("/dev/disk/by-id/a/b")).unwrap_err();
+        assert!(err.contains("direct child"), "{err}");
     }
 }

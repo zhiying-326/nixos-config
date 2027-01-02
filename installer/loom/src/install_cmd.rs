@@ -1,6 +1,6 @@
-//! `loom --config FILE ...`: NixOS install orchestration (migrated from
-//! installer/backend.sh). Emits protocol v1.4 JSONL on stdout with
-//! `--progress`; without it, streams the same output as human-readable text.
+//! `loom --config FILE ...`: NixOS install orchestration. Emits protocol v1.5
+//! JSONL on stdout with `--progress`; without it, streams the same output as
+//! human-readable text.
 //!
 //! Passwords travel via `INSTALLER_*_PASSWORD` env vars (or a TTY prompt),
 //! are removed from the environment immediately, and never enter argv/logs.
@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
@@ -63,7 +63,7 @@ pub fn main<I: Iterator<Item = String>>(args: I) -> Result<()> {
 fn startup_failure(progress: bool, err: &anyhow::Error) -> ! {
     eprintln!("error: {err:#}");
     let log = std::env::var("INSTALLER_LOG").unwrap_or_else(|_| DEFAULT_LOG.to_string());
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&log) {
+    if let Ok(mut file) = open_log_file(Path::new(&log)) {
         let _ = writeln!(file, "error: {err:#}");
     }
     if progress {
@@ -249,6 +249,24 @@ fn profile_content(profile: &str, virtualisation: bool) -> Result<String> {
     ))
 }
 
+/// Escape a Rust string for a Nix double-quoted string literal.
+fn nix_string(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '$' if chars.peek() == Some(&'{') => out.push_str("\\$"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 fn settings_content(a: &Answers, with_keyfile: bool) -> String {
     let mesh_import = if a.mesh {
         "  imports = [ ../../profiles/mesh.nix ];\n\n"
@@ -256,12 +274,12 @@ fn settings_content(a: &Answers, with_keyfile: bool) -> String {
         ""
     };
     let mesh_ipv4 = if a.mesh {
-        format!("\n    meshIpv4 = \"{}\";", a.mesh_ipv4)
+        format!("\n    meshIpv4 = \"{}\";", nix_string(&a.mesh_ipv4))
     } else {
         String::new()
     };
     let keyfile = if with_keyfile && a.encrypt {
-        format!("\n    luksKeyFile = \"{LUKS_KEYFILE}\";")
+        format!("\n    luksKeyFile = \"{}\";", nix_string(LUKS_KEYFILE))
     } else {
         String::new()
     };
@@ -281,10 +299,10 @@ fn settings_content(a: &Answers, with_keyfile: bool) -> String {
 }}
 ",
         rfc3339_now(),
-        a.hostname,
-        a.disk,
+        nix_string(&a.hostname),
+        nix_string(&a.disk),
         a.encrypt,
-        a.profile,
+        nix_string(&a.profile),
         a.mesh
     )
 }
@@ -326,6 +344,17 @@ struct Passwords {
     root: Zeroizing<String>,
 }
 
+/// Reject secrets that break chpasswd line input or the LUKS keyfile.
+fn validate_password(label: &str, value: &str) -> Result<()> {
+    if value.is_empty() {
+        bail!("{label} must not be empty");
+    }
+    if value.contains('\n') || value.contains('\r') || value.contains('\0') {
+        bail!("{label} must not contain newline, carriage return, or NUL");
+    }
+    Ok(())
+}
+
 impl Passwords {
     fn new(answers: &Answers) -> Result<Self> {
         let luks = std::env::var("INSTALLER_LUKS_PASSWORD").ok();
@@ -337,6 +366,16 @@ impl Passwords {
             std::env::remove_var("INSTALLER_LUKS_PASSWORD");
             std::env::remove_var("INSTALLER_WZY_PASSWORD");
             std::env::remove_var("INSTALLER_ROOT_PASSWORD");
+        }
+
+        for (label, value) in [
+            ("LUKS passphrase", luks.as_deref()),
+            ("wzy user password", wzy.as_deref()),
+            ("root password", root.as_deref()),
+        ] {
+            if let Some(value) = value {
+                validate_password(label, value)?;
+            }
         }
 
         if answers.dry_run {
@@ -351,6 +390,7 @@ impl Passwords {
         let need =
             |value: Option<String>, missing: &str, label: &str| -> Result<Zeroizing<String>> {
                 if let Some(v) = value {
+                    validate_password(label, &v)?;
                     return Ok(Zeroizing::new(v));
                 }
                 if answers.progress || !tty_ok {
@@ -422,6 +462,7 @@ fn prompt_secret_twice(label: &str) -> Result<Zeroizing<String>> {
         let second = read_secret_line(&tty)?;
         writeln!(tty_write)?;
         if !first.is_empty() && *first == *second {
+            validate_password(label, &first)?;
             return Ok(first);
         }
         writeln!(tty_write, "password empty or mismatch; try again")?;
@@ -451,14 +492,28 @@ struct Installer {
     _cleanup: CleanupKeys,
 }
 
-/// Remove cached secrets on exit, including error paths (bash EXIT trap).
-struct CleanupKeys;
+/// Remove cached secrets created by *this* installer on exit, including error
+/// paths. Only tracked paths are removed, so a second instance that fails to
+/// acquire the lock never deletes the active installer's files.
+#[derive(Default)]
+struct CleanupKeys {
+    paths: Vec<PathBuf>,
+}
+
+impl CleanupKeys {
+    fn track(&mut self, path: impl Into<PathBuf>) {
+        let path = path.into();
+        if !self.paths.contains(&path) {
+            self.paths.push(path);
+        }
+    }
+}
 
 impl Drop for CleanupKeys {
     fn drop(&mut self) {
-        let _ = fs::remove_file(LUKS_KEYFILE);
-        let _ = fs::remove_file(AGE_KEYFILE);
-        let _ = fs::remove_file(MESH_AGE_KEYFILE);
+        for path in &self.paths {
+            let _ = fs::remove_file(path);
+        }
     }
 }
 
@@ -475,11 +530,18 @@ impl Installer {
             workdir: None,
             command_failed: false,
             _lock: None,
-            _cleanup: CleanupKeys,
+            _cleanup: CleanupKeys::default(),
         })
     }
 
     fn run(&mut self) -> Result<()> {
+        if unsafe { libc::geteuid() } != 0 {
+            bail!("need root; run with sudo");
+        }
+        // Serialize before preflight/validation side effects (zram, proxy,
+        // cached age keys). CleanupKeys only tracks files this instance wrote.
+        self.take_lock()?;
+
         self.step_start("preflight", "Preflight checks")?;
         self.preflight()?;
         self.step_done("preflight")?;
@@ -489,7 +551,6 @@ impl Installer {
         self.step_done("validate")?;
 
         self.step_start("prepare", "Prepare configuration")?;
-        self.take_lock()?;
         let workdir = self.make_workdir()?;
         self.ui
             .log(&format!("workdir (tmpfs): {}", workdir.display()))?;
@@ -568,6 +629,9 @@ impl Installer {
                 "--yes-wipe-all-disks".into(),
             ],
         )?;
+        // disko 只在格式化/打开 LUKS 时需要 keyfile；完成后立即删除，
+        // 不再保留到 nixos-install/chpasswd/export 全程。
+        let _ = fs::remove_file(LUKS_KEYFILE);
         self.step_done("disko")?;
 
         self.step_start("target", "Copy config to target")?;
@@ -675,7 +739,6 @@ impl Installer {
         }
         self.step_done("cleanup")?;
 
-        self.ui.done(true, "")?;
         self.ui.log(&format!(
             "installation complete: hostname={}, LUKS={}, mesh={}",
             self.answers.hostname, self.answers.encrypt, self.answers.mesh
@@ -694,6 +757,8 @@ impl Installer {
                 self.answers.mesh_ipv4
             ))?;
         }
+        // `done` is the terminal protocol event; keep all logs before it.
+        self.ui.done(true, "")?;
         Ok(())
     }
 
@@ -760,6 +825,7 @@ impl Installer {
             "curl",
             "lsblk",
             "findmnt",
+            "mountpoint",
             "jq",
             "nixos-facter",
             "disko",
@@ -796,9 +862,10 @@ impl Installer {
     }
 
     /// live ISO 的 nix 是 daemon 模式：固定输出下载（被墙的 FOD 等）发生在
-    /// nix-daemon 的环境里，客户端的 https_proxy 传不进去。把代理写进 systemd
-    /// manager 环境并重启 nix-daemon，fetchurl 的 impureEnvVars 才拿得到。
-    /// 单用户模式（无 daemon）直接继承客户端环境，无需处理。
+    /// nix-daemon 的环境里，客户端的 https_proxy 传不进去。把代理写入 0600
+    /// 的 systemd drop-in 并重启 nix-daemon，fetchurl 的 impureEnvVars 才拿得到。
+    /// 不经 argv/systemctl set-environment，避免带认证代理的凭据进入日志、JSONL
+    /// 或 /proc/<pid>/cmdline。单用户模式直接继承客户端环境，无需处理。
     fn inherit_proxy_to_nix_daemon(&mut self) -> Result<()> {
         let https = std::env::var("https_proxy").unwrap_or_default();
         if https.is_empty() {
@@ -813,17 +880,42 @@ impl Installer {
             return Ok(());
         }
         let http = std::env::var("http_proxy").unwrap_or_else(|_| https.clone());
-        let mut args = vec![
-            "set-environment".to_string(),
-            format!("http_proxy={http}"),
-            format!("https_proxy={https}"),
-            format!("HTTP_PROXY={http}"),
-            format!("HTTPS_PROXY={https}"),
-        ];
-        if let Ok(no_proxy) = std::env::var("no_proxy") {
-            args.push(format!("no_proxy={no_proxy}"));
+        let dropin_dir = Path::new("/run/systemd/system/nix-daemon.service.d");
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o755)
+            .create(dropin_dir)?;
+        let dropin = dropin_dir.join("10-installer-proxy.conf");
+        let mut content = String::from("[Service]\n");
+        for (name, value) in [
+            ("http_proxy", http.as_str()),
+            ("https_proxy", https.as_str()),
+            ("HTTP_PROXY", http.as_str()),
+            ("HTTPS_PROXY", https.as_str()),
+        ] {
+            content.push_str(&format!(
+                "Environment=\"{name}={}\"\n",
+                systemd_env_escape(value)
+            ));
         }
-        self.run_cmd("systemctl", &args)?;
+        if let Ok(no_proxy) = std::env::var("no_proxy") {
+            content.push_str(&format!(
+                "Environment=\"no_proxy={}\"\n",
+                systemd_env_escape(&no_proxy)
+            ));
+        }
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&dropin)?;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        file.write_all(content.as_bytes())?;
+        self.ui.log(
+            "configuring nix-daemon proxy via /run systemd drop-in (credentials not logged)",
+        )?;
+        self.run_cmd("systemctl", &["daemon-reload".into()])?;
         self.run_cmd(
             "systemctl",
             &["restart".into(), "nix-daemon.service".into()],
@@ -979,8 +1071,7 @@ impl Installer {
                             .ui
                             .log(&format!("flake input ready: {label} ({done}/{count})"));
                     } else {
-                        self.ui
-                            .warn(&format!("prefetch {label} failed: {detail}"));
+                        self.ui.warn(&format!("prefetch {label} failed: {detail}"));
                         let _ = self.ui.log(&format!(
                             "warning: prefetch {label} failed: {detail}; eval will fetch it"
                         ));
@@ -1142,9 +1233,10 @@ impl Installer {
             .recursive(true)
             .mode(0o700)
             .create(RUN_DIR)?;
-        fs::set_permissions(RUN_DIR, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+        fs::set_permissions(RUN_DIR, PermissionsExt::from_mode(0o700))?;
+        self._cleanup.track(dest);
         fs::copy(source, dest)?;
-        fs::set_permissions(dest, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+        fs::set_permissions(dest, PermissionsExt::from_mode(0o600))?;
         self.ui.log(&format!(
             "{label} verified (pub {pubkey}); cached in {dest}"
         ))?;
@@ -1261,13 +1353,20 @@ impl Installer {
         if !self.answers.encrypt {
             return Ok(());
         }
-        fs::create_dir_all(RUN_DIR)?;
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(RUN_DIR)?;
+        fs::set_permissions(RUN_DIR, PermissionsExt::from_mode(0o700))?;
+        self._cleanup.track(LUKS_KEYFILE);
         let mut file = OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
             .mode(0o600)
             .open(LUKS_KEYFILE)?;
+        // mode() only applies at creation; enforce 0600 for a pre-existing file.
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
         file.write_all(self.passwords.luks.as_bytes())?;
         Ok(())
     }
@@ -1471,9 +1570,11 @@ impl Installer {
         if let Some(mut stdin) = child.stdin.take() {
             stdin.write_all(input)?;
         }
+        let step = self.ui.current_step.clone();
         let Ui { out, log, .. } = &mut self.ui;
         if self.answers.progress {
-            stream_to_log(&mut reader, log)?;
+            let mut relay = Relay::new(step);
+            relay.stream(&mut reader, out, log)?;
         } else {
             stream_raw(&mut reader, out, log)?;
         }
@@ -1545,13 +1646,31 @@ struct Ui {
     log: BufWriter<File>,
 }
 
+fn systemd_env_escape(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+}
+
+/// Open the installer log with private permissions and without following
+/// symlinks (the default path is under /tmp).
+fn open_log_file(path: &Path) -> io::Result<File> {
+    let file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)?;
+    file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    Ok(file)
+}
+
 impl Ui {
     fn new(progress: bool, log_path: &Path) -> Result<Self> {
-        let log = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(log_path)
-            .with_context(|| format!("open log {}", log_path.display()))?;
+        let log =
+            open_log_file(log_path).with_context(|| format!("open log {}", log_path.display()))?;
         Ok(Self {
             progress,
             current_step: String::new(),
@@ -1573,8 +1692,16 @@ impl Ui {
         Ok(())
     }
 
-    fn warn(&self, msg: &str) {
-        eprintln!("warning: {msg}");
+    fn warn(&mut self, msg: &str) {
+        let line = format!("[{}] warning: {msg}", timestamp());
+        let _ = writeln!(self.log, "{line}");
+        let _ = self.log.flush();
+        if self.progress {
+            let _ = writeln!(self.out, "{}", json!({"type": "log", "line": line}));
+            let _ = self.out.flush();
+        } else {
+            eprintln!("warning: {msg}");
+        }
     }
 
     fn append_log(&mut self, text: &str) -> Result<()> {
@@ -1664,18 +1791,6 @@ fn stream_raw<R: Read, O: Write, L: Write>(reader: &mut R, out: &mut O, log: &mu
         out.write_all(&buf[..n])?;
         log.write_all(&buf[..n])?;
         out.flush()?;
-        log.flush()?;
-    }
-}
-
-fn stream_to_log<R: Read, L: Write>(reader: &mut R, log: &mut L) -> Result<()> {
-    let mut buf = [0u8; 8192];
-    loop {
-        let n = reader.read(&mut buf)?;
-        if n == 0 {
-            return Ok(());
-        }
-        log.write_all(&buf[..n])?;
         log.flush()?;
     }
 }
@@ -1884,11 +1999,9 @@ fn flake_input_refs(lock: &str) -> Vec<(String, String)> {
         let hash = percent_encode(nar);
         let r = match l["type"].as_str().unwrap_or("") {
             "github" => {
-                let (Some(owner), Some(repo), Some(rev)) = (
-                    l["owner"].as_str(),
-                    l["repo"].as_str(),
-                    l["rev"].as_str(),
-                ) else {
+                let (Some(owner), Some(repo), Some(rev)) =
+                    (l["owner"].as_str(), l["repo"].as_str(), l["rev"].as_str())
+                else {
                     continue;
                 };
                 format!("github:{owner}/{repo}/{rev}?narHash={hash}")
@@ -2031,6 +2144,21 @@ mod tests {
     }
 
     #[test]
+    fn nix_string_escapes_special_literals() {
+        assert_eq!(nix_string("plain"), "plain");
+        assert_eq!(nix_string("a\"b\\c${d}\n"), "a\\\"b\\\\c\\${d}\\n");
+    }
+
+    #[test]
+    fn password_validation_rejects_empty_and_line_breaks() {
+        assert!(validate_password("pw", "ok123").is_ok());
+        assert!(validate_password("pw", "").is_err());
+        assert!(validate_password("pw", "a\nb").is_err());
+        assert!(validate_password("pw", "a\rb").is_err());
+        assert!(validate_password("pw", "a\0b").is_err());
+    }
+
+    #[test]
     fn field_defaults_like_jq() {
         let config = json!({"disk": false, "hostname": null, "meshIpv4": "10.0.0.2/24"});
         assert_eq!(field(&config, "disk"), None);
@@ -2106,11 +2234,7 @@ mod tests {
         symlink(&ventoy_real, class.join("dm-0")).unwrap();
         symlink(&target_real, class.join("dm-1")).unwrap();
         symlink("../../../sda1", ventoy_real.join("slaves/sda1")).unwrap();
-        symlink(
-            "../../../nvme0n1p2",
-            target_real.join("slaves/nvme0n1p2"),
-        )
-        .unwrap();
+        symlink("../../../nvme0n1p2", target_real.join("slaves/nvme0n1p2")).unwrap();
 
         assert!(block_dev_usb_backed("sda1", &class, 0));
         assert!(block_dev_usb_backed("dm-0", &class, 0));
@@ -2141,7 +2265,9 @@ mod tests {
         ];
         let mut last = 0;
         for url in order {
-            let pos = line.find(url).unwrap_or_else(|| panic!("{url} missing: {cfg}"));
+            let pos = line
+                .find(url)
+                .unwrap_or_else(|| panic!("{url} missing: {cfg}"));
             assert!(pos >= last, "{url} out of order: {line}");
             last = pos;
         }

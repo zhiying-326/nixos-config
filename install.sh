@@ -34,7 +34,7 @@ Usage: curl -fsSL https://zhiying-326.github.io/nix | sudo bash [-s -- FLAGS]
   (no flag)      Loom ratatui frontend (the only interactive frontend)
   --loom         no-op: kept for compatibility with old commands
   --config FILE  unattended install (see installer/example-config.json)
-  --dry-run      with --config: evaluate only, no disk changes.
+  --dry-run      with --config: evaluate only, no target disk changes.
                  In Loom press 'd' on the confirm screen instead.
   -h, --help     show this help
 The legacy gum TUI (--gum) has been removed.
@@ -74,14 +74,37 @@ EOF
   [ -d /sys/firmware/efi ] || die "UEFI only; select UEFI boot for the live ISO"
   command -v curl >/dev/null 2>&1 || die "curl missing in the live environment"
 
+  # 规范化代理别名/大小写（与 loom backend_cmd::normalize_proxy_env 一致），
+  # 确保后面的 curl/git/nix 也能用 INSTALLER_PROXY 或 HTTP(S)_PROXY。
+  if [ -n "${INSTALLER_PROXY:-}" ]; then
+    http_proxy="$INSTALLER_PROXY"
+    https_proxy="$INSTALLER_PROXY"
+  fi
+  _http="${http_proxy:-${HTTP_PROXY:-}}"
+  _https="${https_proxy:-${HTTPS_PROXY:-${_http:-}}}"
+  if [ -n "$_https" ]; then
+    _http="${_http:-$_https}"
+    export http_proxy="$_http" HTTP_PROXY="$_http" https_proxy="$_https" HTTPS_PROXY="$_https"
+  fi
+
   # 防止在已安装系统上误运行：live ISO 的 / 是 overlay/squashfs/iso9660。
   fstype=$(findmnt -nro FSTYPE /)
   case "$fstype" in
     overlay | squashfs | iso9660 | tmpfs | ramfs) ;;
-    *) die "/ is $fstype, not a live environment; boot the official NixOS live ISO" ;;
+    *)
+      if [ "${INSTALLER_ALLOW_INSTALLED:-}" = 1 ]; then
+        printf 'warning: / is %s; INSTALLER_ALLOW_INSTALLED=1 override (testing/dry-run only)\n' "$fstype" >&2
+      else
+        die "/ is $fstype, not a live environment; boot the official NixOS live ISO"
+      fi
+      ;;
   esac
 
-  if mountpoint -q /mnt; then
+  dry_run_arg=0
+  for a in "$@"; do
+    [ "$a" = "--dry-run" ] && dry_run_arg=1
+  done
+  if [ "$dry_run_arg" = 0 ] && mountpoint -q /mnt; then
     die "/mnt is mounted; umount -R /mnt before running the installer"
   fi
 

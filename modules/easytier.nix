@@ -43,7 +43,9 @@
     };
   };
 
-  # age key 缺失时 secret 不会解密，服务安静跳过而不是报 failed。
+  # age key 缺失时 agenix activation 解密会失败（不会静默跳过）；
+  # ConditionPathExists 只保证 key 缺失现场下服务本身不进入 failed。
+  # 正常安装器会强制校验并复制 mesh key，丢失后先恢复 key 再 switch。
   systemd.services.easytier-main = {
     unitConfig.ConditionPathExists = config.age.secrets.easytier-network.path;
     # 重新加密 secret 后自动重启

@@ -1,7 +1,8 @@
 # 真机安装步骤
 
 > **警告**：以下操作会清空目标盘（本机 `wujie` 为 1T YMTC PC300，NixOS 与
-> `/home` 都在上面；模板新布局 ESP 4 GiB，当前旧装为 1 GiB，重装后生效）。另一块 2.05T Topmore Aquarius 当前未使用，
+> `/home` 都在上面；已按新布局重装：ESP 4 GiB + `@cache`/`@tmp`/`@swap`/
+> `@libvirt` 子卷与 8 GiB 应急 swapfile）。另一块 2.05T Topmore Aquarius 当前未使用，
 > 但重装前仍请按实际 `lsblk` 确认目标盘。设备编号在不同启动环境会互换，
 > **不要按 `nvme0n1`/`nvme1n1` 写死**，安装器用 by-id 选盘。
 > 执行前先备份当前 NixOS 上的数据：`/home/wzy` 个人文件、git 推送 SSH 私钥

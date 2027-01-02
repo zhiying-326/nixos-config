@@ -8,6 +8,8 @@ let
   };
 
   # 互为 peer：每台主机接受其余主机的 key，自己不在自己的列表里。
+  # 新机器必须先在 keys 加自己的公钥，并由已有/新主机在 peers 中互相列出；
+  # 未登记的新主机 authorized_keys 为空，mesh 放行 SSH 后也无法登录。
   peers = {
     wujie = [ "t14" ];
   };

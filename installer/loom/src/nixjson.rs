@@ -551,7 +551,10 @@ mod tests {
             "@nix {\"action\":\"stop\",\"id\":43}\n",
         );
         let (events, log) = run(fixture);
-        assert!(log.contains("unpacking 'github:nix-community/home-manager"), "{log}");
+        assert!(
+            log.contains("unpacking 'github:nix-community/home-manager"),
+            "{log}"
+        );
         let starts: Vec<&Value> = events
             .iter()
             .filter(|e| e["type"] == "activity" && e["state"] == "start")

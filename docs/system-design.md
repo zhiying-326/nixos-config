@@ -65,8 +65,7 @@
   真正耗尽才杀进程；journal 里看 `systemd-oomd`。
 - 桌面层启用 `ananicy-cpp`（`cachyos-ananicy-rules`）配合 `scx_lavd` 做进程
   优先级；与 gamemode 会抢 nice，如遇微卡顿先关 ananicy。
-- 其他取舍：journald 50M（本机 500M 兜底异常服务日志）、
-  `DefaultTimeoutStopSec=10s`（psd unsync / qbittorrent 退出同步需要更久）；
+- 其他取舍：journald 500M（限制异常服务刷爆独立 `/var/log` 子卷）；
   启用 smartd（只写 journal）与 coredump → journal（受 500M 上限约束）。
 - Chromium 减盘写：profile（`~/.config/chromium`）由 `services.psd`
   （profile-sync-daemon + fuse-overlayfs）放进 `/run/user` tmpfs，每小时及
@@ -92,9 +91,9 @@
 - facter 的 DHCP 生成已关闭（`hardware.facter.detected.dhcp.enable=false`）：
   它按安装时网卡名 `wlp3s0`/`enp2s0` 生成配置，而 PCI 总线号会让 WiFi 在
   `wlp2s0`/`wlp3s0` 间变化；DHCP 统一交给 NetworkManager。
-- WiFi 接口保留系统默认 predictable name（可能随 PCI 枚举在 `wlp2s0`/
-  `wlp3s0` 间变化，不强制重命名）；关键是 NetworkManager 连接不绑定
-  `connection.interface-name`（清空即对所有 Wi-Fi 通用）。mihomo TUN
+- WiFi 接口通过 `systemd.network.links."10-wlan0"` 按 `Type=wlan` 固定命名为
+  `wlan0`（见 `modules/system.nix`），不受 PCI 枚举顺序影响；NetworkManager
+  连接也不应绑定 `connection.interface-name`。mihomo TUN
   auto-detect-interface 会自动跟随接口名变化。
 - EasyTier：`easytier0`，TCP/UDP 11010，公共中继只用于发现/打洞；网络名和
   密码在 agenix secret 中（新网络 `wzy-home`）。NAS 静态地址 `10.0.0.1/24`，
@@ -152,9 +151,11 @@ git 历史（提交 `38f84ea` 之前）恢复：
   （所有主机）；mesh `/var/lib/age/mesh-keys.txt` 只解 mihomo/EasyTier
   （仅 mesh 主机，由 `modules/mesh-secrets.nix` 追加 identityPaths）。
   两把 key 都必须在根子卷上（initrd 阶段 activation 可读，不依赖 `/home`）。
-- 服务级密钥缺失时（例如 mesh 主机还没恢复 mesh key），mihomo 与 EasyTier
-  都通过 `ConditionPathExists` 安静跳过，不会把 systemd 单元标成 failed；
-  GitHub token 缺失只影响 nix 的 API 限流，`!include` 会跳过空文件。
+- 密钥缺失时 agenix activation 会解密失败（`age` 非零退出），不会静默跳过；
+  `mihomo`/`easytier` 的 `ConditionPathExists` 只保证服务本身不进入 failed。
+  正常安装器会强制复制 base/mesh 两把 key；key 丢失后必须先恢复 key 再 switch。
+  GitHub token 缺失时 `!include` 可跳过，但这同样不阻止 agenix activation
+  对 `github-token.age` 的失败。
 - AI key 不入仓库：pi 用 `!secret-tool lookup provider <name>` 从
   gnome-keyring 动态读取（claude-code 已移除）；统一用 `secret-tool` 管理。
 

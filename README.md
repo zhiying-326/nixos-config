@@ -40,6 +40,8 @@ mesh age key / EasyTier 静态 IPv4 → 密码 → 汇总确认。安装器会�
 `hardware-report.json`），安装 `#<hostname>`，并把 repo 复制到目标
 `/home/wzy/nixos-config`（`INSTALLER_EXPORT_HOME=0` 可关闭）。生成的 host 默认
 把 `NH_FLAKE` 指向 `~/nixos-config#<hostname>`，首启后直接在该目录 `nh os switch`。
+新 host 的 SSH `authorized_keys` 默认为空（防火墙也只经 EasyTier mesh 放行），
+需在 `modules/ssh-keys.nix` 的 `keys`/`peers` 中登记后再 `nh os switch`。
 
 所有主机都需要 U 盘上的 **base age key**（解密 GitHub token）：只读挂载到
 `/tmp/usb`（不要挂 `/mnt`），在 TUI 的 “base age key” 填 `/tmp/usb/keys.txt`。
@@ -49,7 +51,8 @@ mihomo/EasyTier secrets。完整步骤和公钥校验命令见
 「在 live ISO 里使用 U 盘上的 age key」一节。
 
 - **只评估不写盘**：在 Loom 汇总屏按 `d`。CLI 的 `--dry-run` 只在
-  `--config` 无人值守模式下有效；裸 `install.sh --dry-run` 会被明确拒绝。
+  `--config` 无人值守模式下有效（不修改目标盘；facter 报告、缓存的 age key
+  与日志仍会写到 `/run`、`/tmp` 临时文件）；裸 `install.sh --dry-run` 会被明确拒绝。
 - **无人值守**（config 不含密码，密码只经环境变量）：
 
   ```bash
@@ -204,7 +207,7 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 
 ## 安装器（Loom）
 
-Loom（Rust/ratatui，当前 0.7.5）是唯一的交互安装前端，前后端是同一个静态二进制
+Loom（Rust/ratatui，当前 0.8.5）是唯一的交互安装前端，前后端是同一个静态二进制
 （`installer/bin/loom`，`./installer/update-loom.sh` 重建，CI 逐字节校验）：
 
 - live ISO 里 `curl -fsSL https://zhiying-326.github.io/nix | sudo bash`；
@@ -241,8 +244,9 @@ Loom（Rust/ratatui，当前 0.7.5）是唯一的交互安装前端，前后端�
 ## 真机
 
 `wujie`（MECHREVO 无界 14，Ryzen 7 8845HS）：NixOS 装在 YMTC PC300 1TB
-（LUKS2 + btrfs；模板新布局 ESP 4 GiB，当前旧装仍为 1 GiB，重装后按新模板
-生成），EasyTier mesh 静态地址 `10.0.0.2/24`（NAS 为 `10.0.0.1/24`）；默认内核
+（LUKS2 + btrfs；已按新布局重装：ESP 4 GiB + `@cache`/`@tmp`/`@swap`/
+`@libvirt` 子卷与 8 GiB 应急 swapfile），EasyTier mesh 静态地址
+`10.0.0.2/24`（NAS 为 `10.0.0.1/24`）；默认内核
 CachyOS BORE + zen4，Limine generation 子菜单可切 LTS。硬件支持明细与验证
 记录见 [docs/user-environment.md](docs/user-environment.md)。
 

@@ -2,7 +2,7 @@
 
 > 状态：v1 已实现（`install.sh` + `installer/` + `hosts/0_template/`）；VM 端到端
 > （Rust `loom --config`，desktop + LUKS）与真机端到端（2026-12 wujie14 重装，
-> mesh=true）均已跑通。当前 Loom **0.7.4**，后端协议 **v1.5**。
+> mesh=true）均已跑通。当前 Loom **0.8.5**，后端协议 **v1.5**。
 > 日期：2026-11-28；2026-12-02 后端迁移到 Rust（v0.5.0）；2026-12-03→06 0.6.x
 > 真机调试轮（见 §15 末条）
 > 目标：为这份 flake 提供一个类似发行版安装器的交互式安装体验
@@ -522,7 +522,7 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 - 不写入 `/tmp` 明文文件；如必须写临时文件，使用 `/run` tmpfs 0600 并立即清理；
 - 安装日志中不能出现密码。
 
-### 9.4 查询子命令（前端协议 v1.1 起，现行 v1.4）
+### 9.4 查询子命令（前端协议 v1.1 起，现行 v1.5）
 
 `installer/bin/loom` 在 TUI 之外的模式里短路分发查询子命令（不安装、
 不需 root/live 环境）；stdout 纯 JSON，警告走 stderr，检查失败不改退出码
@@ -533,7 +533,7 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 | `list-disks --json` | `[{path,size,model,serial,tran}]` | 复用 `list_disks`（排除 live 启动盘，by-id/by-path 稳定路径）；`tran` 是接口（nvme/sata/usb/...），可为 `""` |
 | `validate --config FILE` | `{ok, errors:[{field,msg}]}` | 复用安装期校验器，一次收集多个字段错误 |
 | `preflight --json [--profile P]` | `{checks:[{id,label,ok,detail,fatal}]}` | 查询版 preflight：镜像安装期判断，但只报告、绝不 die；`--profile` 仅保留 CLI 兼容 |
-| `plan --config FILE [--dry-run] --json` | `{protocol:"1.4", steps:[{id,label,weight}], phases:{fetch,build}}` | v1.4：步骤顺序/标签/权重与 fetch/build 阶段权重由后端下发；前端校验协议 major，旧后端无 `plan` 时回退内置清单 |
+| `plan --config FILE [--dry-run] --json` | `{protocol:"1.5", steps:[{id,label,weight}], phases:{fetch,build}}` | v1.4+：步骤顺序/标签/权重与 fetch/build 阶段权重由后端下发；前端校验协议 major，旧后端无 `plan` 时回退内置清单 |
 
 `preflight` 固定输出 8 项：`root` / `arch` / `uefi` / `live` /
 `mnt` / `network` / `memory` / `tools`（desktop/headless 相同；claude-code
@@ -544,7 +544,8 @@ install -m 600 -o root -g root "$KEY_PATH" /mnt/var/lib/age/keys.txt
 安装路径的 `preflight()` 与安装行为不受影响。
 
 `--dry-run --progress` 以 JSONL 步骤事件跑 preflight → 清盘前 eval + disko
-dry-run，不产生任何磁盘修改（仍需 root/live 环境）。
+dry-run，不修改目标盘（仍需 root/live 环境；facter 报告、缓存的 age key 与
+日志会写到 `/run`、`/tmp` 临时文件）。
 
 ### 9.5 安装进度事件与实时输出（协议 v1.3 起，现行 v1.5）
 
@@ -610,7 +611,7 @@ argv、子进程环境（读入后立即移除）或流式输出。回归测试�
 4. 目标盘选择，确认 live 盘不会被选中
 5. 目标盘带 NTFS/ESP 时的警告
 6. 错误 age key（安装前应拒绝）
-7. `--dry-run` 不产生任何磁盘修改
+7. `--dry-run` 不修改目标盘（仅 `/run`、`/tmp` 临时文件）
 8. 安装中断/失败后的日志和恢复
 9. 安装完成首次启动：mihomo / EasyTier 状态
 10. `curl | sudo bash` 下 TUI 的 stdin/TTY 行为
