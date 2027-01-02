@@ -712,7 +712,7 @@ fn preflight_checks() -> Vec<Value> {
             false,
             false,
             &format!(
-                "RAM < 8 GiB ({kib} KiB): a real install auto-sets-up zram swap + a larger /nix/.rw-store (dry-run skips)"
+                "RAM < 8 GiB ({kib} KiB): a real install sets up zram swap + a larger /nix/.rw-store (always on since 0.8.0; dry-run skips)"
             ),
         )),
         Some(kib) => checks.push(check(
@@ -720,7 +720,10 @@ fn preflight_checks() -> Vec<Value> {
             "RAM >= 8 GiB",
             true,
             false,
-            &format!("{} GiB RAM", kib / 1024 / 1024),
+            &format!(
+                "{} GiB RAM; a real install still sets up zram swap + a larger /nix/.rw-store (local builds can OOM 8 GiB+)",
+                kib / 1024 / 1024
+            ),
         )),
         None => checks.push(check(
             "memory",

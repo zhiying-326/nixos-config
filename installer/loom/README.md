@@ -112,8 +112,11 @@ live ISO 上最简入口：
 curl -fsSL https://zhiying-326.github.io/nix | sudo bash
 ```
 
-低内存 live 环境（RAM < 8 GiB）自 0.6.6 起真实安装时自动建 zram swap +
-remount `/nix/.rw-store` 到 10G（dry-run 不做）；自动缓解失败仅警告。
+内存缓解自 0.8.0 起**无条件生效**（旧版只在 RAM < 8 GiB 时触发）：真实安装时
+自动建 8G zstd zram swap + remount `/nix/.rw-store` 到 10G（已有 swap 跳过，
+dry-run 不做，失败仅警告）。动机：2026-12 真机装 `wujie`（≥ 8 GiB 内存）时
+本地并行编译 592 个 derivation（含 C++ 的 xdg-desktop-portal-umbriel、glibc 2.44、
+打补丁的内核源码）被 OOM kill（137）。
 
 控制台字体：install.sh 与 **Loom 自身**都会在真实 VT 上尝试 `setfont` 加载
 backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆盖
@@ -216,6 +219,14 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       新节点从 .3 起）；`reserved_owner` 改为只比较 `10.0.0.0/24` 内末段
 - [x] **0.7.9**：问卷默认 hostname 从 `t14` 改为 `wujie`（当前唯一真机；
       仍可手动修改）
+- [x] **0.8.0**（2026-12-30）：2026-12 `wujie` 真机装失败（nix 被 OOM kill，
+      退出码 137）后的两个修复：(a) 内存缓解去掉 `RAM < 8 GiB` 门槛，真实安装
+      无条件建 8G zstd zram swap + 把 `/nix/.rw-store` 扩到 10G（旧门槛在
+      ≥ 8 GiB 主机上跳过，592 个本地并行构建把内存打满）；(b) 失败日志拷 U 盘
+      修复：Ventoy exfat 分区是 `/dev/mapper/VentoyPart`（dm-linear 套在 sda1），
+      旧 `usb_backed()` 只查 dm 设备自己的 sysfs 路径永远不含 `/usb`，已挂载的
+      `/tmp/usb` 被过滤掉而报 “no USB mount found”；现沿
+      `/sys/class/block/dm-N/slaves` 递归追到底层设备（单测覆盖）
 
 ## 开发 / 验证
 

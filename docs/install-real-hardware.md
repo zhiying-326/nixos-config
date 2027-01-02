@@ -139,16 +139,35 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 `/var/lib/age/{keys,mesh-keys}.txt`（0600 root）；即使源 U 盘中途拔掉也不会
 影响安装。mesh + 不启用 LUKS 会警告（key 将明文落盘）。
 
-**低内存（≲8 GiB）会 OOM**：minimal ISO 的可写 store 是 ~50%RAM 的 tmpfs 且无 swap。
-自 0.6.6 起安装器在真实安装时**自动缓解**：检测到 RAM < 8 GiB 就建 8G zstd zram
-swap（已有 swap 则跳过）并把 `/nix/.rw-store` remount 到 10G，失败仅警告不阻断；
-dry-run 不做（只提示）。自动缓解失败或想手动控制时，等价命令：
+**内存不足会 OOM**：minimal ISO 的可写 store 是 ~50%RAM 的 tmpfs 且无 swap，
+而 nix 默认按核数并行构建。自 0.8.0 起安装器在真实安装时**无条件缓解**（不再只
+看 RAM < 8 GiB）：建 8G zstd zram swap（已有 swap 则跳过）并把 `/nix/.rw-store`
+remount 到 10G，失败仅警告不阻断；dry-run 不做（只提示）。
+
+> 2026-12 真机装 `wujie` 的教训：主机 ≥ 8 GiB 内存，旧版 `RAM < 8 GiB` 门槛未触发，
+> `nixos-install` 在本地并行编译 592 个 derivation（含 C++ 项目
+> `xdg-desktop-portal-umbriel`、glibc 2.44、两份打补丁的内核源码、tlp、mpv 等）
+> 时被 OOM kill（退出码 137），日志停在 `Running phase: patchPhase`。
+> 失败日志也没自动拷到 U 盘：Ventoy 的 exfat 数据分区是 `/dev/mapper/VentoyPart`
+> （dm-linear 套在 sda1 上），旧版只看 dm 设备的 sysfs 路径（永远不含 `/usb`）；
+> 0.8.0 起 `usb_backed()` 会沿 `/sys/class/block/dm-N/slaves` 追到底层设备。
+
+想手动控制或自动缓解失败时的等价命令：
 
 ```bash
 modprobe zram
 zramctl /dev/zram0 --algorithm zstd --size 8G
 mkswap /dev/zram0 && swapon /dev/zram0
 mount -o remount,size=10G /nix/.rw-store
+```
+
+重跑（已格式化的目标盘无需再 disko）时还可以进一步降低内存峰值：
+
+```bash
+mkdir -p /mnt/var/tmp
+NIX_CONFIG=$'max-jobs = 1\ncores = 2' TMPDIR=/mnt/var/tmp \
+  nixos-install --flake /mnt/etc/nixos#<hostname> --no-root-passwd \
+  --log-format internal-json -v --no-channel-copy
 ```
 
 装的是 `<hostname>` 主机，安装期配置在目标盘 `/etc/nixos/hosts/<hostname>`；生成目录里

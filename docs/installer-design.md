@@ -1109,3 +1109,31 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
 - 回归：cargo test 67（新增 mesh 约定 4 个单测：默认值/占用归属/提示文案/
   新节点默认值空闲）；clippy 干净；`ci-eval.sh` 8 组合全通过；`loom-static`
   重建并提交 `installer/bin/loom`。
+
+### 0.8.0（2026-12-30）：内存缓解无条件化 + Ventoy dm 设备的 U 盘识别
+
+- 背景：2026-12 真机重装 `wujie`（≥ 8 GiB 内存）失败，`nixos-install` 报
+  `error: nixos-install failed (exit status: 137)`，日志停在 `patchPhase`
+  附近。137 = SIGKILL：live ISO 根与 `/nix/.rw-store` 是 tmpfs、无 swap，
+  nix 默认按核数并行构建，本地要编 592 个 derivation（C++ 的
+  `xdg-desktop-portal-umbriel`、glibc 2.44、两份 `linux-src-patched`、tlp、
+  mpv、7 个 vimplugin…），峰值内存被 OOM killer 截杀；同时 0.6.6 的
+  `RAM < 8 GiB` 门槛让 ≥ 8 GiB 主机完全跳过缓解。USTC 镜像 429 限流 164 次
+  导致 substituter 拉取慢，进一步放大了本地编译的比例（但 429 不是失败原因）。
+- 实现（a）：`install_cmd.rs` 的 `setup_low_memory` 更名为
+  `setup_live_memory`，`preflight` 无条件调用（不再读 `read_mem_total_kib`
+  比较 8 GiB），日志改为打印实际 RAM；dry-run 仍只提示。`preflight --json`
+  的 memory 项文案同步（≥ 8 GiB 也提示会做缓解）。zram 8G zstd + 已有 swap
+  跳过 + `/nix/.rw-store` remount 10G 行为不变。
+- 实现（b）：日志救援 `usb_backed()` 沿 `/sys/class/block/<dev>/slaves`
+  递归（深度上限 4）追底层设备。动机：Ventoy 的 exfat 数据分区挂载源是
+  `/dev/mapper/VentoyPart`（dm-linear 套在 sda1 上），其自身 sysfs 路径为
+  `/sys/devices/virtual/block/dm-N`，不含 `/usb`，导致已挂载的 `/tmp/usb`
+  被过滤、报 “no USB mount found；log stays in the live environment only”。
+  本次日志是用户手动从 live 环境拷出来的。
+- 回归：`cargo test` 68（新增 `usb_backed_follows_dm_slaves`：用假 sysfs 树
+  验证 dm-0→sda1(USB) 为真、dm-1→nvme0n1p2 为假、缺失设备为假）；
+  README 路线图与 install-real-hardware.md 同步（含重跑时
+  `max-jobs=1 cores=2 TMPDIR=/mnt/var/tmp` 的降峰手段）。
+- 未包含（可选后续）：安装器按内存自动限制 `max-jobs`/`cores`、把构建临时
+  目录（`build-dir`/TMPDIR）指到 `/mnt`、USTC 429 时更快切镜像。

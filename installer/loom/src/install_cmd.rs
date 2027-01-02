@@ -749,16 +749,16 @@ impl Installer {
             require_cmd("age")?;
             require_cmd("age-keygen")?;
         }
-        if let Some(kib) = read_mem_total_kib()
-            && kib < 8 * 1024 * 1024
-        {
-            if self.answers.dry_run {
-                self.ui.warn(&format!(
-                    "RAM < 8 GiB ({kib} KiB): a real install would auto-set-up zram swap + a larger /nix/.rw-store (dry-run skips)"
-                ));
-            } else {
-                self.setup_low_memory(kib);
-            }
+        // Unconditional since 0.8.0: local parallel builds (glibc, patched kernel
+        // sources, C++ projects such as xdg-desktop-portal-umbriel) OOM the live
+        // ISO on 8 GiB+ hosts too — its writable store is a RAM-backed tmpfs with
+        // no swap. See docs/install-real-hardware.md.
+        if self.answers.dry_run {
+            self.ui.warn(
+                "a real install would auto-set-up zram swap + a larger /nix/.rw-store (dry-run skips)",
+            );
+        } else {
+            self.setup_live_memory();
         }
         let (net_ok, _) = network_check();
         if !net_ok {
@@ -808,15 +808,20 @@ impl Installer {
         Ok(())
     }
 
-    /// Low-memory live ISO mitigation (RAM < 8 GiB): the writable store is a
-    /// ~50%RAM tmpfs with no swap, so a desktop closure OOMs mid-install.
+    /// Live ISO memory mitigation (unconditional since 0.8.0): the writable
+    /// store is a ~50%RAM tmpfs with no swap, so a desktop closure OOMs
+    /// mid-install. The old `RAM < 8 GiB` gate missed the 2026-12 wujie real
+    /// install: a >= 8 GiB host got SIGKILL (exit 137) on nix while building
+    /// 592 local derivations in parallel, including the C++ project
+    /// xdg-desktop-portal-umbriel, glibc 2.44 and patched kernel sources.
     /// Automates the manual workaround from docs/install-real-hardware.md:
     /// zram swap (skipped when any swap is already active) + grow
     /// /nix/.rw-store to 10G. Best-effort: failures only warn, matching the
     /// non-fatal severity of the preflight memory check itself.
-    fn setup_low_memory(&mut self, kib: u64) {
-        self.ui.warn(&format!(
-            "RAM < 8 GiB ({kib} KiB): setting up zram swap + a larger /nix/.rw-store"
+    fn setup_live_memory(&mut self) {
+        let gib = read_mem_total_kib().unwrap_or(0) / 1024 / 1024;
+        let _ = self.ui.log(&format!(
+            "setting up zram swap + a larger /nix/.rw-store ({gib} GiB RAM)"
         ));
         let swap_active = run_stdout("swapon", &["--show=NAME", "--noheadings"])
             .map(|s| !s.trim().is_empty())
@@ -1626,7 +1631,12 @@ fn usb_mount_candidates(mounts: &str) -> Vec<UsbMount> {
 
 /// True when the mount source resolves to a block device whose sysfs path
 /// goes through a USB bus (works for partitions, whole disks and by-*
-/// symlinks alike; device-mapper/virtual devices have no /usb component).
+/// symlinks alike). Device-mapper devices are resolved through their
+/// `slaves`: Ventoy exposes its exfat data partition as `VentoyPart`
+/// (`/dev/mapper/VentoyPart`, dm-linear over sda1), whose own sysfs path is
+/// `/sys/devices/virtual/block/dm-N` and never contains `/usb` — without
+/// this the 2026-12 wujie real install mounted at /tmp/usb was reported as
+/// "no USB mount found" and the rescue log stayed in the live env.
 fn usb_backed(source: &str) -> bool {
     let Ok(dev) = fs::canonicalize(source) else {
         return false;
@@ -1634,9 +1644,31 @@ fn usb_backed(source: &str) -> bool {
     let Some(name) = dev.file_name().and_then(|n| n.to_str()) else {
         return false;
     };
-    fs::canonicalize(Path::new("/sys/class/block").join(name))
-        .map(|p| p.to_string_lossy().contains("/usb"))
-        .unwrap_or(false)
+    block_dev_usb_backed(name, Path::new("/sys/class/block"), 0)
+}
+
+/// `depth` bounds the dm-slave walk (dm over dm is already unusual).
+fn block_dev_usb_backed(name: &str, sys_class_block: &Path, depth: usize) -> bool {
+    if depth > 4 {
+        return false;
+    }
+    let link = sys_class_block.join(name);
+    let Ok(path) = fs::canonicalize(&link) else {
+        return false;
+    };
+    if path.to_string_lossy().contains("/usb") {
+        return true;
+    }
+    let Ok(slaves) = fs::read_dir(link.join("slaves")) else {
+        return false;
+    };
+    slaves.flatten().any(|entry| {
+        entry
+            .file_name()
+            .to_str()
+            .map(|slave| block_dev_usb_backed(slave, sys_class_block, depth + 1))
+            .unwrap_or(false)
+    })
 }
 
 fn build_nix_config() -> String {
@@ -1819,5 +1851,46 @@ mod tests {
         assert!(got[0].read_only);
         assert!(!got[1].read_only);
         assert_eq!(got[0].source, "/dev/sda1");
+    }
+
+    #[test]
+    fn usb_backed_follows_dm_slaves() {
+        // Fake sysfs: Ventoy's /dev/mapper/VentoyPart is dm-N over a USB sda1,
+        // while the install target's dm-N sits on an NVMe disk (no /usb).
+        use std::os::unix::fs::symlink;
+        let root = std::env::temp_dir().join(format!("loom-sysfs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let class = root.join("class/block");
+        let usb_real = root.join("devices/pci0000:00/0000:00:14.0/usb1/1-2/block/sda/sda1");
+        let nvme_real =
+            root.join("devices/pci0000:00/0000:00:01.0/nvme/nvme0/block/nvme0n1/nvme0n1p2");
+        let ventoy_real = root.join("devices/virtual/block/dm-0");
+        let target_real = root.join("devices/virtual/block/dm-1");
+        for dir in [
+            &usb_real,
+            &nvme_real,
+            &class,
+            &ventoy_real.join("slaves"),
+            &target_real.join("slaves"),
+        ] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        symlink(&usb_real, class.join("sda1")).unwrap();
+        symlink(&nvme_real, class.join("nvme0n1p2")).unwrap();
+        symlink(&ventoy_real, class.join("dm-0")).unwrap();
+        symlink(&target_real, class.join("dm-1")).unwrap();
+        symlink("../../../sda1", ventoy_real.join("slaves/sda1")).unwrap();
+        symlink(
+            "../../../nvme0n1p2",
+            target_real.join("slaves/nvme0n1p2"),
+        )
+        .unwrap();
+
+        assert!(block_dev_usb_backed("sda1", &class, 0));
+        assert!(block_dev_usb_backed("dm-0", &class, 0));
+        assert!(!block_dev_usb_backed("nvme0n1p2", &class, 0));
+        assert!(!block_dev_usb_backed("dm-1", &class, 0));
+        assert!(!block_dev_usb_backed("missing", &class, 0));
+        let _ = fs::remove_dir_all(&root);
     }
 }
