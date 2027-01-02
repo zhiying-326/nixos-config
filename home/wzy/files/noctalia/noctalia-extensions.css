@@ -1,0 +1,4 @@
+/* App-scoped CSS of enabled community GTK extensions.
+ * 当前未启用 community templates；保留空片段以满足 gtk3.css/gtk4.css 的
+ * @import url("noctalia-extensions.css")，避免 GTK 应用启动时报错。
+ */
