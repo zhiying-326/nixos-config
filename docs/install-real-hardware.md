@@ -115,7 +115,7 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
    → hostname → base age key →（mesh）mesh age key / EasyTier IP →
    LUKS/wzy/root 密码 → 汇总 → 输入 `ERASE` 确认清盘。
    **hostname 同时也是 flake host 名**；安装器生成 `hosts/<hostname>/` 并安装
-   `#<hostname>`。当前仓库只有 `wujie`，重装本机填 `wujie`。
+   `#<hostname>`。当前仓库只有 `wujie`，重装本机填 `wujie`（Loom 默认值也是 `wujie`）。
 4. 后端自动：facter 报告 → **清盘前 eval** → disko 分区/LUKS/btrfs → 复制配置到
    `/mnt/etc/nixos` → 复制 age key(s) → `nixos-install` → `chpasswd` → umount。
 5. 重启，UEFI 启动菜单选 `Limine`，输 LUKS 密码，登录 `wzy`。

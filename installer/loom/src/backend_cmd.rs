@@ -143,7 +143,7 @@ fn read_config_object(path: &Path) -> Option<Value> {
 /// Mirrors backend.sh cmd_validate() (installer/lib/settings.sh semantics).
 fn validate_config(config: &Value) -> Result<Value> {
     let disk = jq_field(config, "disk");
-    let hostname = jq_field(config, "hostname").unwrap_or_else(|| "t14".to_string());
+    let hostname = jq_field(config, "hostname").unwrap_or_else(|| "wujie".to_string());
     let encrypt = match config.get("encrypt") {
         Some(value) => jq_string(value),
         None => "true".to_string(),

@@ -158,7 +158,7 @@ umount + reboot
 
 ### 5.3 主机与 mesh
 
-- hostname：默认 `t14`，允许修改；同时作为 flake host 名（生成
+- hostname：默认 `wujie`，允许修改；同时作为 flake host 名（生成
   `hosts/<hostname>/`，安装 `#<hostname>`）。首字符必须是字母（用于 attr 名）。
 - 是否安装 mesh：如果选择是，必须有 age key。
 - age key 路径：从 U 盘或临时挂载点选择；校验可读。
@@ -343,7 +343,7 @@ TUI 生成，例如：
   # profile.nix 静态导入 desktop/headless；这里只按是否安装 mesh 条件导入。
   imports = lib.optional true ../../profiles/mesh.nix;
 
-  networking.hostName = "t14";
+  networking.hostName = "wujie";
 
   installer = {
     disk = "/dev/disk/by-id/nvme-...";

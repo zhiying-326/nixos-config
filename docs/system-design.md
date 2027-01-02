@@ -95,7 +95,7 @@
   `connection.interface-name`（清空即对所有 Wi-Fi 通用）。mihomo TUN
   auto-detect-interface 会自动跟随接口名变化。
 - EasyTier：`easytier0`，TCP/UDP 11010，公共中继只用于发现/打洞；网络名和
-  密码在 agenix secret 中（新网络 `wujie-home`）。NAS 静态地址 `10.0.0.1/24`，
+  密码在 agenix secret 中（新网络 `wzy-home`）。NAS 静态地址 `10.0.0.1/24`，
   wujie 静态地址 `10.0.0.2/24`。
 - mihomo：TUN 模式，代理 `127.0.0.1:7890`，控制器 `127.0.0.1:9090`；
   `mihomo` 接口加入防火墙 trustedInterfaces。

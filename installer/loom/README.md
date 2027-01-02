@@ -214,6 +214,8 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       检查（root/arch/uefi/live/mnt/network/memory/tools），同步更新测试与文档
 - [x] **0.7.8**：EasyTier mesh 迁到新网段 `10.0.0.0/24`（nas=.1 / wujie=.2，
       新节点从 .3 起）；`reserved_owner` 改为只比较 `10.0.0.0/24` 内末段
+- [x] **0.7.9**：问卷默认 hostname 从 `t14` 改为 `wujie`（当前唯一真机；
+      仍可手动修改）
 
 ## 开发 / 验证
 
