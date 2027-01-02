@@ -23,11 +23,6 @@
   # 无需再从 /etc/nixos 手动切换；/etc/nixos 仅保留作安装期副本/兜底。
   home-manager.users.wzy.home.sessionVariables.NH_FLAKE =
     lib.mkForce "${config.users.users.wzy.home}/nixos-config#${config.networking.hostName}";
-  # 系统级也给一份（PAM / systemd 用户环境）：TTY 登录 shell 是 login shell，
-  # HM 生成的 .zshenv 只在非 login shell source hm-session-vars.sh，再加
-  # setopt no_global_rcs 跳过 /etc/zprofile，否则 `nh os switch` 会回退 /etc/nixos。
-  environment.sessionVariables.NH_FLAKE =
-    "${config.users.users.wzy.home}/nixos-config#${config.networking.hostName}";
 
   # 目标盘是 btrfs；每月校验数据完整性。
   services.btrfs.autoScrub.enable = true;

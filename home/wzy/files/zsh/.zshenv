@@ -16,3 +16,12 @@ export FNM_NODE_DIST_MIRROR="https://cdn.npmmirror.com/binaries/node"
 if command -v bat >/dev/null 2>&1 && command -v col >/dev/null 2>&1; then
   export MANPAGER="sh -c 'col -bx | bat -l man -p'"
 fi
+
+# 登录 shell（TTY / SSH login）兜底 NH_FLAKE：HM 生成的 .zshenv 只在非 login
+# 时 source hm-session-vars.sh（NH_FLAKE 在那里），而上面的 no_global_rcs
+# 又跳过了 /etc/zprofile，否则 TTY 里 `nh os switch` 会回退 /etc/nixos。
+# 不写系统级 environment.sessionVariables：其中的 `#` 会被 pam_env 当注释，
+# 导致每次登录报 Unterminated quoted string。
+if [[ -z "${NH_FLAKE-}" ]]; then
+  export NH_FLAKE="$HOME/nixos-config#${HOST}"
+fi

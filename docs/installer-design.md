@@ -1213,9 +1213,10 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
   （既没修 home 本身，组也留在 root）。
 - 修复：export 的 nixos-enter 改为
   `chown wzy:users /home/wzy && chown -R wzy:users /home/wzy/nixos-config`。
-  `NH_FLAKE` 除 HM sessionVariables 外再写一份系统级
-  `environment.sessionVariables`（hosts/0_template 与 hosts/wujie 同步）：
+  `NH_FLAKE` 在 `home/wzy/files/zsh/.zshenv` 里兜底导出（`${NH_FLAKE:-$HOME/nixos-config#$HOST}`）：
   TTY 登录是 login shell，HM 生成的 .zshenv 仅非 login 才 source
   hm-session-vars.sh，`setopt no_global_rcs` 又跳过 /etc/zprofile，
-  导致 `nh os switch` 找不到 flake 回退 /etc/nixos。
+  导致 `nh os switch` 找不到 flake；不能改用系统级
+  `environment.sessionVariables.NH_FLAKE`——值里的 `#` 会被 pam_env 当注释，
+  每次登录报 `Unterminated quoted string`（2027-01-02 实测）。
 - 回归：cargo test 71；loom-static 重建并提交（loom 0.8.5）。
