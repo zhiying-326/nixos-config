@@ -209,6 +209,9 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       `convention_hint`）；`Arch=.3` 更名为 `t14=.3`（原 Arch 笔记本已
       换装 NixOS，hostname 为 t14）；新增/改名节点只改 `NODES` 一处，
       单测覆盖默认值/占用归属/提示文案/新节点默认值空闲
+- [x] **0.7.7**：移除 claude-code 遗留的 `downloads.claude.ai` 桌面 preflight
+      探测与 `INSTALLER_SKIP_CLAUDE_CHECK` 逻辑；desktop/headless 统一为 8 项
+      检查（root/arch/uefi/live/mnt/network/memory/tools），同步更新测试与文档
 
 ## 开发 / 验证
 
