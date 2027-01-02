@@ -278,6 +278,16 @@
   # 网络 / 蓝牙
   # ---------------------------------------------------------------------------
   networking.networkmanager.enable = true;
+
+  # 无线网卡按设备类型固定命名 wlan0：predictable name 含 PCI 总线号，
+  # 本机在 wlp2s0/wlp3s0 之间变化（live ISO 时是 wlp3s0，装好后可能是
+  # wlp2s0）。NetworkManager 创建的 WiFi 连接默认把 `interface-name=` 写死为
+  # 当时的名字，重启换名后配置不再匹配 → 不自动连 WiFi。用 systemd .link
+  # 文件按 Type=wlan 匹配（先于 99-default.link），名字就恒为 wlan0。
+  systemd.network.links."10-wlan0" = {
+    matchConfig.Type = "wlan";
+    linkConfig.Name = "wlan0";
+  };
   # 不要用 facter 的 DHCP 生成：它按安装时探测到的网卡名（wlp3s0/enp2s0）
   # 生成 networking.interfaces.<name>.useDHCP 和对应 sysctl/network-addresses
   # 服务；PCI 总线号会让接口名在 wlp2s0/wlp3s0 间变化，旧名字配置不仅
