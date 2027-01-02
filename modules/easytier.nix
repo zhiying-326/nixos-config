@@ -22,6 +22,8 @@
         # weiai 的 UDP 端口一直超时，2026-11 实测只剩 TCP 可用。
         peers = [
           "tcp://easytier.weiai.org.cn:11010"
+          # NAS 局域网地址：公共中继不可用/离线时仍可在家里直连组网
+          "tcp://192.168.110.86:11010"
         ];
       };
       extraSettings.flags.dev_name = "easytier0";
@@ -29,6 +31,11 @@
       extraArgs = [
         "--console-log-level"
         "warn"
+        # RPC 管理口只监听本机，避免 easytier-cli 读出明文 network_secret
+        "--rpc-portal"
+        "127.0.0.1:15888"
+        "--rpc-portal-whitelist"
+        "127.0.0.1/32"
       ];
     };
   };
