@@ -1376,27 +1376,18 @@ impl Installer {
             return Ok(());
         }
 
-        let status = Command::new("nixos-enter")
-            .args([
-                "--root",
-                "/mnt",
-                "-c",
-                "chown wzy:users /home/wzy && chown -R wzy:users /home/wzy/nixos-config",
-            ])
-            .output();
-        let ok = status
-            .as_ref()
-            .map(|out| out.status.success())
-            .unwrap_or(false);
-        if let Ok(out) = status {
-            let _ = self.ui.append_bytes(&out.stdout);
-            let _ = self.ui.append_bytes(&out.stderr);
-        }
-        if !ok {
-            self.ui.warn(
-                "failed to chown /home/wzy/nixos-config; run: sudo chown -R wzy /home/wzy/nixos-config",
-            );
-        }
+        // 安装器（root）创建 /mnt/home/wzy 并复制仓库；必须在卸载前把 home 本身
+        // 与仓库一起交还给 wzy:users，否则首启 HM/kitty 会因 root 属主失败。
+        // 失败直接中止安装，不能只警告后让系统带着错误的 /home 属主完成。
+        self.run_cmd(
+            "nixos-enter",
+            &[
+                "--root".into(),
+                "/mnt".into(),
+                "-c".into(),
+                "chown wzy:users /home/wzy && chown -R wzy:users /home/wzy/nixos-config".into(),
+            ],
+        )?;
         self.ui.log(&format!(
             "repo copied to /home/wzy/nixos-config with hosts/{} (review and git commit/push)",
             self.answers.hostname

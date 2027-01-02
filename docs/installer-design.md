@@ -2,7 +2,7 @@
 
 > 状态：v1 已实现（`install.sh` + `installer/` + `hosts/0_template/`）；VM 端到端
 > （Rust `loom --config`，desktop + LUKS）与真机端到端（2026-12 wujie14 重装，
-> mesh=true）均已跑通。当前 Loom **0.8.8**，后端协议 **v1.5**。
+> mesh=true）均已跑通。当前 Loom **0.8.9**，后端协议 **v1.5**。
 >
 > **全盘加密已移除（0.8.8，2027-01-02）**：模板/安装器不再支持 LUKS；问卷
 > 不再询问加密，`settings.nix` 无 `encrypt`/`luksKeyFile`，preflight 与
@@ -1280,3 +1280,15 @@ v0.5.0 完成 Rust 化、v1.4/relay（见头部注记与 §9.4/§9.5）之后，
 - 回归：`cargo fmt`、`cargo clippy --all-targets -- -D warnings`、`cargo test`
   （77）、smoke-drive 三模式、`test-backend.sh`、`ci-eval.sh`、
   `nix flake check --no-build`；`loom-static` 重建并提交。
+
+### 0.8.9（2027-01-02）：export 的 home 属主修复改为硬失败
+
+- 复查 `/home/wzy` root 属主问题：0.8.5 已把 chown 改成
+  `chown wzy:users /home/wzy && chown -R wzy:users /home/wzy/nixos-config`，
+  但当时直接用 `Command::new("nixos-enter").output()`，失败只 `warn`，
+  安装仍会继续完成；若 chown 失败会再次留下 root 属主的 home/repo。
+- 修复：改用 `self.run_cmd("nixos-enter", [...])?`，失败即中止安装并保留
+  `/mnt` 现场；命令与目标路径不变。`modules/desktop.nix` 的
+  `/home/wzy/.cache` tmpfs 挂载仍是 `uid=1000,gid=users`，不产生 root 属主
+  父目录。版本升到 0.8.9，重建 `installer/bin/loom`。
+- 回归：`cargo test`、clippy、`loom-static` 重建。

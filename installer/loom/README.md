@@ -285,6 +285,12 @@ backend 旁的 `installer/fonts/loom-console.psfu`（`LOOM_CONSOLE_FONT` 可覆�
       `cargo test`、clippy、smoke-drive（success/dry-run/fail）、
       `ci-eval.sh`（profile × mesh 4 组 + virtualisation）、`test-backend.sh`；
       `loom-static` 重建并提交。
+- [x] **0.8.9**（2027-01-02）：export 收尾的 `nixos-enter chown` 改为通过
+      `run_cmd` 执行并传播失败——之前 chown 失败只警告仍会继续完成安装，
+      可能留下 root 属主的 `/home/wzy`；现在失败即中止安装并保留现场供排查。
+      `/home/wzy` 与 `/home/wzy/nixos-config` 仍统一 chown 为 `wzy:users`
+      （配合 `~/.cache` tmpfs `uid=1000,gid=users`）。回归：`cargo test`、
+      clippy、`loom-static` 重建并提交。
 
 ## 开发 / 验证
 
