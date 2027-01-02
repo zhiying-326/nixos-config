@@ -15,9 +15,9 @@
   官方 Macchiato（pink accent）主题原样使用；`allowDiscards = true` 把 TRIM
   传给 LUKS（隐私与性能的取舍，已知）。
 - **ESP 容量**：4 GiB（对齐 CachyOS 对 Limine 的 4096 MiB 要求），同时放
-  latest/LTS 双内核的 generation（每代约 171 MB）。`disk.nix` 的改动只影响
-  重装，不会调整已安装的分区；旧 1 GiB 布局曾因 FAT 元数据与分区大小不一致
-  导致 `fsync` 失败。
+  latest/LTS 双内核的 generation（每代约 171 MB）。`modules/disk-layout.nix`
+  （由 `hosts/<name>/disk.nix` 导入）的改动只影响重装，不会调整已安装的分区；
+  旧 1 GiB 布局曾因 FAT 元数据与分区大小不一致导致 `fsync` 失败。
 - **NOCOW 子卷**：`@cache`、`@tmp`、`@swap` 和（启用虚拟化时）
   `@libvirt/images` 关闭 CoW。btrfs 的 `nodatacow` 挂载参数全文件系统共享、
   仅第一个挂载的子卷生效，不能按子卷设置；改在 activation（systemd 启动前）
@@ -26,9 +26,9 @@
   在子卷本身。`@swap/swapfile` 由 NixOS 首次启动时用 `btrfs filesystem
   mkswapfile` 创建（8 GiB，preallocated + NOCOW），作为 zram 写满后的低优先级应急兜底。
   `@libvirt` 只在启用 virtualisation profile 时生成；重装时未启用、之后
-  才在现有系统上启用时，除导入 profile 并同步 `hosts/<name>/disk.nix` 外，
-  还必须先手动创建该子卷（或重装），否则新 fstab 挂载 `/var/lib/libvirt`
-  会失败。
+  才在现有系统上启用时，除导入 profile 并同步 `hosts/<name>/disk.nix`
+  （它导入 `modules/disk-layout.nix`）外，还必须先手动创建该子卷（或重装），
+  否则新 fstab 挂载 `/var/lib/libvirt` 会失败。
 - **内核**：`nix-cachyos-kernel` 的 pinned overlay（带 `cache.lantian.pub`
   缓存）；模板按 facter CPU 特性选变体：AMD + AVX-512（Zen4/Zen5）→
   `linuxPackages-cachyos-bore-zen4`，其他 AVX2 机器 → `-x86_64-v3`，
@@ -59,6 +59,8 @@
   （`defrag=madvise`、`max_ptes_none=409`，配合 CachyOS 内核默认
   `THP=always`）；黑名单硬件 watchdog；`systemd.managerEnvironment` 把
   mountinfo 限流 burst 提到 50。
+- `/tmp` 挂 tmpfs（编译/解压临时文件不落盘），`boot.tmp.tmpfsSize = "4G"`
+  显式封顶，避免默认 50% RAM 在大构建时和 zram/psd 抢内存。
 - `systemd.oomd` 接管 system/user slice（`enableSystemSlice` +
   `enableUserSlices`），并让 swap 压力也触发（`ManagedOOMSwap=kill`）；
   `ManagedOOMMemoryPressureLimit` 调到 90%，优先让磁盘 swap 消化压力，接近
@@ -199,7 +201,8 @@ git 历史（提交 `38f84ea` 之前）恢复：
   可写的 `~/.local/share/fcitx5/rime/`。
 - `/etc/chromium/policies/managed/dms-theme.json`（DMS 写入的
   `BrowserThemeColor` 托管策略，锁死 Chromium 主题）也属遗留；它在 `/etc`
-  下不归 NixOS 管理，由 `modules/desktop.nix` 的 activation 幂等删除。
+  下不归 NixOS 管理，由 `modules/desktop.nix` 的 tmpfiles `R` 规则（递归删除）
+  在每次激活/启动时幂等清理。
 
 **首次种子规则（仍由 `lib/seed.nix` 管理）：**
 

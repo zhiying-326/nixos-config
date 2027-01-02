@@ -11,11 +11,13 @@
 
     agenix = {
       url = "github:ryantm/agenix/0.18.0";
-      inputs.nixpkgs.follows = "nixpkgs";
       # agenix 默认会拉自己的 home-manager（release-26.05）和 nix-darwin；
       # 跟随根输入 / 置空，避免 flake.lock 里多出未使用的输入。
-      inputs.home-manager.follows = "home-manager";
-      inputs.darwin.follows = "";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        home-manager.follows = "home-manager";
+        darwin.follows = "";
+      };
     };
 
     disko = {
@@ -75,15 +77,31 @@
               networking.hostName = lib.mkDefault hostname;
 
               # `nix shell nixpkgs#...` / `nix-shell -p` 与系统锁定的 nixpkgs 一致
-              nix.registry.nixpkgs.flake = nixpkgs;
-              nix.nixPath = [ "nixpkgs=flake:nixpkgs" ];
+              nix = {
+                registry.nixpkgs.flake = nixpkgs;
+                nixPath = [ "nixpkgs=flake:nixpkgs" ];
+              };
 
-              home-manager.useGlobalPkgs = true;
-              home-manager.useUserPackages = true;
-              home-manager.backupFileExtension = "hm-backup";
-              home-manager.sharedModules = [ umbriel.homeModules.default ];
-              home-manager.users.wzy = import ./home/wzy;
+              home-manager = {
+                useGlobalPkgs = true;
+                useUserPackages = true;
+                backupFileExtension = "hm-backup";
+                sharedModules = [ umbriel.homeModules.default ];
+                users.wzy = import ./home/wzy;
+              };
             }
+            # 生成目录 hosts/<hostname>/ 的 flake attr 就是 hostname；nh os switch
+            # 默认按本机 hostname 选 attr，两者一致。NH_FLAKE 指向用户目录下的
+            # ~/nixos-config（安装器已把仓库复制到 /home/wzy/nixos-config），
+            # 由 mkHost 统一设置，host 目录不再重复。
+            (
+              { config, ... }:
+              {
+                home-manager.users.wzy.home.sessionVariables.NH_FLAKE =
+                  lib.mkForce "${config.users.users.wzy.home}/nixos-config#${config.networking.hostName}";
+              }
+            )
+            ./modules/ssh-keys.nix
             ./modules/installer.nix
             ./modules/system.nix
             ./modules/boot-theme.nix

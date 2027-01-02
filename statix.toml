@@ -1,0 +1,5 @@
+# 仓库约定：NixOS 模块习惯写 `{ ... }:`，不强制把空模式改成 `_`。
+disabled = ["empty_pattern"]
+# 只要求系统层（modules / hosts / flake）通过 statix；home 层的历史重复键
+# 以后逐步清理，暂不阻塞 CI。
+ignore = ["home"]

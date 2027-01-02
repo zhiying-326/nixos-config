@@ -69,6 +69,12 @@ EOF
         mesh_import_line=$'  imports = [ ../../profiles/mesh.nix ];\n\n'
         mesh_line=$'\n''    meshIpv4 = "10.0.0.250/24";'
       fi
+      # 模拟安装期 workdir 的 settings.nix（含 luksKeyFile）；最终复制到
+      # /mnt/etc/nixos 的版本会由 Loom 重新生成去掉该行。
+      keyfile_line=""
+      if [ "$encrypt" = "true" ]; then
+        keyfile_line=$'\n    luksKeyFile = "/run/nixos-installer/luks.key";'
+      fi
 
       cat >"$REPO/hosts/$HOST/settings.nix" <<EOF
 { ... }:
@@ -79,13 +85,30 @@ ${mesh_import_line}  networking.hostName = "$HOST";
     disk = "/dev/disk/by-id/nvme-CI_FIXTURE";
     encrypt = $encrypt;
     profile = "$profile";
-    mesh = $mesh;$mesh_line
+    mesh = $mesh;$mesh_line$keyfile_line
   };
 }
 EOF
 
       printf '==> profile=%s encrypt=%s mesh=%s\n' "$profile" "$encrypt" "$mesh"
       nix eval --raw "$REPO#nixosConfigurations.$HOST.config.system.build.toplevel.drvPath" >/dev/null
+
+      # luksKeyFile 只能走 disko passwordFile（安装期开锁）；绝不能经 settings
+      # 漏进 boot.initrd.luks.devices（最终系统里没有那个安装期路径）。
+      if [ "$encrypt" = "true" ]; then
+        got_pw=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.disko.devices.disk.main.content.partitions.root.content.passwordFile")
+        want_pw='"/run/nixos-installer/luks.key"'
+        if [ "$got_pw" != "$want_pw" ]; then
+          printf 'error: expected disko passwordFile=%s, got %s\n' "$want_pw" "$got_pw" >&2
+          exit 1
+        fi
+        got_kf=$(nix eval --json "$REPO#nixosConfigurations.$HOST.config.boot.initrd.luks.devices.cryptroot" \
+          --apply 'd: d.keyFile or null')
+        if [ "$got_kf" != "null" ]; then
+          printf 'error: installer luksKeyFile leaked into boot.initrd.luks.devices.cryptroot\n' >&2
+          exit 1
+        fi
+      fi
 
       # profile 必须真正控制系统层：desktop 启用桌面服务，headless 全部关闭。
       if [ "$profile" = desktop ]; then
@@ -176,9 +199,10 @@ EOF
   done
 done
 
-# 可选 virtualisation profile：模板 disk.nix 按 libvirtd.enable 决定是否创建
-# @libvirt 子卷，上面的组合循环没有覆盖；这里补一个 desktop + virtualisation
-# 的 eval 检查（同时确认 @swap 低优先级 swapfile 配置生效）。
+# 可选 virtualisation profile：模板 disk.nix（导入 modules/disk-layout.nix）
+# 按 libvirtd.enable 决定是否创建 @libvirt 子卷，上面的组合循环没有覆盖；
+# 这里补一个 desktop + virtualisation 的 eval 检查（同时确认 @swap 低优先级
+# swapfile 配置生效）。
 cat >"$REPO/hosts/$HOST/profile.nix" <<'EOF'
 { ... }:
 {

@@ -100,23 +100,25 @@ in
 {
   # 静默启动：平时只显示 Plymouth 主题；只保留 critical 级内核日志，
   # systemd 失败状态仍由 rd.systemd.show_status=auto 显示。
-  boot.consoleLogLevel = lib.mkDefault 3;
-  boot.kernelParams = [
-    "quiet"
-    "rd.udev.log_level=3"
-    "rd.systemd.show_status=auto"
-  ];
+  boot = {
+    consoleLogLevel = lib.mkDefault 3;
+    kernelParams = [
+      "quiet"
+      "rd.udev.log_level=3"
+      "rd.systemd.show_status=auto"
+    ];
 
-  boot.plymouth = {
-    enable = lib.mkDefault true;
-    theme = "swiss";
-    themePackages = [ swissPlymouth ];
-  };
+    plymouth = {
+      enable = lib.mkDefault true;
+      theme = "swiss";
+      themePackages = [ swissPlymouth ];
+    };
 
-  # Limine 使用 Catppuccin 官方 Macchiato（pink accent）主题文件，原样不改；
-  # 只清空 NixOS 默认壁纸，避免覆盖官方主题的背景色。
-  boot.loader.limine = {
-    style.wallpapers = [ ];
-    extraConfig = builtins.readFile ./limine-catppuccin-macchiato-pink.conf;
+    # Limine 使用 Catppuccin 官方 Macchiato（pink accent）主题文件，原样不改；
+    # 只清空 NixOS 默认壁纸，避免覆盖官方主题的背景色。
+    loader.limine = {
+      style.wallpapers = [ ];
+      extraConfig = builtins.readFile ./limine-catppuccin-macchiato-pink.conf;
+    };
   };
 }

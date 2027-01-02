@@ -111,10 +111,12 @@ profiles/
   # 仓库 https://github.com/zhiying-326/lantel 保留，需要时再作为 flake input 加回。
 modules/
   installer.nix                # 安装器契约（options/断言/mesh 推导，mkHost 统一导入）
-  system.nix                   # Nix、本地化、网络、音频、用户、zram
+  system.nix                   # Nix、本地化、网络、用户、zram、系统服务
+  disk-layout.nix              # 通用磁盘布局：disko/LUKS/btrfs 子卷/Limine/swap/NOCOW
+  hardware.nix                 # 通用硬件调优：CachyOS 内核按 CPU 选档/firmware/KVM
   boot-theme.nix               # Limine 主题 + Plymouth Swiss（Macchiato 重着色）
   limine-catppuccin-macchiato-pink.conf  # Catppuccin 官方 Limine 主题（原样）
-  ssh-keys.nix                 # SSH 公钥（各 NixOS 主机共用，互为 peer）
+  ssh-keys.nix                 # SSH 公钥（各 NixOS 主机共用，互为 peer，mkHost 统一导入）
   secrets.nix                  # 通用 secret：age 身份路径 + GitHub token（mkHost 统一导入）
   mesh-secrets.nix             # mesh 专用 secret：mihomo / EasyTier（profiles/mesh.nix 导入）
   desktop.nix                  # 桌面实现（由 profiles/desktop.nix 导入）
@@ -160,7 +162,7 @@ flake 的 host 自动发现规则：`hosts/<name>/` 同时有 `settings.nix` 和
 - 首次进入仓库 `direnv allow`，之后自动加载 devShell：`nixd`、`nixfmt`、
   `statix`、`deadnix`、`nh`、`nix-output-monitor`、`agenix`。
 - 切换：`nh os switch`，或 `sudo nixos-rebuild switch --flake .#wujie`。
-- 检查：`nix flake check --no-build`；格式化：
+- 检查：`nix flake check --no-build`、`statix check .`；格式化：
   `nixfmt $(git ls-files '*.nix')`。
 - 系统密钥用 agenix（两把身份 key，按用途隔离）：
 
@@ -268,14 +270,15 @@ CachyOS BORE + zen4，Limine generation 子菜单可切 LTS。硬件支持明细
 - 真机安装会清空选中的整盘（如 wujie 的 YMTC PC300 1T）。不要按
   `nvme0n1`/`nvme1n1` 写死，先用 `lsblk` 按 型号/容量确认。
 - ESP 模板为 4 GiB（对齐 CachyOS 的 Limine 要求，双内核 generation
-  余量充足；`disk.nix` 改动只影响重装，不会调整已装分区）。旧的 1 GiB
+  余量充足；`modules/disk-layout.nix` 的改动只影响重装，不会调整已装分区）。旧的 1 GiB
   安装同时放 latest/LTS 双内核 generation（每代约 171 MB）过于紧张，曾出现
   FAT 元数据与分区大小不一致导致 `sync` 失败；若仍在旧布局，先确认 `/boot`
   余量，必要时重装到新模板。
 - `@libvirt` 只在导入 `profiles/virtualisation.nix`（Loom 选
   virtualisation=true）时创建。重装时未启用、之后想在现有系统上启用：除导入
-  profile 并同步 `hosts/<name>/disk.nix` 外，还必须先手动建好 `@libvirt`
-  子卷（或重装），否则新 fstab 挂载 `/var/lib/libvirt` 会失败。
+  profile 并同步 `hosts/<name>/disk.nix`（它导入 `modules/disk-layout.nix`）外，
+  还必须先手动建好 `@libvirt` 子卷（或重装），否则新 fstab 挂载
+  `/var/lib/libvirt` 会失败。
 - 仓库是公开的（安装器入口依赖公开 raw/Pages）。当前 secrets 均为 `*.age`；
   早期历史曾包含明文 mihomo 订阅链接和初始密码哈希，已评估并接受该暴露；
   如以后清理，先轮换订阅 token，再用 `git filter-repo` 重写历史。

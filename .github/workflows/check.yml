@@ -34,6 +34,8 @@ jobs:
         run: nix develop -c nixfmt --check $(git ls-files '*.nix')
       - name: Check dead code
         run: nix develop -c deadnix --fail $(git ls-files '*.nix')
+      - name: Check Nix lint (system modules)
+        run: nix develop -c statix check .
       - name: Shellcheck installer scripts
         run: nix develop -c shellcheck -x install.sh installer/*.sh
       - name: Installer regression tests

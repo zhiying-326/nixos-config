@@ -1,4 +1,8 @@
-{ lib, pkgs, ... }:
+{
+  lib,
+  pkgs,
+  ...
+}:
 {
   # ---------------------------------------------------------------------------
   # Nix
@@ -57,22 +61,26 @@
       ];
     };
 
+    # store 去重改为定时批量：auto-optimise-store 每次写 store 都做硬链接，
+    # 拖慢构建；定时 optimise 效果相同且不影响构建路径。
+    optimise.automatic = true;
   };
 
-  # generation 清理交给 nh clean（weekly）：--keep 5 保底，避免长期不
-  # rebuild 时纯按时间 GC（nix.gc --delete-older-than）把回滚 generation
-  # 删光。store 兜底仍由上面 min-free/max-free 负责。
-  programs.nh = {
-    enable = true;
-    clean = {
+  programs = {
+    # generation 清理交给 nh clean（weekly）：--keep 5 保底，避免长期不
+    # rebuild 时纯按时间 GC（nix.gc --delete-older-than）把回滚 generation
+    # 删光。store 兜底仍由上面 min-free/max-free 负责。
+    nh = {
       enable = true;
-      extraArgs = "--keep-since 14d --keep 5";
+      clean = {
+        enable = true;
+        extraArgs = "--keep-since 14d --keep 5";
+      };
     };
-  };
 
-  # store 去重改为定时批量：auto-optimise-store 每次写 store 都做硬链接，
-  # 拖慢构建；定时 optimise 效果相同且不影响构建路径。
-  nix.optimise.automatic = true;
+    zsh.enable = true;
+    nix-ld.enable = true;
+  };
 
   # 桌面会话相关的 TERMINAL/BROWSER/Qt/XDG_DATA_DIRS 在 modules/desktop.nix；
   # EDITOR/VISUAL 由 home/wzy/core/nvim.nix 的 programs.neovim.defaultEditor 设。
@@ -80,104 +88,228 @@
   # ---------------------------------------------------------------------------
   # 本地化
   # ---------------------------------------------------------------------------
-  time.timeZone = "Asia/Shanghai";
-  time.hardwareClockInLocalTime = false;
-
-  # 时间同步用 chrony（模块会自动 mkForce 关闭 systemd-timesyncd）。
-  # 只用国内 NTP 服务器：阿里云 + 腾讯云（不用 cn.pool.ntp.org，它的
-  # 轮询结果会混入境外 anycast 节点）。
-  # 双系统时间约定（未来同机装 Windows）：Linux 保持 RTC=UTC
-  # （time.hardwareClockInLocalTime=false，模块生成 rtconutc）；Windows 安装后
-  # 需在管理员 PowerShell 设置 RealTimeIsUniversal=1，让 Windows 也按 UTC
-  # 读写 RTC（系统里仍显示本地时区时间）。
-  # 用 rtcsync（内核每 11 分钟把系统时间写回 RTC）而不是 rtcfile/
-  # rtcautotrim：RTC 定期写回对双系统更可靠，同时避免 chronyd 长期占用
-  # /dev/rtc 导致 timedatectl 的 RTC time 显示 n/a。
-  services.chrony = {
-    enable = true;
-    servers = [
-      "ntp.aliyun.com"
-      "ntp.tencent.com"
-    ];
-    enableRTCTrimming = false;
-    extraConfig = "rtcsync";
+  time = {
+    timeZone = "Asia/Shanghai";
+    hardwareClockInLocalTime = false;
   };
 
   # 系统/TTY/SSH 一律英文；桌面中文只加在图形会话里（见 modules/desktop.nix）。
   # TTY console font 没有 CJK 字形，所以不在系统层设置 zh_CN。
   i18n.defaultLocale = "en_US.UTF-8";
 
-  console.useXkbConfig = true;
-  services.xserver.xkb.layout = "us";
+  console = {
+    useXkbConfig = true;
 
-  # TTY 控制台字体：fonts.packages 只服务 fontconfig/GUI；虚拟控制台走
-  # console.*。不设置 console.font（启动早期用内核内置字体）；
-  # console-font 在 getty/Plymouth 退出后按 framebuffer 宽度自动切换
-  # （1080p → 122b，2.5K/4K → 132b）。
-  console.packages = [ pkgs.terminus_font ];
-  systemd.services.console-font = {
-    description = "Select Terminus console font by framebuffer width";
-    wantedBy = [ "multi-user.target" ];
-    after = [
-      "systemd-vconsole-setup.service"
-      "plymouth-quit-wait.service"
-      "getty.target"
-    ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
+    # TTY 控制台字体：fonts.packages 只服务 fontconfig/GUI；虚拟控制台走
+    # console.*。不设置 console.font（启动早期用内核内置字体）；
+    # console-font 在 getty/Plymouth 退出后按 framebuffer 宽度自动切换
+    # （1080p → 122b，2.5K/4K → 132b）。
+    packages = [ pkgs.terminus_font ];
+  };
+
+  # ---------------------------------------------------------------------------
+  # 系统服务
+  # ---------------------------------------------------------------------------
+  services = {
+    # 时间同步用 chrony（模块会自动 mkForce 关闭 systemd-timesyncd）。
+    # 只用国内 NTP 服务器：阿里云 + 腾讯云（不用 cn.pool.ntp.org，它的
+    # 轮询结果会混入境外 anycast 节点）。
+    # 双系统时间约定（未来同机装 Windows）：Linux 保持 RTC=UTC
+    # （time.hardwareClockInLocalTime=false，模块生成 rtconutc）；Windows 安装后
+    # 需在管理员 PowerShell 设置 RealTimeIsUniversal=1，让 Windows 也按 UTC
+    # 读写 RTC（系统里仍显示本地时区时间）。
+    # 用 rtcsync（内核每 11 分钟把系统时间写回 RTC）而不是 rtcfile/
+    # rtcautotrim：RTC 定期写回对双系统更可靠，同时避免 chronyd 长期占用
+    # /dev/rtc 导致 timedatectl 的 RTC time 显示 n/a。
+    chrony = {
+      enable = true;
+      servers = [
+        "ntp.aliyun.com"
+        "ntp.tencent.com"
+      ];
+      enableRTCTrimming = false;
+      extraConfig = "rtcsync";
     };
-    script = ''
-      res=""
-      if [ -r /sys/class/graphics/fb0/virtual_size ]; then
-        read -r res < /sys/class/graphics/fb0/virtual_size || true
-      fi
-      if [ -z "$res" ]; then
-        for f in /sys/class/drm/card*-*/modes; do
-          [ -r "$f" ] || continue
-          read -r res < "$f" || true
-          [ -n "$res" ] && break
-        done
-      fi
-      width=''${res%%[x,]*}
-      case "$width" in
-        "" | *[!0-9]*)
-          font=ter-122b
-          ;;
-        *)
-          if [ "$width" -ge 2560 ]; then
-            font=ter-132b
-          elif [ "$width" -ge 1920 ]; then
-            font=ter-122b
-          elif [ "$width" -ge 1280 ]; then
-            font=ter-120b
-          else
-            font=ter-116b
-          fi
-          ;;
-      esac
-      for tty in /dev/tty[1-9] /dev/tty[1-5][0-9] /dev/tty6[0-3]; do
-        [ -c "$tty" ] || continue
-        if ! ${pkgs.kbd}/bin/setfont -C "$tty" "/etc/kbd/consolefonts/$font.psf.gz"; then
-          echo "console-font: setfont failed on $tty (font=$font)" >&2
+
+    xserver.xkb.layout = "us";
+
+    fstrim.enable = true;
+
+    # NVMe/SMART 健康监控：默认只写 journal，不向所有 TTY 刷 wall 通知。
+    smartd = {
+      enable = true;
+      notifications.wall.enable = false;
+    };
+
+    # /var/log 是独立 btrfs 子卷；限制 journal 体积，防止异常服务刷爆日志盘
+    # （easytier 节点不可达时曾每秒重试刷日志）。
+    journald.settings.Journal.SystemMaxUse = "500M";
+
+    # /run/user 默认只有 10% RAM（16G 机器约 1.5G），psd 的 Chromium profile
+    # overlay 上层也在 /run/user/<uid>/psd；调到 4G 避免 profile 增长时 ENOSPC。
+    logind.settings.Login.RuntimeDirectorySize = "4G";
+
+    fwupd.enable = true;
+  };
+
+  systemd = {
+    services.console-font = {
+      description = "Select Terminus console font by framebuffer width";
+      wantedBy = [ "multi-user.target" ];
+      after = [
+        "systemd-vconsole-setup.service"
+        "plymouth-quit-wait.service"
+        "getty.target"
+      ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        res=""
+        if [ -r /sys/class/graphics/fb0/virtual_size ]; then
+          read -r res < /sys/class/graphics/fb0/virtual_size || true
         fi
-      done
-    '';
+        if [ -z "$res" ]; then
+          for f in /sys/class/drm/card*-*/modes; do
+            [ -r "$f" ] || continue
+            read -r res < "$f" || true
+            [ -n "$res" ] && break
+          done
+        fi
+        width=''${res%%[x,]*}
+        case "$width" in
+          "" | *[!0-9]*)
+            font=ter-122b
+            ;;
+          *)
+            if [ "$width" -ge 2560 ]; then
+              font=ter-132b
+            elif [ "$width" -ge 1920 ]; then
+              font=ter-122b
+            elif [ "$width" -ge 1280 ]; then
+              font=ter-120b
+            else
+              font=ter-116b
+            fi
+            ;;
+        esac
+        for tty in /dev/tty[1-9] /dev/tty[1-5][0-9] /dev/tty6[0-3]; do
+          [ -c "$tty" ] || continue
+          if ! ${pkgs.kbd}/bin/setfont -C "$tty" "/etc/kbd/consolefonts/$font.psf.gz"; then
+            echo "console-font: setfont failed on $tty (font=$font)" >&2
+          fi
+        done
+      '';
+    };
+
+    # CachyOS 内核默认 THP=always（Chromium/tcmalloc/游戏的大页友好），
+    # 配合 CachyOS Settings 的两个 THP 调优：
+    # - defrag=madvise：只对显式 MADV_HUGEPAGE 的内存回收/压缩，避免
+    #   defer+madvise 在碎片化时频繁唤醒 kswapd 挤占 page cache；
+    # - max_ptes_none=409：空页超过 512 页的 80% 时拆分 THP，抑制内存膨胀。
+    # 这两个是 sysfs 文件，不走 sysctl，用 tmpfiles 在启动后写入
+    # （与 CachyOS Settings 的 tmpfiles.d 规则等价）。
+    tmpfiles.rules = [
+      "w! /sys/kernel/mm/transparent_hugepage/defrag - - - - madvise"
+      "w! /sys/kernel/mm/transparent_hugepage/khugepaged/max_ptes_none - - - - 409"
+    ];
+
+    # zram + 低优先级磁盘 swap 兜底：内存压力打满后由 oomd 按 PSI 及时杀掉
+    # 失控进程，避免整机长时间卡死（编译 + 浏览器 + 容器/虚拟机并发的场景）。
+    # 必须显式接管 slice，否则 oomd 只监控不动手；用户 slice 超压时会整组
+    # 杀掉（含桌面会话），比整机冻死强，留意 journalctl -u systemd-oomd。
+    # CachyOS 还同时接管 system.slice 并用 swap 压力触发（zram 满时避免僵死）。
+    # 阈值从默认 80% 调到 90%：加了磁盘 swap 后优先让 swap 吃掉压力，
+    # 只有真正接近耗尽才杀进程。
+    oomd = {
+      enable = true;
+      enableUserSlices = true;
+      enableSystemSlice = true;
+    };
+
+    slices = {
+      system.sliceConfig = {
+        ManagedOOMSwap = "kill";
+        ManagedOOMMemoryPressureLimit = "90%";
+      };
+      user.sliceConfig = {
+        ManagedOOMSwap = "kill";
+        ManagedOOMMemoryPressureLimit = "90%";
+      };
+    };
+
+    # CachyOS Settings：systemd 默认对 mountinfo 事件限流 5 次/秒，btrfs 多子卷
+    # 启动时会把 /boot、/home 等挂载推迟；放宽到 50/秒（systemd upstream 建议）。
+    managerEnvironment.SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST = "50";
+
+    # core dump 进 journald（受 500M 上限约束），避免 /var/lib/systemd/coredump
+    # 无界增长。
+    coredump.settings.Coredump.Storage = "journal";
+
+    # 无线网卡按设备类型固定命名 wlan0：predictable name 含 PCI 总线号，
+    # 本机在 wlp2s0/wlp3s0 之间变化（live ISO 时是 wlp3s0，装好后可能是
+    # wlp2s0）。NetworkManager 创建的 WiFi 连接默认把 `interface-name=` 写死为
+    # 当时的名字，重启换名后配置不再匹配 → 不自动连 WiFi。用 systemd .link
+    # 文件按 Type=wlan 匹配（先于 99-default.link），名字就恒为 wlan0。
+    network.links."10-wlan0" = {
+      matchConfig.Type = "wlan";
+      linkConfig.Name = "wlan0";
+    };
   };
 
   # ---------------------------------------------------------------------------
   # 内存 / 磁盘维护
   # ---------------------------------------------------------------------------
   # zram（zstd，priority 100）容量 = 100% RAM（uncompressed 上限），显式
-  # 关闭 zswap。磁盘 swap 由 disk.nix 的 @swap 子卷提供（8 GiB，priority 10），
-  # 只有 zram 写满后才会用到，作为内存即将耗尽时的应急兜底；不需要磁盘
-  # swap 的 host 可在自己的 disk.nix 里覆盖 swapDevices。
-  boot.zswap.enable = false;
-  boot.kernelParams = [ "zswap.enabled=0" ];
+  # 关闭 zswap。磁盘 swap 由 disk-layout.nix 的 @swap 子卷提供（8 GiB，
+  # priority 10），只有 zram 写满后才会用到，作为内存即将耗尽时的应急兜底；
+  # 不需要磁盘 swap 的 host 可在自己的 disk.nix 里覆盖 swapDevices。
+  boot = {
+    zswap.enable = false;
 
-  # /tmp 进内存（默认上限 RAM 的 50%）：编译/解压等临时文件不落盘。
-  # 超大构建报 ENOSPC 时调 boot.tmp.tmpfsSize 或临时改回 false。
-  boot.tmp.useTmpfs = true;
+    # /tmp 进内存：编译/解压等临时文件不落盘。默认 50% RAM 在 16G 机器上
+    # 可达 8G，容易和 zram/psd 抢内存，显式压到 4G；超大构建报 ENOSPC 时
+    # 调大 boot.tmp.tmpfsSize 或临时改回 false。
+    tmp = {
+      useTmpfs = true;
+      tmpfsSize = lib.mkDefault "4G";
+    };
+
+    kernelModules = [ "tcp_bbr" ];
+
+    # CachyOS Settings 的 sysctl 调优（按本机 NVMe + zram 场景取舍）：
+    # - swappiness=150：zram 场景优先压缩匿名页，尽量保住 page cache；
+    #   page-cluster=0 关掉 swap 预读（zram 随机读几乎零成本）。
+    # - vfs_cache_pressure=50：少回收 dentry/inode 缓存。
+    # - dirty_ratio=10 / dirty_background_ratio=3：限制脏页积压比例，
+    #   避免大文件写入/解压时一次性刷盘卡顿（16G 机器约 1.6G/480M）。
+    # - nmi_watchdog=0：关闭 NMI watchdog，少一个周期性性能事件开销。
+    # - net.core.netdev_max_backlog=4096：默认 1000 的收包队列偏小。
+    # - BBR + fq：丢包/高延迟网络下的吞吐与延迟优于 cubic + fq_codel。
+    kernel.sysctl = {
+      "vm.swappiness" = 150;
+      "vm.page-cluster" = 0;
+      "vm.vfs_cache_pressure" = 50;
+      "vm.dirty_ratio" = 10;
+      "vm.dirty_background_ratio" = 3;
+      "kernel.nmi_watchdog" = 0;
+      "net.core.netdev_max_backlog" = 4096;
+      "net.core.default_qdisc" = "fq";
+      "net.ipv4.tcp_congestion_control" = "bbr";
+    };
+
+    # CachyOS Settings 默认黑名单硬件 watchdog（iTCO/sp5100_tco/wdat_wdt），
+    # 少加载模块、少定时唤醒；代价是失去硬件 watchdog 兜底（本机 systemd
+    # RuntimeWatchdog 本来就是关的，只影响 reboot watchdog）。
+    blacklistedKernelModules = [
+      "iTCO_wdt"
+      "sp5100_tco"
+      "wdat_wdt"
+    ];
+
+    kernelParams = [ "zswap.enabled=0" ];
+  };
 
   zramSwap = {
     enable = true;
@@ -186,148 +318,51 @@
     priority = 100;
   };
 
-  # CachyOS Settings 的 sysctl 调优（按本机 NVMe + zram 场景取舍）：
-  # - swappiness=150：zram 场景优先压缩匿名页，尽量保住 page cache；
-  #   page-cluster=0 关掉 swap 预读（zram 随机读几乎零成本）。
-  # - vfs_cache_pressure=50：少回收 dentry/inode 缓存。
-  # - dirty_ratio=10 / dirty_background_ratio=3：限制脏页积压比例，
-  #   避免大文件写入/解压时一次性刷盘卡顿（16G 机器约 1.6G/480M）。
-  # - nmi_watchdog=0：关闭 NMI watchdog，少一个周期性性能事件开销。
-  # - net.core.netdev_max_backlog=4096：默认 1000 的收包队列偏小。
-  # - BBR + fq：丢包/高延迟网络下的吞吐与延迟优于 cubic + fq_codel。
-  boot.kernelModules = [ "tcp_bbr" ];
-  boot.kernel.sysctl = {
-    "vm.swappiness" = 150;
-    "vm.page-cluster" = 0;
-    "vm.vfs_cache_pressure" = 50;
-    "vm.dirty_ratio" = 10;
-    "vm.dirty_background_ratio" = 3;
-    "kernel.nmi_watchdog" = 0;
-    "net.core.netdev_max_backlog" = 4096;
-    "net.core.default_qdisc" = "fq";
-    "net.ipv4.tcp_congestion_control" = "bbr";
-  };
-
-  # CachyOS Settings 默认黑名单硬件 watchdog（iTCO/sp5100_tco/wdat_wdt），
-  # 少加载模块、少定时唤醒；代价是失去硬件 watchdog 兜底（本机 systemd
-  # RuntimeWatchdog 本来就是关的，只影响 reboot watchdog）。
-  boot.blacklistedKernelModules = [
-    "iTCO_wdt"
-    "sp5100_tco"
-    "wdat_wdt"
-  ];
-
-  # CachyOS 内核默认 THP=always（Chromium/tcmalloc/游戏的大页友好），
-  # 配合 CachyOS Settings 的两个 THP 调优：
-  # - defrag=madvise：只对显式 MADV_HUGEPAGE 的内存回收/压缩，避免
-  #   defer+madvise 在碎片化时频繁唤醒 kswapd 挤占 page cache；
-  # - max_ptes_none=409：空页超过 512 页的 80% 时拆分 THP，抑制内存膨胀。
-  # 这两个是 sysfs 文件，不走 sysctl，用 tmpfiles 在启动后写入
-  # （与 CachyOS Settings 的 tmpfiles.d 规则等价）。
-  systemd.tmpfiles.rules = [
-    "w! /sys/kernel/mm/transparent_hugepage/defrag - - - - madvise"
-    "w! /sys/kernel/mm/transparent_hugepage/khugepaged/max_ptes_none - - - - 409"
-  ];
-
-  # zram + 低优先级磁盘 swap 兜底：内存压力打满后由 oomd 按 PSI 及时杀掉
-  # 失控进程，避免整机长时间卡死（编译 + 浏览器 + 容器/虚拟机并发的场景）。
-  # 必须显式接管 slice，否则 oomd 只监控不动手；用户 slice 超压时会整组
-  # 杀掉（含桌面会话），比整机冻死强，留意 journalctl -u systemd-oomd。
-  # CachyOS 还同时接管 system.slice 并用 swap 压力触发（zram 满时避免僵死）。
-  # 阈值从默认 80% 调到 90%：加了磁盘 swap 后优先让 swap 吃掉压力，
-  # 只有真正接近耗尽才杀进程。
-  systemd.oomd = {
-    enable = true;
-    enableUserSlices = true;
-    enableSystemSlice = true;
-  };
-  systemd.slices.system.sliceConfig = {
-    ManagedOOMSwap = "kill";
-    ManagedOOMMemoryPressureLimit = "90%";
-  };
-  systemd.slices.user.sliceConfig = {
-    ManagedOOMSwap = "kill";
-    ManagedOOMMemoryPressureLimit = "90%";
-  };
-
-  # CachyOS Settings：systemd 默认对 mountinfo 事件限流 5 次/秒，btrfs 多子卷
-  # 启动时会把 /boot、/home 等挂载推迟；放宽到 50/秒（systemd upstream 建议）。
-  systemd.managerEnvironment.SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST = "50";
-
-  services.fstrim.enable = true;
-
-  # NVMe/SMART 健康监控：默认只写 journal，不向所有 TTY 刷 wall 通知。
-  services.smartd = {
-    enable = true;
-    notifications.wall.enable = false;
-  };
-
-  # core dump 进 journald（受 500M 上限约束），避免 /var/lib/systemd/coredump
-  # 无界增长。
-  systemd.coredump.settings.Coredump.Storage = "journal";
-
-  # /var/log 是独立 btrfs 子卷；限制 journal 体积，防止异常服务刷爆日志盘
-  # （easytier 节点不可达时曾每秒重试刷日志）。
-  services.journald.settings.Journal.SystemMaxUse = "500M";
-
-  # /run/user 默认只有 10% RAM（16G 机器约 1.5G），psd 的 Chromium profile
-  # overlay 上层也在 /run/user/<uid>/psd；调到 4G 避免 profile 增长时 ENOSPC。
-  services.logind.settings.Login.RuntimeDirectorySize = "4G";
-
   # ---------------------------------------------------------------------------
   # 网络 / 蓝牙
   # ---------------------------------------------------------------------------
-  networking.networkmanager.enable = true;
+  networking = {
+    networkmanager.enable = true;
 
-  # 无线网卡按设备类型固定命名 wlan0：predictable name 含 PCI 总线号，
-  # 本机在 wlp2s0/wlp3s0 之间变化（live ISO 时是 wlp3s0，装好后可能是
-  # wlp2s0）。NetworkManager 创建的 WiFi 连接默认把 `interface-name=` 写死为
-  # 当时的名字，重启换名后配置不再匹配 → 不自动连 WiFi。用 systemd .link
-  # 文件按 Type=wlan 匹配（先于 99-default.link），名字就恒为 wlan0。
-  systemd.network.links."10-wlan0" = {
-    matchConfig.Type = "wlan";
-    linkConfig.Name = "wlan0";
+    # 显式关掉 dhcpcd，避免与 NetworkManager 抢管理权：睡眠唤醒后 dhcpcd
+    # 拿不到租约会退化成 169.254 IPv4LL 并加默认路由，mihomo TUN
+    # auto-detect-interface 跟着把全部流量绑到死网卡上（WiFi/有线一起断）。
+    dhcpcd.enable = false;
+
+    firewall = {
+      enable = true;
+      # TUN/mesh 类服务（mihomo、easytier）的回包从虚拟接口注入，
+      # 需放宽反向路径过滤，否则部分流量被 nftables 丢弃。
+      checkReversePath = "loose";
+    };
   };
+
   # 不要用 facter 的 DHCP 生成：它按安装时探测到的网卡名（wlp3s0/enp2s0）
   # 生成 networking.interfaces.<name>.useDHCP 和对应 sysctl/network-addresses
   # 服务；PCI 总线号会让接口名在 wlp2s0/wlp3s0 间变化，旧名字配置不仅
   # 失效还会刷 systemd-sysctl 报错。DHCP 统一由 NetworkManager 内部客户端管。
   hardware.facter.detected.dhcp.enable = false;
-  # 显式关掉 dhcpcd，避免与 NetworkManager 抢管理权：睡眠唤醒后 dhcpcd
-  # 拿不到租约会退化成 169.254 IPv4LL 并加默认路由，mihomo TUN
-  # auto-detect-interface 跟着把全部流量绑到死网卡上（WiFi/有线一起断）。
-  networking.dhcpcd.enable = false;
-  networking.firewall.enable = true;
-  # TUN/mesh 类服务（mihomo、easytier）的回包从虚拟接口注入，
-  # 需放宽反向路径过滤，否则部分流量被 nftables 丢弃。
-  networking.firewall.checkReversePath = "loose";
-
-  # ---------------------------------------------------------------------------
-  # 固件
-  # ---------------------------------------------------------------------------
-  services.fwupd.enable = true;
 
   # ---------------------------------------------------------------------------
   # 用户
   # ---------------------------------------------------------------------------
-  programs.zsh.enable = true;
-  users.defaultUserShell = pkgs.zsh;
+  users = {
+    defaultUserShell = pkgs.zsh;
 
-  programs.nix-ld.enable = true;
-
-  users.users.wzy = {
-    isNormalUser = true;
-    # 显式固定 uid：~/.cache 的 tmpfs 挂载选项需要 uid=/gid=（见 desktop.nix），
-    # 不再依赖 activation 的动态分配（实际一直就是 1000，不会改变已有文件属主）。
-    uid = 1000;
-    description = "wzy";
-    extraGroups = [
-      "wheel"
-      "networkmanager"
-      "video"
-      "render"
-      "input"
-    ];
+    users.wzy = {
+      isNormalUser = true;
+      # 显式固定 uid：~/.cache 的 tmpfs 挂载选项需要 uid=/gid=（见 desktop.nix），
+      # 不再依赖 activation 的动态分配（实际一直就是 1000，不会改变已有文件属主）。
+      uid = 1000;
+      description = "wzy";
+      extraGroups = [
+        "wheel"
+        "networkmanager"
+        "video"
+        "render"
+        "input"
+      ];
+    };
   };
 
   security.sudo.wheelNeedsPassword = true;

@@ -122,7 +122,9 @@ age 私钥。只清空选中的目标盘，Windows 在另一块盘不受影响�
 5. 重启，UEFI 启动菜单选 `Limine`，输 LUKS 密码，登录 `wzy`。
 
 > **重装本机（hostname 填 `wujie`）**：安装器会用 `hosts/0_template` 覆盖
-> `hosts/wujie/` 的 `default.nix`/`hardware.nix`/`disk.nix`（含注释），并重新
+> `hosts/wujie/` 的 `default.nix`/`hardware.nix`/`disk.nix`（含注释；其中
+> `hardware.nix`/`disk.nix` 只是导入共享的 `modules/hardware.nix` /
+> `modules/disk-layout.nix`），并重新
 > 生成 `settings.nix`/`hardware-report.json`；磁盘布局仍为 disko 的
 > `disk-main-ESP`（4 GiB）/`disk-main-root`（btrfs 子卷含 `@swap`，首次启动
 > 自动创建 8 GiB 低优先级 swapfile）。模板默认把 `NH_FLAKE` 指向
@@ -182,8 +184,8 @@ NIX_CONFIG=$'max-jobs = 1\ncores = 2' TMPDIR=/mnt/var/tmp \
 ```
 
 装的是 `<hostname>` 主机，安装期配置在目标盘 `/etc/nixos/hosts/<hostname>`；生成目录里
-的 `default.nix`/`hardware.nix`/`disk.nix` 来自 `hosts/0_template` 模板，`settings.nix`
-和 `hardware-report.json` 是现场生成。`NH_FLAKE` 已覆盖为
+的 `default.nix`/`hardware.nix`/`disk.nix` 来自 `hosts/0_template` 模板（后两者
+导入共享模块），`settings.nix` 和 `hardware-report.json` 是现场生成。`NH_FLAKE` 已覆盖为
 `~/nixos-config#<hostname>`（安装器同时把 repo 复制到 `/home/wzy/nixos-config`），
 日后升级：
 
@@ -210,8 +212,8 @@ cryptsetup close cryptroot
 reboot
 ```
 
-UEFI 启动顺序中应该出现 `Limine`（NixOS）。安装器生成的 `hosts/0_template/disk.nix`
-已启用 `boot.loader.limine`（3 秒菜单，保留 4 个 generation）；启动画面为
+UEFI 启动顺序中应该出现 `Limine`（NixOS）。共享的 `modules/disk-layout.nix`
+（由 host 的 `disk.nix` 导入）已启用 `boot.loader.limine`（3 秒菜单，保留 4 个 generation）；启动画面为
 Limine 的 Catppuccin 官方主题 + Plymouth 的 Swiss 主题（Macchiato 配色）。
 如果需要在 Limine 菜单链载 Windows，可在 `boot.loader.limine.extraEntries`
 里用 `protocol: efi` 指向 Windows ESP 的 `bootmgfw.efi`。

@@ -199,10 +199,10 @@ installer/
   test-frontend.sh                 # install.sh 分派回归
   test-backend.sh                  # 后端协议回归
 hosts/0_template/                   # 模板（不直接作为 flake host）
-  default.nix                      # 模板：profile/ssh-keys/stateVersion/NH_FLAKE
+  default.nix                      # 模板：imports + stateVersion
   profile.nix                      # 静态 profile 导入（模板默认 desktop）
-  hardware.nix                     # hardware.facter.reportPath（nixpkgs 内置模块）
-  disk.nix                         # 参数化磁盘布局（LUKS 可选）
+  hardware.nix                     # 导入 modules/hardware.nix + facter.reportPath
+  disk.nix                         # 导入 modules/disk-layout.nix（单机可覆盖）
 hosts/<hostname>/                  # 安装时生成并提交的真机配置
   default.nix                      # 模板副本
   hardware.nix                     # 模板副本
@@ -212,6 +212,8 @@ hosts/<hostname>/                  # 安装时生成并提交的真机配置
   settings.nix                     # hostname/disk/encrypt/profile/mesh（无密码/key）
 modules/installer.nix              # installer.* 契约（options/断言/mesh 推导，mkHost 统一导入）
 modules/ssh-keys.nix               # wujie14 与生成的 host 共用 SSH 公钥/策略
+modules/hardware.nix               # 通用硬件调优（CachyOS 内核/firmware/KVM）
+modules/disk-layout.nix            # 通用磁盘布局（disko/LUKS/btrfs/Limine/swap）
 docs/installer-design.md
 ```
 
@@ -298,19 +300,14 @@ nix develop .#installer -c ./installer/tui.sh
 
 固定部分（从模板复制）：
 
-- 导入 `hardware.nix`
-- 导入 `disk.nix`
-- 导入 `settings.nix`
+- 导入 `hardware.nix`（再导入 `modules/hardware.nix`）与 facter 报告
+- 导入 `disk.nix`（再导入 `modules/disk-layout.nix`）与 settings
 - 导入 `profile.nix`（安装器按 desktop/headless 静态生成）
-- 导入 `profiles/lantel.nix` + `profiles/lantel-agent.nix`（监控默认随每台
-  机器安装；放模板 `default.nix` 而非 `profile.nix`，后者会被安装器重写）
-- 固定 `home-manager.users.wzy`
-- 固定 SSH authorized keys
-- 固定 systemd-boot
-- 固定 btrfs 子卷布局
+- `system.stateVersion`
 
-`installer.*` 选项、断言与 mesh 推导不随模板复制：由 `flake.nix` 的 `mkHost`
-统一导入 `modules/installer.nix`，所有 host 共享同一份契约。
+`installer.*` 选项、断言与 mesh 推导、SSH authorized keys、`NH_FLAKE`、通用
+系统模块不随模板复制：由 `flake.nix` 的 `mkHost` 统一导入/设置，所有 host
+共享同一份契约。
 
 可变部分全部来自该目录的 `settings.nix`：
 
@@ -413,11 +410,13 @@ disko.devices.disk.main = {
 不加密时，`root.content` 直接是 btrfs。@cache/@tmp（及启用虚拟化时的
 @libvirt/images）用 activation + `chattr +C` 关 CoW（btrfs 的 nodatacow
 挂载参数不能按子卷生效），对应挂载点置 `neededForBoot`；细节见
-`hosts/0_template/disk.nix`。**LUKS 密码注入已验证**：用
-`content.settings.keyFile` 指向 live 环境 `/run` tmpfs 上的 0600 密码文件，
-disko 生成 `cryptsetup luksFormat/open --key-file ...`，密码不进命令行/日志/store。
-注意 disko 会把 `luks.settings` 原样合并进 `boot.initrd.luks.devices`，因此
-**最终系统的 settings.nix 必须去掉 keyFile**（见 §15）。无需 TUI 手动 cryptsetup。
+`modules/disk-layout.nix`。**LUKS 密码注入已验证**：`content.passwordFile`
+指向 live 环境 `/run` tmpfs 上的 0600 密码文件（disko 只在 luksFormat/open
+阶段用它），disko 生成 `cryptsetup luksFormat/open --key-file ...`，密码不进
+命令行/日志/store。`settings` 只放 `allowDiscards = true`，不再放 keyFile——
+disko 会把 `luks.settings` 原样合并进 `boot.initrd.luks.devices`，用 `passwordFile`
+可从结构上避免安装期路径漏进 initrd；最终系统的 settings.nix 仍去掉
+`luksKeyFile` 保持干净（见 §15）。无需 TUI 手动 cryptsetup。
 
 ### 8.4 硬件报告
 
@@ -434,11 +433,13 @@ nixos-facter -o /tmp/hardware-report.json
 ```
 
 生成的 `hosts/<hostname>/hardware.nix`（模板来自 `hosts/0_template/hardware.nix`；
-模块是 **nixpkgs 内置**的 `hardware.facter`，无需额外 flake input）：
+通用调优在 `modules/hardware.nix`，模块是 **nixpkgs 内置**的 `hardware.facter`，
+无需额外 flake input）：
 
 ```nix
 { ... }:
 {
+  imports = [ ../../modules/hardware.nix ];
   hardware.facter.reportPath = ./hardware-report.json;
 }
 ```
@@ -677,10 +678,10 @@ M0-M2 不需要写 TUI，可以先用后端配置文件驱动；这样能先解�
    **关键坑**：disko 的 `luks._config` 把 `settings` 原样合并进
    `boot.initrd.luks.devices.<name>`，所以 `keyFile`/`allowDiscards` 都会进 initrd 配置。
    `allowDiscards` 正好需要（启动时 TRIM）；`keyFile` 则必须去掉，否则 initrd 启动时
-   会引用一个不存在的文件。对策：**双副本**——工作副本（/run tmpfs）的 settings.nix
-   带 `installer.luksKeyFile` 供 disko 格式化；复制到 `/mnt/etc/nixos` 前重新生成
-   **不带 keyFile** 的版本供 `nixos-install` 与日后 rebuild。已用 `nix eval` 验证：
-   安装副本 `boot.initrd.luks.devices.cryptroot.keyFile = "/run/..."`，目标副本为 `null`。
+   会引用一个不存在的文件。最初对策是**双副本**（工作副本带 `installer.luksKeyFile`，
+   复制到 `/mnt/etc/nixos` 前重新生成不带 keyFile 的版本）。2027-01-02 起改用
+   disko 的 `content.passwordFile`，`settings` 不再包含 keyFile，结构上就不会
+   漏进 initrd；Loom 仍保留双副本去掉最终 settings 的 `luksKeyFile`。
 
 2. **nixos-facter**：模块已并入 nixpkgs（`hardware.facter.reportPath`，在 module-list 中），
    **无需新增 flake input / specialArgs**。CLI 用 `pkgs.nixos-facter`（0.4.4，需 root）。
