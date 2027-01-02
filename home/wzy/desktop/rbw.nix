@@ -76,8 +76,18 @@ let
   };
 in
 {
-  # 账号（email / base_url）首次用 `rbw config set` 写入，不放进 Nix store。
-  programs.rbw.enable = true;
+  # 账号与服务器地址声明式写入 ~/.config/rbw/config.json（重装后无需再手工
+  # `rbw config set`）。这里只有邮箱和地址，不含任何密钥/主密码。
+  programs.rbw = {
+    enable = true;
+    settings = {
+      email = "zhiying326@outlook.com";
+      base_url = "https://10.0.0.1:8443/";
+      # 距上次解密使用 3600 秒后自动锁定（rbw 的限制是必须 > 0）
+      lock_timeout = 3600;
+      pinentry = pkgs.pinentry-qt;
+    };
+  };
 
   home.packages = [
     # Wayland 下的图形 pinentry（rbw 默认从 PATH 找 `pinentry`）
